@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -12,66 +12,151 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, GeoPoint, getDoc } from 'firebase/firestore';
 
+import { AsyncState } from '@/components/common/AsyncState';
 import { updateLaboratory } from '@/features/coordinator/coordinatorService';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { colors, radius, spacing } from '@/theme';
+import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditLabScreen() {
   const router = useRouter();
   const { labId } = useLocalSearchParams<{ labId: string }>();
 
   const [name, setName] = useState('');
+  const [geotagId, setGeotagId] = useState('');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [radiusMeters, setRadiusMeters] = useState('50');
   const [capacity, setCapacity] = useState('');
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
+  const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!labId) return;
+  const fetchLab = useCallback(async () => {
+    if (!labId) {
+      setLoadError({ code: 'NOT_FOUND', retryable: false });
+      setLoading(false);
+      return;
+    }
 
-    const fetchLab = async () => {
-      try {
-        const db = getFirebaseFirestore();
-        const snap = await getDoc(doc(db, 'laboratories', labId));
-        if (snap.exists()) {
-          const data = snap.data();
-          setName(data.name || '');
-          setCapacity(data.capacity ? String(data.capacity) : '');
-          setDescription(data.description || '');
-          setIsActive(data.isActive ?? true);
-        } else {
-          setErrorMsg('Laboratorium tidak ditemukan.');
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const db = getFirebaseFirestore();
+      const snap = await getDoc(doc(db, 'laboratories', labId));
+      if (snap.exists()) {
+        const data = snap.data();
+        setName(data.name || '');
+        setGeotagId(typeof data.geotagId === 'string' ? data.geotagId : '');
+        if (data.geoPoint instanceof GeoPoint) {
+          setLatitude(String(data.geoPoint.latitude));
+          setLongitude(String(data.geoPoint.longitude));
+        } else if (data.geoPoint && typeof data.geoPoint.latitude === 'number') {
+          setLatitude(String(data.geoPoint.latitude));
+          setLongitude(String(data.geoPoint.longitude));
         }
-      } catch (err: any) {
-        setErrorMsg('Gagal memuat data laboratorium.');
-      } finally {
-        setLoading(false);
+        setRadiusMeters(
+          typeof data.radiusMeters === 'number' && Number.isFinite(data.radiusMeters)
+            ? String(data.radiusMeters)
+            : '50',
+        );
+        setCapacity(data.capacity ? String(data.capacity) : '');
+        setDescription(data.description || '');
+        setIsActive(data.isActive ?? true);
+      } else {
+        setLoadError({ code: 'NOT_FOUND', retryable: false });
       }
-    };
-
-    fetchLab();
+    } catch {
+      setLoadError({ code: 'NETWORK_ERROR', retryable: true });
+    } finally {
+      setLoading(false);
+    }
   }, [labId]);
+
+  useEffect(() => {
+    void fetchLab();
+  }, [fetchLab]);
+
+  const handleUseCurrentLocation = async () => {
+    setErrorMsg(null);
+    setLocating(true);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        setErrorMsg('Izin lokasi ditolak. Masukkan koordinat secara manual.');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      setLatitude(pos.coords.latitude.toFixed(7));
+      setLongitude(pos.coords.longitude.toFixed(7));
+    } catch {
+      setErrorMsg('Gagal membaca lokasi GPS perangkat.');
+    } finally {
+      setLocating(false);
+    }
+  };
 
   const handleSubmit = async () => {
     if (!labId) return;
     setErrorMsg(null);
     const trimmedName = name.trim();
+    const trimmedGeotag = geotagId.trim().toUpperCase();
+    const parsedLat = Number(latitude.trim());
+    const parsedLng = Number(longitude.trim());
+    const parsedRadius = Number(radiusMeters.trim());
+
     if (!trimmedName) {
       setErrorMsg('Nama laboratorium wajib diisi.');
+      return;
+    }
+    if (!trimmedGeotag || trimmedGeotag.length > 10) {
+      setErrorMsg('Kode geotag (1–10 karakter) wajib diisi.');
+      return;
+    }
+    if (
+      latitude.trim() === '' ||
+      longitude.trim() === '' ||
+      !Number.isFinite(parsedLat) ||
+      parsedLat < -90 ||
+      parsedLat > 90 ||
+      !Number.isFinite(parsedLng) ||
+      parsedLng < -180 ||
+      parsedLng > 180
+    ) {
+      setErrorMsg('Latitude (-90..90) dan longitude (-180..180) harus valid.');
+      return;
+    }
+    if (radiusMeters.trim() === '' || !Number.isFinite(parsedRadius) || parsedRadius <= 0) {
+      setErrorMsg('Radius presensi harus lebih dari 0 meter.');
+      return;
+    }
+
+    const parsedCapacity = capacity.trim() ? Number(capacity.trim()) : null;
+    if (parsedCapacity !== null && (!Number.isFinite(parsedCapacity) || parsedCapacity <= 0)) {
+      setErrorMsg('Kapasitas mahasiswa harus lebih dari 0.');
       return;
     }
 
     setSubmitting(true);
     const res = await updateLaboratory(labId, {
       name: trimmedName,
-      capacity: capacity ? Number(capacity) : undefined,
-      description: description.trim() || undefined,
+      geotagId: trimmedGeotag,
+      latitude: parsedLat,
+      longitude: parsedLng,
+      radiusMeters: parsedRadius,
+      capacity: parsedCapacity,
+      description: description.trim(),
       isActive,
     });
     setSubmitting(false);
@@ -79,149 +164,225 @@ export default function CoordinatorEditLabScreen() {
     if (res.ok) {
       router.back();
     } else {
-      setErrorMsg('Gagal menyimpan perubahan.');
+      setErrorMsg(res.error.message ?? 'Gagal menyimpan perubahan.');
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Memuat data...</Text>
-      </SafeAreaView>
-    );
-  }
+  const asyncStatus = loading ? 'loading' : loadError ? 'error' : 'ready';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardView}
-      >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.header}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-              <Text style={styles.backText}>← Batal</Text>
-            </TouchableOpacity>
-            <Text style={styles.title}>Ubah Laboratorium</Text>
-            <Text style={styles.subtitle}>Perbarui informasi ruangan laboratorium</Text>
-          </View>
-
-          {errorMsg ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMsg}</Text>
-            </View>
-          ) : null}
-
-          {/* Nama Lab */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Nama Laboratorium / Ruangan</Text>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-            />
-          </View>
-
-          {/* Kapasitas */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Kapasitas Mahasiswa (Opsional)</Text>
-            <TextInput
-              style={styles.input}
-              keyboardType="number-pad"
-              value={capacity}
-              onChangeText={setCapacity}
-            />
-          </View>
-
-          {/* Deskripsi / Lokasi */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Keterangan / Lokasi (Opsional)</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              multiline
-              numberOfLines={3}
-              value={description}
-              onChangeText={setDescription}
-            />
-          </View>
-
-          {/* Status Switch */}
-          <View style={[styles.formGroup, styles.switchRow]}>
-            <View>
-              <Text style={styles.label}>Status Laboratorium</Text>
-              <Text style={styles.hintText}>
-                {isActive ? 'Aktif (Dapat dipilih untuk sesi)' : 'Nonaktif (Disembunyikan dari pilihan)'}
+      <AsyncState status={asyncStatus} error={loadError} onRetry={() => void fetchLab()}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.keyboardView}
+        >
+          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+            <View style={styles.header}>
+              <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                <Text style={styles.backText}>← Batal</Text>
+              </TouchableOpacity>
+              <Text style={styles.title}>Ubah Ruang Laboratorium</Text>
+              <Text style={styles.subtitle}>
+                Perubahan koordinat & radius langsung tersinkronisasi ke peta interaktif.
               </Text>
             </View>
-            <Switch
-              value={isActive}
-              onValueChange={setIsActive}
-              trackColor={{ false: '#CBD5E1', true: colors.primary }}
-            />
-          </View>
 
-          {/* Submit */}
-          <TouchableOpacity
-            style={[styles.submitButton, submitting && styles.disabledButton]}
-            onPress={handleSubmit}
-            disabled={submitting}
-            activeOpacity={0.8}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitText}>Simpan Perubahan</Text>
-            )}
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
+            {errorMsg ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{errorMsg}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Nama Laboratorium / Ruangan</Text>
+              <TextInput style={styles.input} value={name} onChangeText={setName} />
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Kode Geotag (Badge Peta)</Text>
+              <TextInput
+                style={styles.input}
+                value={geotagId}
+                onChangeText={(val) => setGeotagId(val.toUpperCase())}
+                autoCapitalize="characters"
+                maxLength={10}
+              />
+            </View>
+
+            <View style={styles.locationHeader}>
+              <Text style={styles.label}>Koordinat GPS Laboratorium</Text>
+              <TouchableOpacity
+                style={styles.gpsButton}
+                onPress={handleUseCurrentLocation}
+                disabled={locating}
+              >
+                {locating ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={styles.gpsButtonText}>📍 Gunakan Lokasi Sekarang</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.rowTwo}>
+              <View style={[styles.formGroup, styles.halfCol]}>
+                <Text style={styles.subLabel}>Latitude</Text>
+                <TextInput
+                  style={styles.input}
+                  keyboardType="numbers-and-punctuation"
+                  value={latitude}
+                  onChangeText={setLatitude}
+                />
+              </View>
+              <View style={[styles.formGroup, styles.halfCol]}>
+                <Text style={styles.subLabel}>Longitude</Text>
+                <TextInput
+                  style={styles.input}
+                  keyboardType="numbers-and-punctuation"
+                  value={longitude}
+                  onChangeText={setLongitude}
+                />
+              </View>
+            </View>
+
+            <View style={styles.rowTwo}>
+              <View style={[styles.formGroup, styles.halfCol]}>
+                <Text style={styles.label}>Radius Presensi (meter)</Text>
+                <TextInput
+                  style={styles.input}
+                  keyboardType="number-pad"
+                  value={radiusMeters}
+                  onChangeText={setRadiusMeters}
+                />
+              </View>
+              <View style={[styles.formGroup, styles.halfCol]}>
+                <Text style={styles.label}>Kapasitas (Opsional)</Text>
+                <TextInput
+                  style={styles.input}
+                  keyboardType="number-pad"
+                  value={capacity}
+                  onChangeText={setCapacity}
+                />
+              </View>
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Keterangan / Lokasi (Opsional)</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                multiline
+                numberOfLines={3}
+                value={description}
+                onChangeText={setDescription}
+              />
+            </View>
+
+            <View style={[styles.formGroup, styles.switchRow]}>
+              <View style={styles.switchInfo}>
+                <Text style={styles.label}>Status Laboratorium</Text>
+                <Text style={styles.hintText}>
+                  {isActive ? 'Aktif (Tampil di peta & pilihan kelas)' : 'Nonaktif (Disembunyikan dari peta)'}
+                </Text>
+              </View>
+              <Switch
+                value={isActive}
+                onValueChange={setIsActive}
+                trackColor={{ false: '#CBD5E1', true: colors.primary }}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.submitButton, submitting && styles.disabledButton]}
+              onPress={handleSubmit}
+              disabled={submitting}
+              activeOpacity={0.8}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitText}>Simpan Perubahan</Text>
+              )}
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </AsyncState>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: spacing.sm, color: colors.textMuted },
   keyboardView: { flex: 1 },
-  scrollContent: { padding: spacing.md },
+  scrollContent: { padding: spacing.md, paddingBottom: spacing.xl },
   header: { marginBottom: spacing.lg },
-  backButton: { marginBottom: spacing.xs },
-  backText: { color: colors.primary, fontSize: 14, fontWeight: '500' },
+  backButton: { alignSelf: 'flex-start', paddingVertical: spacing.xs, marginBottom: spacing.xs },
+  backText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   title: { fontSize: 22, fontWeight: '700', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 19 },
   errorBox: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: '#F87171',
-    borderRadius: radius.sm,
-    padding: spacing.sm,
+    borderColor: colors.dangerBorder,
+    borderRadius: radius.md,
+    padding: spacing.md,
     marginBottom: spacing.md,
   },
-  errorText: { color: colors.danger, fontSize: 14 },
+  errorText: { color: colors.dangerText, fontSize: 13 },
   formGroup: { marginBottom: spacing.md },
   label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
+  subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted, marginBottom: spacing.xs },
   hintText: { fontSize: 12, color: colors.textMuted },
   input: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+    minHeight: 46,
     fontSize: 15,
     color: colors.text,
   },
-  textArea: { height: 80, textAlignVertical: 'top' },
-  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  textArea: { height: 84, textAlignVertical: 'top' },
+  locationHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+    gap: spacing.sm,
+  },
+  gpsButton: {
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#C7D7FE',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: radius.sm,
+  },
+  gpsButtonText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  rowTwo: { flexDirection: 'row', gap: spacing.sm },
+  halfCol: { flex: 1 },
+  switchRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  switchInfo: { flex: 1, paddingRight: spacing.md },
   submitButton: {
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
+    minHeight: 48,
     alignItems: 'center',
-    marginTop: spacing.md,
+    justifyContent: 'center',
+    marginTop: spacing.sm,
   },
   disabledButton: { opacity: 0.6 },
-  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });

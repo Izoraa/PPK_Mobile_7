@@ -5,13 +5,16 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collectionGroup,
+  deleteDoc,
   doc,
+  GeoPoint,
   getDoc,
   getDocs,
   query,
   runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
 } from 'firebase/firestore';
@@ -324,6 +327,203 @@ describe('Firestore Security Rules: leave review', () => {
           updatedAt: serverTimestamp(),
         },
       ),
+    );
+  });
+});
+
+describe('Firestore Security Rules: laboratories CRUD (S4-SRS-11)', () => {
+  test('allows coordinator CRUD on laboratories while other signed-in roles are read-only', async () => {
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users', 'coordinator-1'), { role: 'coordinator' });
+    });
+
+    const coordinatorDb = testEnvironment.authenticatedContext('coordinator-1').firestore();
+    const labRefCoordinator = doc(coordinatorDb, 'laboratories', 'lab-e');
+    const labPayload = {
+      name: 'Lab Riset E',
+      description: 'Lab lintas mata kuliah',
+      capacity: 36,
+      geotagId: 'E',
+      geoPoint: new GeoPoint(-7.0491, 110.4415),
+      radiusMeters: 60,
+      isActive: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    await assertFails(
+      setDoc(doc(assistantDb('assistant-1'), 'laboratories', 'lab-e'), labPayload),
+    );
+    await assertFails(
+      setDoc(doc(studentDb('student-1'), 'laboratories', 'lab-e'), labPayload),
+    );
+    await assertSucceeds(setDoc(labRefCoordinator, labPayload));
+    await assertSucceeds(getDoc(doc(studentDb('student-1'), 'laboratories', 'lab-e')));
+    await assertSucceeds(
+      updateDoc(labRefCoordinator, {
+        radiusMeters: 75,
+        isActive: false,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(assistantDb('assistant-1'), 'laboratories', 'lab-e'), {
+        radiusMeters: 90,
+      }),
+    );
+    await assertSucceeds(deleteDoc(labRefCoordinator));
+  });
+});
+
+describe('Firestore Security Rules: classes labId & aslabId assignment (S4-SRS-12, S4-SRS-19)', () => {
+  test('allows coordinator to set valid labId/aslabId and blocks invalid ids or assistant reassignment', async () => {
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users', 'coordinator-1'), { role: 'coordinator' });
+      await setDoc(doc(context.firestore(), 'users', 'coordinator-2'), { role: 'coordinator' });
+    });
+
+    const coordinatorDb = testEnvironment.authenticatedContext('coordinator-1').firestore();
+    const classPayload = {
+      ...classOne,
+      code: 'PPK-E',
+      labId: 'lab-a',
+      aslabId: 'coordinator-1',
+      gracePeriodMinutes: 15,
+      fineAmount: 10000,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    await assertSucceeds(setDoc(doc(coordinatorDb, 'classes', 'class-new'), classPayload));
+    await assertFails(
+      setDoc(doc(coordinatorDb, 'classes', 'class-bad-lab'), {
+        ...classPayload,
+        labId: '',
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(coordinatorDb, 'classes', 'class-new'), {
+        assistantId: 'assistant-2',
+        aslabId: 'coordinator-2',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(assistantDb('assistant-2'), 'classes', 'class-new'), {
+        assistantId: 'assistant-1',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(assistantDb('assistant-2'), 'classes', 'class-new'), {
+        labId: 'lab-b',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+});
+
+describe('Firestore Security Rules: coordinator memberships & student transfer (S4-SRS-16, S4-SRS-18)', () => {
+  test('allows coordinator to enroll and transfer student membership with transferredFromClassId', async () => {
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      const adminDb = context.firestore();
+      await setDoc(doc(adminDb, 'users', 'coordinator-1'), { role: 'coordinator' });
+      await setDoc(doc(adminDb, 'users', 'student-3'), {
+        uid: 'student-3',
+        email: 'student-3@example.test',
+        name: 'Student Three',
+        studentNumber: 'S003',
+        role: 'student',
+        requestedRole: 'student',
+      });
+      await setDoc(doc(adminDb, 'classes', 'class-2'), {
+        ...classOne,
+        name: 'Kelas Dua',
+        code: 'LAB-2',
+        assistantId: 'assistant-2',
+        gracePeriodMinutes: 15,
+        fineAmount: 10000,
+      });
+    });
+
+    const coordinatorDb = testEnvironment.authenticatedContext('coordinator-1').firestore();
+    const sourceMembershipRef = doc(coordinatorDb, 'memberships', 'class-1_student-3');
+    const targetMembershipRef = doc(coordinatorDb, 'memberships', 'class-2_student-3');
+
+    await assertFails(
+      setDoc(doc(assistantDb('assistant-1'), 'memberships', 'class-1_student-3'), {
+        classId: 'class-1',
+        studentId: 'student-3',
+        assistantId: 'assistant-1',
+        studentName: 'Student Three',
+        studentNumber: 'S003',
+        isActive: true,
+        transferredFromClassId: null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    await assertSucceeds(
+      setDoc(sourceMembershipRef, {
+        classId: 'class-1',
+        studentId: 'student-3',
+        assistantId: 'assistant-1',
+        studentName: 'Student Three',
+        studentNumber: 'S003',
+        isActive: true,
+        transferredFromClassId: null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    await assertSucceeds(
+      runTransaction(coordinatorDb, async (txn) => {
+        const srcSnap = await txn.get(sourceMembershipRef);
+        expect(srcSnap.exists()).toBe(true);
+        txn.update(sourceMembershipRef, {
+          isActive: false,
+          assistantId: 'assistant-1',
+          studentName: 'Student Three',
+          studentNumber: 'S003',
+          updatedAt: serverTimestamp(),
+        });
+        txn.set(targetMembershipRef, {
+          classId: 'class-2',
+          studentId: 'student-3',
+          assistantId: 'assistant-2',
+          studentName: 'Student Three',
+          studentNumber: 'S003',
+          isActive: true,
+          transferredFromClassId: 'class-1',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }),
+    );
+
+    const movedDoc = await assertSucceeds(getDoc(targetMembershipRef));
+    expect(movedDoc.data()).toMatchObject({
+      classId: 'class-2',
+      studentId: 'student-3',
+      assistantId: 'assistant-2',
+      isActive: true,
+      transferredFromClassId: 'class-1',
+    });
+
+    await assertFails(
+      setDoc(doc(coordinatorDb, 'memberships', 'class-2_student-1'), {
+        classId: 'class-2',
+        studentId: 'student-1',
+        assistantId: 'assistant-2',
+        studentName: 'Wrong Name',
+        studentNumber: 'S001',
+        isActive: true,
+        transferredFromClassId: null,
+        createdAt: Timestamp.now(),
+        updatedAt: serverTimestamp(),
+      }),
     );
   });
 });

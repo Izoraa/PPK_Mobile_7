@@ -5,8 +5,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { useApp } from '@/state/AppContext';
-import { useGeotagPoints, useLabActivities, useDeviceLocation, getLabActivitySummary, type GeotagId, type GeotagPoint, type LabSessionActivity } from '@/features/geotag';
-import { colors, radius, spacing } from '@/theme';
+import {
+  getLabActivitySummary,
+  useDeviceLocation,
+  useGeotagPoints,
+  useLabActivities,
+  type GeotagId,
+  type GeotagPoint,
+  type LabSessionActivity,
+} from '@/features/geotag';
+import { colors, radius, shadows, spacing } from '@/theme';
 
 const LOCAL_MAP_URI = 'file:///android_asset/labcheckin-map/index.html';
 const MAP_USER_AGENT = 'LabCheckInMobile/1.0 (Android; educational app)';
@@ -87,7 +95,10 @@ export default function MapsScreen() {
   }, [deviceLocation.location, mapReady]);
 
   const selectedPoint = useMemo<GeotagPoint | null>(
-    () => geotags.points.find((point) => point.geotagId === selectedGeotagId) ?? null,
+    () =>
+      geotags.points.find((point) => point.geotagId === selectedGeotagId) ??
+      geotags.points.find((point) => point.id === selectedGeotagId) ??
+      null,
     [geotags.points, selectedGeotagId],
   );
 
@@ -114,7 +125,7 @@ export default function MapsScreen() {
   }, []);
 
   if (geotags.status === 'loading') {
-    return <StatePanel title="Memuat titik laboratorium" loading />;
+    return <StatePanel title="Memuat titik laboratorium…" loading />;
   }
 
   if (geotags.status === 'error' && geotags.points.length === 0) {
@@ -123,19 +134,37 @@ export default function MapsScreen() {
         title={geotags.error?.message ?? 'Titik laboratorium gagal dimuat.'}
         actionLabel={geotags.error?.retryable ? 'Coba lagi' : undefined}
         onAction={geotags.error?.retryable ? geotags.retry : undefined}
+        secondaryActionLabel={currentUser?.role === 'coordinator' ? 'Kelola Ruang Lab' : undefined}
+        onSecondaryAction={
+          currentUser?.role === 'coordinator'
+            ? () => router.push('/(coordinator)/manage-laboratories' as any)
+            : undefined
+        }
       />
     );
   }
 
   if (Platform.OS !== 'android') {
-    return <StatePanel title="Peta LabCheckIn tersedia pada aplikasi Android." />;
+    return (
+      <StatePanel
+        title="Peta LabCheckIn interaktif tersedia pada aplikasi Android."
+        actionLabel={currentUser?.role === 'coordinator' ? 'Kelola Ruang Lab' : undefined}
+        onAction={
+          currentUser?.role === 'coordinator'
+            ? () => router.push('/(coordinator)/manage-laboratories' as any)
+            : undefined
+        }
+      />
+    );
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <Text style={styles.heading}>Peta Laboratorium</Text>
-        <Text style={styles.subheading}>Pilih marker untuk melihat lokasi dan aktivitas praktikum.</Text>
+        <Text style={styles.subheading}>
+          Pilih marker untuk melihat lokasi, radius presensi, dan aktivitas praktikum.
+        </Text>
         {currentUser?.role === 'coordinator' ? (
           <View style={styles.adminActions}>
             <Pressable
@@ -157,14 +186,20 @@ export default function MapsScreen() {
       </View>
 
       {geotags.status === 'error' ? (
-        <InlineNotice message={geotags.error?.message ?? 'Data geotag terbaru gagal dimuat.'} actionLabel="Coba lagi" onAction={geotags.retry} />
+        <InlineNotice
+          message={geotags.error?.message ?? 'Data geotag terbaru gagal dimuat.'}
+          actionLabel="Coba lagi"
+          onAction={geotags.retry}
+        />
       ) : null}
 
       {deviceLocation.status === 'idle' ? (
         <InlineNotice
           message="Izinkan lokasi saat digunakan untuk menampilkan posisi perangkat pada peta."
           actionLabel="Tampilkan posisi saya"
-          onAction={() => { void deviceLocation.start(); }}
+          onAction={() => {
+            void deviceLocation.start();
+          }}
         />
       ) : null}
       {deviceLocation.status === 'loading' ? (
@@ -172,9 +207,11 @@ export default function MapsScreen() {
       ) : null}
       {deviceLocation.status === 'denied' ? (
         <InlineNotice
-          message={deviceLocation.canAskAgain
-            ? 'Izin lokasi ditolak. Peta laboratorium tetap tersedia tanpa posisi perangkat.'
-            : 'Izin lokasi dimatikan untuk aplikasi. Aktifkan dari pengaturan aplikasi.'}
+          message={
+            deviceLocation.canAskAgain
+              ? 'Izin lokasi ditolak. Peta laboratorium tetap tersedia tanpa posisi perangkat.'
+              : 'Izin lokasi dimatikan untuk aplikasi. Aktifkan dari pengaturan aplikasi.'
+          }
           actionLabel={deviceLocation.canAskAgain ? 'Coba minta izin' : 'Buka pengaturan'}
           onAction={() => {
             if (deviceLocation.canAskAgain) void deviceLocation.start();
@@ -183,13 +220,29 @@ export default function MapsScreen() {
         />
       ) : null}
       {deviceLocation.status === 'services-disabled' ? (
-        <InlineNotice message="Layanan lokasi perangkat mati." actionLabel="Aktifkan lokasi" onAction={() => { void deviceLocation.enableLocationServices(); }} />
+        <InlineNotice
+          message="Layanan lokasi perangkat mati."
+          actionLabel="Aktifkan lokasi"
+          onAction={() => {
+            void deviceLocation.enableLocationServices();
+          }}
+        />
       ) : null}
       {deviceLocation.status === 'error' ? (
-        <InlineNotice message="Posisi perangkat belum dapat diperoleh. Periksa GPS dan koneksi, lalu coba lagi." actionLabel="Coba lagi" onAction={() => { void deviceLocation.start(); }} />
+        <InlineNotice
+          message="Posisi perangkat belum dapat diperoleh. Periksa GPS dan koneksi, lalu coba lagi."
+          actionLabel="Coba lagi"
+          onAction={() => {
+            void deviceLocation.start();
+          }}
+        />
       ) : null}
       {tileFailed ? (
-        <InlineNotice message="Peta dasar gagal dimuat. Periksa koneksi internet." actionLabel="Muat ulang peta" onAction={retryTiles} />
+        <InlineNotice
+          message="Peta dasar gagal dimuat. Periksa koneksi internet."
+          actionLabel="Muat ulang peta"
+          onAction={retryTiles}
+        />
       ) : null}
 
       <View style={styles.mapFrame}>
@@ -225,7 +278,9 @@ export default function MapsScreen() {
       {selectedPoint ? (
         <View style={styles.detailCard}>
           <View style={styles.detailHeader}>
-            <View style={styles.geotagBadge}><Text style={styles.geotagBadgeText}>{selectedPoint.geotagId}</Text></View>
+            <View style={styles.geotagBadge}>
+              <Text style={styles.geotagBadgeText}>{selectedPoint.geotagId}</Text>
+            </View>
             <View style={styles.detailTitleWrap}>
               <Text style={styles.detailTitle}>{selectedPoint.name}</Text>
               <Text style={styles.mutedText}>Radius presensi {selectedPoint.radiusMeters} m</Text>
@@ -236,26 +291,35 @@ export default function MapsScreen() {
           </Text>
           <View style={styles.separator} />
           {activities.status === 'loading' ? (
-            <View style={styles.activityLoading}><ActivityIndicator size="small" color={colors.primary} /><Text style={styles.mutedText}>Memuat aktivitas…</Text></View>
+            <View style={styles.activityLoading}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={styles.mutedText}>Memuat aktivitas…</Text>
+            </View>
           ) : activities.status === 'error' ? (
             <View style={styles.activityItem}>
               <Text style={styles.mutedText}>{activities.error?.message}</Text>
-              {activities.error?.retryable ? <Text onPress={activities.retry} style={styles.retryText}>Coba lagi</Text> : null}
+              {activities.error?.retryable ? (
+                <Text onPress={activities.retry} style={styles.retryText}>
+                  Coba lagi
+                </Text>
+              ) : null}
             </View>
           ) : (
-            <>
-              {(() => {
-                const summary = getLabActivitySummary(selectedPoint, activities.sessions, new Date(clock));
-                return <>
+            (() => {
+              const summary = getLabActivitySummary(selectedPoint, activities.sessions, new Date(clock));
+              return (
+                <>
                   <ActivityItem title="Sedang berlangsung" session={summary.current} />
                   <ActivityItem title="Berikutnya" session={summary.next} />
-                </>;
-              })()}
-            </>
+                </>
+              );
+            })()
           )}
         </View>
       ) : (
-        <View style={styles.selectionHint}><Text style={styles.mutedText}>Pilih marker untuk melihat detail lokasi dan aktivitas.</Text></View>
+        <View style={styles.selectionHint}>
+          <Text style={styles.mutedText}>Pilih marker untuk melihat detail lokasi dan aktivitas.</Text>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -266,17 +330,26 @@ function StatePanel({
   loading = false,
   actionLabel,
   onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
 }: {
   title: string;
   loading?: boolean;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
 }) {
   return (
-    <SafeAreaView style={styles.statePanel}>
+    <SafeAreaView style={styles.statePanel} edges={['top', 'left', 'right']}>
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
-      <Text accessibilityRole={loading ? undefined : 'alert'} style={styles.stateText}>{title}</Text>
+      <Text accessibilityRole={loading ? undefined : 'alert'} style={styles.stateText}>
+        {title}
+      </Text>
       {actionLabel && onAction ? <ActionButton label={actionLabel} onPress={onAction} /> : null}
+      {secondaryActionLabel && onSecondaryAction ? (
+        <ActionButton label={secondaryActionLabel} onPress={onSecondaryAction} />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -303,31 +376,90 @@ function InlineNotice({
 
 function ActionButton({ label, onPress, compact = false }: { label: string; onPress: () => void; compact?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.actionButton, compact && styles.actionButtonCompact]}>
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.actionButton, compact && styles.actionButtonCompact]}
+    >
       <Text style={styles.actionButtonText}>{label}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.md, paddingBottom: spacing.sm, gap: spacing.sm },
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    gap: spacing.sm,
+  },
   header: { paddingTop: spacing.sm, paddingBottom: spacing.xs },
   adminActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  manageButton: { minHeight: 40, flex: 1, paddingHorizontal: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  secondaryManageButton: { backgroundColor: colors.textMuted },
+  manageButton: {
+    minHeight: 40,
+    flex: 1,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryManageButton: { backgroundColor: colors.neutralText },
   manageButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   heading: { color: colors.text, fontSize: 22, fontWeight: '700' },
   subheading: { color: colors.textMuted, fontSize: 13, marginTop: 3 },
-  mapFrame: { flex: 1, minHeight: 240, overflow: 'hidden', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: '#E2E8F0' },
+  mapFrame: {
+    flex: 1,
+    minHeight: 240,
+    overflow: 'hidden',
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#E2E8F0',
+    ...shadows.sm,
+  },
   map: { flex: 1, backgroundColor: '#E2E8F0' },
-  mapLoading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, backgroundColor: '#F1F5F9' },
-  attribution: { position: 'absolute', right: 6, bottom: 6, zIndex: 2, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: '#FFFFFFE8' },
+  mapLoading: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    backgroundColor: '#F1F5F9',
+  },
+  attribution: {
+    position: 'absolute',
+    right: 6,
+    bottom: 6,
+    zIndex: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFFE8',
+  },
   attributionText: { color: '#334155', fontSize: 10 },
-  detailCard: { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.xs, maxHeight: 250 },
+  detailCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    gap: spacing.xs,
+    maxHeight: 250,
+    ...shadows.sm,
+  },
   detailHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   detailTitleWrap: { flex: 1 },
-  geotagBadge: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
-  geotagBadgeText: { color: '#FFFFFF', fontWeight: '800', fontSize: 16 },
+  geotagBadge: {
+    minWidth: 38,
+    height: 38,
+    paddingHorizontal: 6,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+  },
+  geotagBadgeText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   detailTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   coordinateText: { color: colors.textMuted, fontSize: 12, fontVariant: ['tabular-nums'] },
   separator: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
@@ -336,17 +468,54 @@ const styles = StyleSheet.create({
   activityTitle: { color: colors.text, fontSize: 12, fontWeight: '700' },
   sessionName: { color: colors.text, fontSize: 14, fontWeight: '600' },
   mutedText: { color: colors.textMuted, fontSize: 12, lineHeight: 17 },
-  statusChip: { overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, fontSize: 10, fontWeight: '700' },
-  openChip: { color: '#166534', backgroundColor: '#DCFCE7' },
-  upcomingChip: { color: '#1D4ED8', backgroundColor: '#DBEAFE' },
+  statusChip: {
+    overflow: 'hidden',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  openChip: { color: colors.successText, backgroundColor: colors.successBg },
+  upcomingChip: { color: colors.primary, backgroundColor: colors.primaryLight },
   activityLoading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
   retryText: { alignSelf: 'flex-start', marginTop: 4, color: colors.primary, fontSize: 13, fontWeight: '700' },
-  selectionHint: { backgroundColor: colors.card, borderRadius: radius.md, padding: spacing.sm, alignItems: 'center' },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  selectionHint: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.sm,
+    alignItems: 'center',
+  },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
   noticeText: { flex: 1, color: colors.text, fontSize: 12, lineHeight: 17 },
-  actionButton: { minHeight: 42, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  actionButton: {
+    minHeight: 42,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   actionButtonCompact: { minHeight: 36, paddingHorizontal: spacing.sm },
   actionButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  statePanel: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg, gap: spacing.md, backgroundColor: colors.background },
+  statePanel: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+    gap: spacing.md,
+    backgroundColor: colors.background,
+  },
   stateText: { color: colors.text, fontSize: 15, textAlign: 'center', lineHeight: 22 },
 });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,12 +16,17 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
 import { Picker } from '@expo/ui/community/picker';
 
+import { AsyncState } from '@/components/common/AsyncState';
 import {
   subscribeActiveAssistants,
+  subscribeCoordinators,
+  subscribeLaboratories,
   updateClassByCoordinator,
 } from '@/features/coordinator/coordinatorService';
+import type { CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { colors, radius, spacing } from '@/theme';
+import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditClassScreen() {
   const router = useRouter();
@@ -30,14 +35,19 @@ export default function CoordinatorEditClassScreen() {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [course, setCourse] = useState('');
+  const [labId, setLabId] = useState('');
   const [assistantId, setAssistantId] = useState('');
+  const [aslabId, setAslabId] = useState('');
   const [timeZone, setTimeZone] = useState('Asia/Jakarta');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('');
   const [fineAmount, setFineAmount] = useState('');
   const [isArchived, setIsArchived] = useState(false);
 
+  const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
   const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
   const [loadingAssistants, setLoadingAssistants] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -49,42 +59,65 @@ export default function CoordinatorEditClassScreen() {
       setAssistants(list);
       setLoadingAssistants(false);
     });
+    const unsubLabs = subscribeLaboratories((list) => {
+      if (!active) return;
+      setLabs(list);
+    });
+    const unsubCoordinators = subscribeCoordinators((list) => {
+      if (!active) return;
+      setCoordinators(list);
+    });
 
     return () => {
       active = false;
       unsubAssistants();
+      unsubLabs();
+      unsubCoordinators();
     };
   }, []);
 
-  useEffect(() => {
-    if (!classId) return;
+  const fetchClass = useCallback(async () => {
+    if (!classId) {
+      setLoadError({ code: 'NOT_FOUND', retryable: false });
+      setLoading(false);
+      return;
+    }
 
-    const fetchClass = async () => {
-      try {
-        const db = getFirebaseFirestore();
-        const snap = await getDoc(doc(db, 'classes', classId));
-        if (snap.exists()) {
-          const d = snap.data();
-          setName(d.name ?? '');
-          setCode(d.code ?? '');
-          setCourse(d.course ?? '');
-          setAssistantId(d.assistantId ?? '');
-          setTimeZone(d.timeZone ?? 'Asia/Jakarta');
-          setGracePeriodMinutes(String(d.gracePeriodMinutes ?? ''));
-          setFineAmount(String(d.fineAmount ?? ''));
-          setIsArchived(Boolean(d.isArchived));
-        } else {
-          setErrorMsg('Kelas tidak ditemukan.');
-        }
-      } catch (err: any) {
-        setErrorMsg('Gagal memuat data kelas.');
-      } finally {
-        setLoading(false);
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const db = getFirebaseFirestore();
+      const snap = await getDoc(doc(db, 'classes', classId));
+      if (snap.exists()) {
+        const d = snap.data();
+        setName(d.name ?? '');
+        setCode(d.code ?? '');
+        setCourse(d.course ?? '');
+        setLabId(typeof d.labId === 'string' ? d.labId : '');
+        setAssistantId(d.assistantId ?? '');
+        setAslabId(typeof d.aslabId === 'string' ? d.aslabId : '');
+        setTimeZone(d.timeZone ?? 'Asia/Jakarta');
+        setGracePeriodMinutes(String(d.gracePeriodMinutes ?? '15'));
+        setFineAmount(String(d.fineAmount ?? ''));
+        setIsArchived(Boolean(d.isArchived));
+      } else {
+        setLoadError({ code: 'NOT_FOUND', retryable: false });
       }
-    };
-
-    fetchClass();
+    } catch {
+      setLoadError({ code: 'NETWORK_ERROR', retryable: true });
+    } finally {
+      setLoading(false);
+    }
   }, [classId]);
+
+  useEffect(() => {
+    void fetchClass();
+  }, [fetchClass]);
+
+  const selectableLabs = useMemo(
+    () => labs.filter((l) => l.isActive || l.id === labId),
+    [labs, labId],
+  );
 
   const handleSubmit = async () => {
     if (!classId) return;
@@ -98,8 +131,13 @@ export default function CoordinatorEditClassScreen() {
       return;
     }
 
+    if (!labId) {
+      setErrorMsg('Silakan pilih ruang laboratorium default untuk kelas ini.');
+      return;
+    }
+
     if (!assistantId) {
-      setErrorMsg('Silakan pilih asisten pengampu untuk kelas ini.');
+      setErrorMsg('Silakan pilih Asprak pengampu untuk kelas ini.');
       return;
     }
 
@@ -108,7 +146,9 @@ export default function CoordinatorEditClassScreen() {
       name: trimmedName,
       code: trimmedCode,
       course: trimmedCourse,
+      labId,
       assistantId,
+      aslabId: aslabId || null,
       timeZone,
       isArchived,
       gracePeriodMinutes: Number(gracePeriodMinutes.trim() || NaN),
@@ -123,180 +163,205 @@ export default function CoordinatorEditClassScreen() {
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.centerContainer}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Memuat data kelas...</Text>
-      </SafeAreaView>
-    );
-  }
+  const asyncStatus = loading ? 'loading' : loadError ? 'error' : 'ready';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardView}
-      >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.header}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-              <Text style={styles.backText}>← Batal</Text>
-            </TouchableOpacity>
-            <Text style={styles.title}>Ubah Kelas Praktikum</Text>
-            <Text style={styles.subtitle}>
-              Perbarui informasi kelas atau ganti asisten pengampu praktikum.
-            </Text>
-          </View>
-
-          {errorMsg ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMsg}</Text>
-            </View>
-          ) : null}
-
-          {/* Mata Kuliah */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Mata Kuliah</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Contoh: Sistem Operasi"
-              placeholderTextColor={colors.textMuted}
-              value={course}
-              onChangeText={setCourse}
-            />
-          </View>
-
-          {/* Nama Kelas */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Nama Kelas</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Contoh: Sistem Operasi B"
-              placeholderTextColor={colors.textMuted}
-              value={name}
-              onChangeText={setName}
-            />
-          </View>
-
-          {/* Kode Kelas */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Kode Kelas</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Contoh: SO-B-2026"
-              placeholderTextColor={colors.textMuted}
-              value={code}
-              onChangeText={setCode}
-            />
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Toleransi Keterlambatan (menit)</Text>
-            <TextInput
-              style={styles.input}
-              accessibilityLabel="Toleransi keterlambatan dalam menit"
-              inputMode="numeric"
-              value={gracePeriodMinutes}
-              onChangeText={setGracePeriodMinutes}
-            />
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Denda Keterlambatan (Rp)</Text>
-            <TextInput
-              style={styles.input}
-              accessibilityLabel="Denda keterlambatan dalam rupiah"
-              inputMode="numeric"
-              value={fineAmount}
-              onChangeText={setFineAmount}
-            />
-          </View>
-
-          {/* Asisten Pengampu Picker */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Asisten Pengampu</Text>
-            {loadingAssistants ? (
-              <View style={[styles.input, styles.loadingRow]}>
-                <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={styles.loadingText}>Memuat daftar asisten...</Text>
-              </View>
-            ) : (
-              <Picker
-                selectedValue={assistantId}
-                onValueChange={(val) => setAssistantId(String(val))}
-                style={styles.input}
-              >
-                <Picker.Item label="Pilih Asisten Pengampu..." value="" />
-                {assistants.map((ast, index) => (
-                  <Picker.Item key={`${ast.id}_${index}`} label={`${ast.name} (${ast.email})`} value={ast.id} />
-                ))}
-              </Picker>
-            )}
-          </View>
-
-          {/* Status Arsip Switch */}
-          <View style={styles.switchGroup}>
-            <View style={styles.switchInfo}>
-              <Text style={styles.label}>Status Kelas</Text>
-              <Text style={styles.switchDesc}>
-                {isArchived ? 'Kelas diarsipkan (tidak aktif)' : 'Kelas aktif dan dapat digunakan'}
+      <AsyncState status={asyncStatus} error={loadError} onRetry={() => void fetchClass()}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.keyboardView}
+        >
+          <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+            <View style={styles.header}>
+              <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+                <Text style={styles.backText}>← Batal</Text>
+              </TouchableOpacity>
+              <Text style={styles.title}>Ubah Kelas & Kebijakan Denda</Text>
+              <Text style={styles.subtitle}>
+                Perubahan kebijakan toleransi & denda berlaku otomatis untuk sesi baru yang dibuat setelah ini (sesi lama tetap memakai snapshot awalnya).
               </Text>
             </View>
-            <Switch
-              value={!isArchived}
-              onValueChange={(active) => setIsArchived(!active)}
-              trackColor={{ false: '#CBD5E1', true: colors.primary }}
-            />
-          </View>
 
-          {/* Submit Button */}
-          <TouchableOpacity
-            style={[styles.submitButton, submitting && styles.disabledButton]}
-            onPress={handleSubmit}
-            disabled={submitting}
-            activeOpacity={0.8}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.submitText}>Simpan Perubahan</Text>
-            )}
-          </TouchableOpacity>
-        </ScrollView>
-      </KeyboardAvoidingView>
+            {errorMsg ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{errorMsg}</Text>
+              </View>
+            ) : null}
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Mata Kuliah</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Contoh: Sistem Operasi"
+                placeholderTextColor={colors.textMuted}
+                value={course}
+                onChangeText={setCourse}
+              />
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Nama Kelas</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Contoh: Sistem Operasi B"
+                placeholderTextColor={colors.textMuted}
+                value={name}
+                onChangeText={setName}
+              />
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Kode Kelas</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Contoh: SO-B-2026"
+                placeholderTextColor={colors.textMuted}
+                value={code}
+                onChangeText={setCode}
+              />
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Ruang Laboratorium Default</Text>
+              <Picker
+                selectedValue={labId}
+                onValueChange={(val) => setLabId(String(val))}
+                style={styles.input}
+              >
+                <Picker.Item label="Pilih Ruang Lab Fisik..." value="" />
+                {selectableLabs.map((lab) => (
+                  <Picker.Item
+                    key={lab.id}
+                    label={`${lab.geotagId ? `[${lab.geotagId}] ` : ''}${lab.name}${!lab.isActive ? ' (Nonaktif)' : ''}`}
+                    value={lab.id}
+                  />
+                ))}
+              </Picker>
+            </View>
+
+            <View style={styles.rowTwo}>
+              <View style={[styles.formGroup, styles.halfCol]}>
+                <Text style={styles.label}>Toleransi (menit)</Text>
+                <TextInput
+                  style={styles.input}
+                  accessibilityLabel="Toleransi keterlambatan dalam menit"
+                  inputMode="numeric"
+                  value={gracePeriodMinutes}
+                  onChangeText={setGracePeriodMinutes}
+                />
+              </View>
+
+              <View style={[styles.formGroup, styles.halfCol]}>
+                <Text style={styles.label}>Denda Tetap (Rp)</Text>
+                <TextInput
+                  style={styles.input}
+                  accessibilityLabel="Denda keterlambatan dalam rupiah"
+                  inputMode="numeric"
+                  value={fineAmount}
+                  onChangeText={setFineAmount}
+                />
+              </View>
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Asprak Pengampu</Text>
+              {loadingAssistants ? (
+                <View style={[styles.input, styles.loadingRow]}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.loadingText}>Memuat daftar Asprak...</Text>
+                </View>
+              ) : (
+                <Picker
+                  selectedValue={assistantId}
+                  onValueChange={(val) => setAssistantId(String(val))}
+                  style={styles.input}
+                >
+                  <Picker.Item label="Pilih Asprak Pengampu..." value="" />
+                  {assistants.map((ast) => (
+                    <Picker.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
+                  ))}
+                </Picker>
+              )}
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>Aslab Penanggung Jawab (Opsional)</Text>
+              <Picker
+                selectedValue={aslabId}
+                onValueChange={(val) => setAslabId(String(val))}
+                style={styles.input}
+              >
+                <Picker.Item label="Tidak ditentukan" value="" />
+                {coordinators.map((coord) => (
+                  <Picker.Item key={coord.id} label={`${coord.name} (${coord.email})`} value={coord.id} />
+                ))}
+              </Picker>
+            </View>
+
+            <View style={styles.switchGroup}>
+              <View style={styles.switchInfo}>
+                <Text style={styles.label}>Status Kelas</Text>
+                <Text style={styles.switchDesc}>
+                  {isArchived ? 'Kelas diarsipkan (tidak aktif)' : 'Kelas aktif dan dapat digunakan'}
+                </Text>
+              </View>
+              <Switch
+                value={!isArchived}
+                onValueChange={(active) => setIsArchived(!active)}
+                trackColor={{ false: '#CBD5E1', true: colors.primary }}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={[styles.submitButton, submitting && styles.disabledButton]}
+              onPress={handleSubmit}
+              disabled={submitting}
+              activeOpacity={0.8}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.submitText}>Simpan Perubahan</Text>
+              )}
+            </TouchableOpacity>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </AsyncState>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
   keyboardView: { flex: 1 },
   scrollContent: { padding: spacing.md, paddingBottom: spacing.xl },
   header: { marginBottom: spacing.lg },
   backButton: { alignSelf: 'flex-start', marginBottom: spacing.xs, paddingVertical: spacing.xs },
   backText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   title: { fontSize: 22, fontWeight: '700', color: colors.text, marginTop: spacing.xs },
-  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 18 },
+  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 19 },
   errorBox: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: '#F87171',
+    borderColor: colors.dangerBorder,
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
-  errorText: { color: colors.danger, fontSize: 13 },
+  errorText: { color: colors.dangerText, fontSize: 13 },
   formGroup: { marginBottom: spacing.md },
+  rowTwo: { flexDirection: 'row', gap: spacing.sm },
+  halfCol: { flex: 1 },
   label: { fontSize: 13, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
   input: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+    minHeight: 46,
     fontSize: 14,
     color: colors.text,
   },
@@ -306,7 +371,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     padding: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -319,10 +384,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.sm,
   },
   disabledButton: { opacity: 0.6 },
-  submitText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  submitText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
 });

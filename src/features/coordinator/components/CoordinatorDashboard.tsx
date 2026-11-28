@@ -238,6 +238,20 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerLeft: { flex: 1, marginRight: spacing.sm },
+  brandBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primary + '1A',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+    marginBottom: 4,
+  },
+  brandBadgeText: {
+    color: colors.primary,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
   title: { color: colors.text, fontSize: 22, fontWeight: '700' },
   userName: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   addButton: {

@@ -1,7 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
   StyleSheet,
   Switch,
@@ -12,63 +10,82 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 
+import { AsyncState } from '@/components/common/AsyncState';
+import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
 import {
   deleteLaboratory,
   subscribeLaboratories,
   toggleLaboratoryActive,
 } from '@/features/coordinator/coordinatorService';
-import type { LaboratoryDoc } from '@/features/coordinator/types';
-import { colors, radius, spacing, shadows } from '@/theme';
+import type { LaboratoryDoc, ServiceResultError } from '@/features/coordinator/types';
+import { colors, radius, shadows, spacing } from '@/theme';
 
 export default function CoordinatorLaboratoriesScreen() {
   const router = useRouter();
   const [laboratories, setLaboratories] = useState<LaboratoryDoc[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteLab, setConfirmDeleteLab] = useState<LaboratoryDoc | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const unsubscribe = subscribeLaboratories((list) => {
-      if (!active) return;
-      setLaboratories(list);
-      setLoading(false);
-    });
+    setLoading(true);
+    setLoadError(null);
+
+    const unsubscribe = subscribeLaboratories(
+      (list) => {
+        if (!active) return;
+        setLaboratories(list);
+        setLoadError(null);
+        setLoading(false);
+      },
+      (err) => {
+        if (!active) return;
+        setLoadError(err);
+        setLoading(false);
+      },
+    );
 
     return () => {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [attempt]);
 
   const handleToggleActive = async (lab: LaboratoryDoc) => {
+    setActionError(null);
     setTogglingId(lab.id);
     const res = await toggleLaboratoryActive(lab.id, lab.isActive);
     setTogglingId(null);
     if (!res.ok) {
-      Alert.alert('Gagal', 'Terjadi kesalahan saat mengubah status laboratorium.');
+      setActionError(res.error.message ?? 'Terjadi kesalahan saat mengubah status laboratorium.');
     }
   };
 
-  const handleDelete = (lab: LaboratoryDoc) => {
-    Alert.alert(
-      'Hapus Laboratorium',
-      `Apakah Anda yakin ingin menghapus "${lab.name}"? Ruangan ini tidak akan dapat dipilih lagi pada sesi praktikum.`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Hapus',
-          style: 'destructive',
-          onPress: async () => {
-            const res = await deleteLaboratory(lab.id);
-            if (!res.ok) {
-              Alert.alert('Gagal', 'Terjadi kesalahan saat menghapus laboratorium.');
-            }
-          },
-        },
-      ],
-    );
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteLab || deleting) return;
+    setActionError(null);
+    setDeleting(true);
+    const res = await deleteLaboratory(confirmDeleteLab.id);
+    setDeleting(false);
+    setConfirmDeleteLab(null);
+    if (!res.ok) {
+      setActionError(res.error.message ?? 'Terjadi kesalahan saat menghapus laboratorium.');
+    }
   };
+
+  const asyncStatus = loading
+    ? 'loading'
+    : loadError
+      ? 'error'
+      : laboratories.length === 0
+        ? 'empty'
+        : 'ready';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -83,8 +100,10 @@ export default function CoordinatorLaboratoriesScreen() {
         </TouchableOpacity>
         <View style={styles.headerTop}>
           <View style={styles.headerTitleContainer}>
-            <Text style={styles.title}>Manajemen Ruang / Lab</Text>
-            <Text style={styles.subtitle}>Kelola ketersediaan laboratorium untuk praktikum</Text>
+            <Text style={styles.title}>Manajemen Ruang Lab</Text>
+            <Text style={styles.subtitle}>
+              Satu ruang fisik bebas digunakan oleh banyak mata kuliah berbeda.
+            </Text>
           </View>
           <TouchableOpacity
             style={styles.addButton}
@@ -96,25 +115,37 @@ export default function CoordinatorLaboratoriesScreen() {
         </View>
       </View>
 
-      {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Memuat daftar laboratorium...</Text>
+      {actionError ? (
+        <View style={styles.inlineErrorBanner}>
+          <Text style={styles.inlineErrorText}>{actionError}</Text>
         </View>
-      ) : (
+      ) : null}
+
+      <AsyncState
+        status={asyncStatus}
+        error={loadError}
+        onRetry={() => setAttempt((prev) => prev + 1)}
+        emptyTitle="Belum ada ruang laboratorium"
+        emptyMessage="Tambahkan ruang laboratorium fisik beserta koordinat dan radius agar dapat ditautkan ke kelas."
+      >
         <FlatList
           data={laboratories}
-          keyExtractor={(item, index) => `${item.id}_${index}`}
+          keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => {
             const isToggling = togglingId === item.id;
+            const hasCoords = item.latitude !== null && item.longitude !== null;
             return (
               <View style={[styles.card, !item.isActive && styles.cardInactive]}>
                 <View style={styles.cardHeader}>
+                  <View style={styles.geotagBadge}>
+                    <Text style={styles.geotagBadgeText}>{item.geotagId || '—'}</Text>
+                  </View>
+
                   <View style={styles.titleGroup}>
                     <Text style={styles.labName}>{item.name}</Text>
                     {item.capacity ? (
-                      <Text style={styles.capacityText}>Kapasitas: {item.capacity} mahasiswa</Text>
+                      <Text style={styles.metaText}>Kapasitas: {item.capacity} mahasiswa</Text>
                     ) : null}
                     {item.description ? (
                       <Text style={styles.descText}>{item.description}</Text>
@@ -122,7 +153,12 @@ export default function CoordinatorLaboratoriesScreen() {
                   </View>
 
                   <View style={styles.switchGroup}>
-                    <Text style={[styles.statusLabel, item.isActive ? styles.statusActive : styles.statusInactive]}>
+                    <Text
+                      style={[
+                        styles.statusLabel,
+                        item.isActive ? styles.statusActive : styles.statusInactive,
+                      ]}
+                    >
                       {item.isActive ? 'Aktif' : 'Nonaktif'}
                     </Text>
                     <Switch
@@ -134,23 +170,36 @@ export default function CoordinatorLaboratoriesScreen() {
                   </View>
                 </View>
 
+                <View style={styles.geoStrip}>
+                  <Text style={styles.geoText}>
+                    {hasCoords
+                      ? `📍 ${item.latitude!.toFixed(6)}, ${item.longitude!.toFixed(6)}`
+                      : '📍 Koordinat belum diatur'}
+                  </Text>
+                  <Text style={styles.radiusBadge}>
+                    {item.radiusMeters ? `Radius ${item.radiusMeters} m` : 'Radius belum diatur'}
+                  </Text>
+                </View>
+
                 <View style={styles.divider} />
 
                 <View style={styles.cardFooter}>
                   <TouchableOpacity
                     style={styles.editBtn}
-                    onPress={() => router.push({
-                      pathname: '/(coordinator)/laboratories/[labId]/edit' as any,
-                      params: { labId: item.id },
-                    })}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/(coordinator)/laboratories/[labId]/edit' as any,
+                        params: { labId: item.id },
+                      })
+                    }
                     activeOpacity={0.7}
                   >
-                    <Text style={styles.editBtnText}>Ubah</Text>
+                    <Text style={styles.editBtnText}>Ubah & Lokasi</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
                     style={styles.deleteBtn}
-                    onPress={() => handleDelete(item)}
+                    onPress={() => setConfirmDeleteLab(item)}
                     activeOpacity={0.7}
                   >
                     <Text style={styles.deleteBtnText}>Hapus</Text>
@@ -159,16 +208,28 @@ export default function CoordinatorLaboratoriesScreen() {
               </View>
             );
           }}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyTitle}>Belum ada laboratorium</Text>
-              <Text style={styles.emptySubtitle}>
-                Tambahkan ruang laboratorium agar dapat digunakan saat asisten membuat sesi praktikum.
-              </Text>
-            </View>
-          }
         />
-      )}
+      </AsyncState>
+
+      <ConfirmModal
+        visible={confirmDeleteLab !== null}
+        title="Hapus Laboratorium"
+        message={
+          confirmDeleteLab
+            ? `Apakah Anda yakin ingin menghapus "${confirmDeleteLab.name}"? Jika masih ada kelas/riwayat terkait, disarankan cukup menonaktifkan ruang lab melalui switch.`
+            : ''
+        }
+        confirmLabel={deleting ? 'Menghapus…' : 'Hapus'}
+        cancelLabel="Batal"
+        isDestructive
+        onConfirm={() => {
+          void handleConfirmDelete();
+        }}
+        onCancel={() => {
+          if (!deleting) setConfirmDeleteLab(null);
+        }}
+      />
+
       <TabBarDivider />
     </SafeAreaView>
   );
@@ -176,7 +237,12 @@ export default function CoordinatorLaboratoriesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { padding: spacing.md, backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border },
+  header: {
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
   backLink: { alignSelf: 'flex-start', paddingVertical: spacing.xs, marginBottom: spacing.xs },
   backLinkText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   headerTop: {
@@ -190,7 +256,7 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs,
   },
   title: { fontSize: 22, fontWeight: '700', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
   addButton: {
     backgroundColor: colors.primary,
     paddingHorizontal: spacing.md,
@@ -199,10 +265,19 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 40,
   },
   addButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
-  loadingText: { marginTop: spacing.sm, color: colors.textMuted, fontSize: 14 },
+  inlineErrorBanner: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
   card: {
     backgroundColor: colors.surface,
@@ -213,18 +288,50 @@ const styles = StyleSheet.create({
     ...shadows.sm,
   },
   cardInactive: {
-    opacity: 0.7,
+    opacity: 0.72,
     backgroundColor: colors.neutralBg,
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  titleGroup: { flex: 1, marginRight: spacing.sm },
-  labName: { fontSize: 17, fontWeight: '700', color: colors.text },
-  capacityText: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
+  geotagBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#C7D7FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  geotagBadgeText: { color: colors.primary, fontWeight: '800', fontSize: 14 },
+  titleGroup: { flex: 1 },
+  labName: { fontSize: 16, fontWeight: '700', color: colors.text },
+  metaText: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
   descText: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   switchGroup: { alignItems: 'center', gap: 2 },
   statusLabel: { fontSize: 11, fontWeight: '700' },
   statusActive: { color: colors.successText },
   statusInactive: { color: colors.textMuted },
+  geoStrip: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    backgroundColor: colors.background,
+    borderRadius: radius.sm,
+  },
+  geoText: { fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  radiusBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.full,
+  },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.sm },
   cardFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
   editBtn: {
@@ -249,7 +356,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   deleteBtnText: { fontSize: 13, color: colors.dangerText, fontWeight: '700' },
-  emptyContainer: { alignItems: 'center', paddingVertical: spacing.xl },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: spacing.xs },
-  emptySubtitle: { fontSize: 13, color: colors.textMuted, textAlign: 'center', maxWidth: 280 },
 });

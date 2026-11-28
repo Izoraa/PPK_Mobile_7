@@ -29,6 +29,10 @@ service cloud.firestore {
       return value is string && value.matches('[^/]{1,128}') && !(value in ['.', '..']);
     }
 
+    function validOptionalId(data, key) {
+      return !(key in data) || data[key] == null || isDocumentId(data[key]);
+    }
+
     function classIsActiveAfterWrite(classId) {
       return getAfter(/databases/$(database)/documents/classes/$(classId)).data.isArchived == false;
     }
@@ -129,8 +133,14 @@ service cloud.firestore {
 
       function canCreateClass(data) {
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'createdAt', 'updatedAt'];
-        return (isCoordinator() && hasExactFields(data, fields.concat(['gracePeriodMinutes', 'fineAmount']))
-            && validAttendancePolicy(data))
+        let requiredCoordinator = fields.concat(['gracePeriodMinutes', 'fineAmount']);
+        let allowedCoordinator = requiredCoordinator.concat(['labId', 'aslabId']);
+        return (isCoordinator()
+            && data.keys().hasAll(requiredCoordinator)
+            && data.keys().hasOnly(allowedCoordinator)
+            && validAttendancePolicy(data)
+            && validOptionalId(data, 'labId')
+            && validOptionalId(data, 'aslabId'))
           || (hasRole('assistant') && data.assistantId == request.auth.uid && hasExactFields(data, fields));
       }
 
@@ -138,8 +148,12 @@ service cloud.firestore {
         let changed = data.diff(resource.data).affectedKeys();
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'updatedAt'];
         let policyFields = ['gracePeriodMinutes', 'fineAmount'];
-        return (isCoordinator() && changed.hasOnly(fields.concat(policyFields))
-            && (!changed.hasAny(policyFields) || validAttendancePolicy(data)))
+        let coordinatorExtra = ['labId', 'aslabId'];
+        return (isCoordinator()
+            && changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
+            && (!changed.hasAny(policyFields) || validAttendancePolicy(data))
+            && (!changed.hasAny(['labId']) || validOptionalId(data, 'labId'))
+            && (!changed.hasAny(['aslabId']) || validOptionalId(data, 'aslabId')))
           || (hasRole('assistant') && resource.data.assistantId == request.auth.uid
             && data.assistantId == request.auth.uid && changed.hasOnly(fields));
       }
@@ -179,9 +193,12 @@ service cloud.firestore {
       }
 
       function validMembershipWrite(data) {
-        let fields = ['classId', 'studentId', 'assistantId', 'studentName',
+        let requiredFields = ['classId', 'studentId', 'assistantId', 'studentName',
           'studentNumber', 'isActive', 'createdAt', 'updatedAt'];
-        return hasExactFields(data, fields)
+        let allowedFields = requiredFields.concat(['transferredFromClassId']);
+        return data.keys().hasAll(requiredFields)
+          && data.keys().hasOnly(allowedFields)
+          && validOptionalId(data, 'transferredFromClassId')
           && isDocumentId(data.classId) && isDocumentId(data.studentId)
           && membershipId == data.classId + '_' + data.studentId
           && isDocumentId(data.assistantId)
@@ -196,7 +213,7 @@ service cloud.firestore {
         && request.resource.data.isActive == true && request.resource.data.createdAt == request.time;
       allow update: if isCoordinator() && validMembershipWrite(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['assistantId', 'isActive', 'studentName', 'studentNumber', 'updatedAt']);
+          .hasOnly(['assistantId', 'isActive', 'studentName', 'studentNumber', 'transferredFromClassId', 'updatedAt']);
     }
 
     match /sessions/{sessionId} {
