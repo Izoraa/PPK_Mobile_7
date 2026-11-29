@@ -64,6 +64,13 @@ function statusText(session: DashboardSession) {
   return 'Status tidak dikenal';
 }
 
+function sessionPillText(status: DashboardSession['status']) {
+  if (status === 'open') return 'Berlangsung';
+  if (status === 'not_open') return 'Belum Dibuka';
+  if (status === 'closed') return 'Selesai';
+  return 'Status tidak dikenal';
+}
+
 function KpiCard({ label, value, hint, tone = 'primary' }: { label: string; value: string | number; hint: string; tone?: 'primary' | 'success' }) {
   return (
     <View style={styles.kpiCard}>
@@ -86,7 +93,7 @@ function SourceNotice({ source, message, onRetry }: { source: string; message: s
   );
 }
 
-export default function DashboardOverview() {
+export default function DashboardOverview({ embedded = false }: { embedded?: boolean }) {
   const { snapshot, retry } = useAslabDashboard();
   const { snapshot: financeSnapshot, retry: retryFinance } = useAslabFinance();
   const [period, setPeriod] = useState<DashboardPeriod>('day');
@@ -177,11 +184,13 @@ export default function DashboardOverview() {
   const loading = Object.values(snapshot.sourceStatus).some((status) => status === 'loading');
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.brandBadge}><Text style={styles.brandText}>LABCHECKIN</Text></View>
-        <Text style={styles.title}>Dashboard Keberlangsungan Lab</Text>
-      </View>
+    <View style={[styles.container, embedded && styles.embeddedContainer]}>
+      {!embedded ? (
+        <View style={styles.header}>
+          <View style={styles.brandBadge}><Text style={styles.brandText}>LABCHECKIN</Text></View>
+          <Text style={styles.title}>Dashboard Keberlangsungan Lab</Text>
+        </View>
+      ) : null}
 
       <View style={styles.periodCard}>
         <Text style={styles.sectionLabel}>Periode jadwal</Text>
@@ -247,7 +256,7 @@ export default function DashboardOverview() {
         <EmptyState title="Tidak ada jadwal pada periode ini" message="Pilih periode lain atau tunggu jadwal baru tersinkronisasi." />
       ) : filteredSessions.map((session) => (
         <View key={session.id} style={styles.scheduleCard}>
-          <View style={styles.sessionHeader}><View style={styles.flex}><Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text><Text style={styles.courseText}>{classById.get(session.classId)?.course || 'Mata kuliah belum tersedia'}</Text></View><View style={[styles.sessionPill, session.status === 'open' ? styles.openPill : styles.upcomingPill]}><Text style={styles.sessionPillText}>{session.status === 'open' ? 'Open' : 'Not Open'}</Text></View></View>
+          <View style={styles.sessionHeader}><View style={styles.flex}><Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text><Text style={styles.courseText}>{classById.get(session.classId)?.course || 'Mata kuliah belum tersedia'}</Text></View><View style={[styles.sessionPill, session.status === 'open' ? styles.openPill : styles.upcomingPill]}><Text style={styles.sessionPillText}>{sessionPillText(session.status)}</Text></View></View>
           <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)} - {formatSchedule(session.endsAt)}</Text>
         </View>
       ))}
@@ -264,7 +273,7 @@ export default function DashboardOverview() {
                 <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
                 {sessionClass?.name ? <Text style={styles.courseText}>{sessionClass.name}</Text> : null}
               </View>
-              <View style={styles.closedPill}><Text style={styles.sessionPillText}>Closed</Text></View>
+              <View style={styles.closedPill}><Text style={styles.sessionPillText}>Selesai</Text></View>
             </View>
             <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)} - {formatSchedule(session.endsAt)}</Text>
             <SessionParticipationSummaryCard
@@ -310,6 +319,7 @@ export default function DashboardOverview() {
 
 const styles = StyleSheet.create({
   container: { backgroundColor: colors.background, padding: spacing.md, gap: spacing.md },
+  embeddedContainer: { padding: 0 },
   header: { paddingBottom: spacing.xs },
   brandBadge: { alignSelf: 'flex-start', backgroundColor: colors.primaryLight, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.full, marginBottom: spacing.xs },
   brandText: { color: colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },

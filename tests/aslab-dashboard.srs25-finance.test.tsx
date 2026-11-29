@@ -130,7 +130,7 @@ describe('SRS25 Aslab finance dashboard', () => {
     expect(markup).toContain('15.000');
     expect(markup).toContain('Denda belum bayar');
     expect(markup).toContain('Denda pending');
-    expect(markup).toContain('success · Rp 15.000');
+    expect(markup).toContain('Berhasil · Rp 15.000');
     expect(markup).toContain('Sesi Pagi');
     expect(markup).toContain('Sesi Siang');
   });

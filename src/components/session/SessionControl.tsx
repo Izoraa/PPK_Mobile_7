@@ -76,7 +76,7 @@ export function SessionControl({
     setSubmitting(true);
 
     if (action === 'open') {
-      if (!isStarted()) {
+      if (!canOpen) {
         setErrorMsg(`Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${formatDateTime(session.startsAt)}).`);
         setSubmitting(false);
         return;
@@ -110,14 +110,6 @@ export function SessionControl({
       hour: '2-digit',
       minute: '2-digit',
     });
-  };
-
-  const isStarted = () => {
-    if (!session?.startsAt) return true;
-    const startTime = typeof (session.startsAt as any)?.toDate === 'function'
-      ? (session.startsAt as any).toDate().getTime()
-      : new Date(session.startsAt as any).getTime();
-    return Date.now() >= startTime;
   };
 
   const controlState = getSessionControlState(session, listenerStatus);
@@ -157,7 +149,7 @@ export function SessionControl({
           <Text style={styles.description}>
             Sesi praktikum belum dibuka. Buka sesi agar praktikan dapat mulai memindai kode QR atau mengajukan izin.
           </Text>
-          {!canOpen && (
+          {listenerReady && !canOpen && (
             <View style={styles.notStartedNotice}>
               <Text style={styles.notStartedText}>
                 ⚠️ Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai ({formatDateTime(session.startsAt)}).

@@ -287,12 +287,24 @@ export function useSessionFines(sessionId: string | null, enabled = true): FineS
       return () => { active = false; };
     }
 
+    const assistantId = getAttendanceAuth().currentUser?.uid;
+    if (!assistantId) {
+      deferStateUpdate(() => {
+        if (active) setState({ status: 'ready', records: [], error: null });
+      });
+      return () => { active = false; };
+    }
+
     deferStateUpdate(() => {
       if (active) setState({ status: 'loading', records: [], error: null });
     });
     try {
       unsubscribe = onSnapshot(
-        query(collection(getAttendanceFirestore(), 'fines'), where('sessionId', '==', sessionId)),
+        query(
+          collection(getAttendanceFirestore(), 'fines'),
+          where('assistantId', '==', assistantId),
+          where('sessionId', '==', sessionId),
+        ),
         { includeMetadataChanges: true },
         (snapshot) => {
           if (!active) return;

@@ -11,11 +11,12 @@ jest.mock('react-native', () => {
     return ReactRuntime.createElement(tag, rest, children as React.ReactNode);
   };
   return {
-    FlatList: ({ data, renderItem, ListEmptyComponent, ...props }: Record<string, any>) => (
+    FlatList: ({ data, renderItem, ListEmptyComponent, ListFooterComponent, ...props }: Record<string, any>) => (
       ReactRuntime.createElement('div', props,
         data.length > 0
           ? data.map((item: unknown, index: number) => renderItem({ item, index }))
           : ListEmptyComponent,
+        ListFooterComponent,
       )
     ),
     StyleSheet: { create: (styles: unknown) => styles },
@@ -130,7 +131,7 @@ describe('SRS28 AttendanceList regression', () => {
     const markup = renderList();
 
     expect(markup).toContain('Terlambat (+7 menit)');
-    expect(markup).toContain('Denda: paid');
+    expect(markup).toContain('Denda: Lunas');
   });
 
   test('does not render a false zero when lateness or fine data is unavailable', () => {

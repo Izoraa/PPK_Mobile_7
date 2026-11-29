@@ -12,6 +12,13 @@ import type { Attendance } from '../../types';
 import { formatDate, formatTime } from '../../utils/format';
 import { EmptyState } from '../common/EmptyState';
 
+const fineStatusLabels: Record<string, string> = {
+  unpaid: 'Belum dibayar',
+  pending: 'Menunggu pembayaran',
+  paid: 'Lunas',
+  failed: 'Gagal',
+};
+
 export interface AttendanceListProps {
   sessionId?: string;
   attendances?: Attendance[];
@@ -32,7 +39,10 @@ export function AttendanceList({
   const { currentUser, getAttendancesBySession, getSession, getUserById } = useApp();
   const showSummary = currentUser?.role === 'assistant' && (onlySummary || !hideSummary);
   const remote = useSessionAttendance(attendances || onlySummary ? null : sessionId ?? null);
-  const fines = useSessionFines(sessionId ?? null, Boolean(!attendances && sessionId && !onlySummary));
+  const fines = useSessionFines(
+    sessionId ?? null,
+    Boolean(currentUser?.role === 'assistant' && !attendances && sessionId && !onlySummary),
+  );
   const summary = useSessionParticipationSummary(
     sessionId ?? null,
     !attendances && showSummary,
@@ -125,8 +135,32 @@ export function AttendanceList({
         <FlatList
           data={attendanceRecords}
           keyExtractor={(record, index) => `${record.id || record.studentId || index}_${index}`}
-          contentContainerStyle={remote.records.length === 0 ? styles.emptyList : styles.list}
+          contentContainerStyle={attendanceRecords.length === 0 ? styles.emptyList : styles.list}
           ListEmptyComponent={<EmptyState title={emptyTitle} message={emptyMessage} />}
+          ListFooterComponent={leaveRecords.length > 0 ? (
+            <View style={styles.leaveSection}>
+              <Text style={styles.leaveSectionTitle}>Status izin</Text>
+              {leaveRecords.map((leave) => (
+                <View key={`${leave.id}_leave`} style={styles.leaveRow}>
+                  <Text style={styles.name}>{leave.studentName}</Text>
+                  {leave.leaveStatus === 'approved' ? (
+                    <>
+                      <Text style={styles.excusedAbsence}>Tidak Hadir dengan Izin (Excused Absence)</Text>
+                      {leave.absenceType === 'excused_absence' && leave.fineExempt === true ? (
+                        <Text style={styles.fineExempt}>Bebas Denda</Text>
+                      ) : (
+                        <Text style={styles.fineUnavailable}>Pembebasan denda belum tersedia.</Text>
+                      )}
+                    </>
+                  ) : leave.leaveStatus === 'pending' ? (
+                    <Text style={styles.pendingLeave}>Izin menunggu persetujuan</Text>
+                  ) : (
+                    <Text style={styles.rejectedLeave}>Izin ditolak</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : undefined}
           renderItem={({ item }) => (
             <View style={styles.row}>
               <View style={styles.avatar}>
@@ -152,7 +186,7 @@ export function AttendanceList({
                     (() => {
                       const fine = fines.records.find((record) => record.fineId === item.fineId);
                       return fine ? (
-                        <Text style={styles.fineStatus}>Denda: {fine.status}</Text>
+                        <Text style={styles.fineStatus}>Denda: {fineStatusLabels[fine.status || ''] || fine.status}</Text>
                       ) : (
                         <Text style={styles.fineUnavailable}>Denda belum tersedia</Text>
                       );
@@ -167,30 +201,6 @@ export function AttendanceList({
             </View>
           )}
         />
-        {leaveRecords.length > 0 ? (
-          <View style={styles.leaveSection}>
-            <Text style={styles.leaveSectionTitle}>Status izin</Text>
-            {leaveRecords.map((leave) => (
-              <View key={`${leave.id}_leave`} style={styles.leaveRow}>
-                <Text style={styles.name}>{leave.studentName}</Text>
-                {leave.leaveStatus === 'approved' ? (
-                  <>
-                    <Text style={styles.excusedAbsence}>Tidak Hadir dengan Izin (Excused Absence)</Text>
-                    {leave.absenceType === 'excused_absence' && leave.fineExempt === true ? (
-                      <Text style={styles.fineExempt}>Bebas Denda</Text>
-                    ) : (
-                      <Text style={styles.fineUnavailable}>Pembebasan denda belum tersedia.</Text>
-                    )}
-                  </>
-                ) : leave.leaveStatus === 'pending' ? (
-                  <Text style={styles.pendingLeave}>Izin menunggu persetujuan</Text>
-                ) : (
-                  <Text style={styles.rejectedLeave}>Izin ditolak</Text>
-                )}
-              </View>
-            ))}
-          </View>
-        ) : null}
       </View>
     );
   }

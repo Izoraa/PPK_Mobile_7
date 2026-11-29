@@ -16,6 +16,19 @@ export interface FinanceSummaryCardProps {
 
 const FINANCE_PAGE_SIZE = 5;
 
+const fineStatusLabels: Record<string, string> = {
+  unpaid: 'Belum dibayar',
+  pending: 'Menunggu pembayaran',
+  paid: 'Lunas',
+  failed: 'Gagal',
+};
+
+const paymentStatusLabels: Record<string, string> = {
+  pending: 'Menunggu pembayaran',
+  success: 'Berhasil',
+  failed: 'Gagal atau kedaluwarsa',
+};
+
 function formatAmount(value: number) {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -70,12 +83,12 @@ function FineDetail({ fine, transactions }: { fine: DashboardFine; transactions:
       <View style={styles.detailText}>
         <Text style={styles.sessionTitle}>{fine.sessionTitle || fine.sessionId || 'Sesi praktikum'}</Text>
         <Text style={styles.message}>{fine.labName || 'Laboratorium belum tersedia'} · {fine.studentName || 'Praktikan'}</Text>
-        <Text style={styles.message}>Denda: {fine.status} · {formatAmount(fine.amount)}</Text>
+        <Text style={styles.message}>Denda: {fineStatusLabels[fine.status] || fine.status} · {formatAmount(fine.amount)}</Text>
         {linkedTransactions.length === 0 ? (
           <Text style={styles.transactionText}>Transaksi belum tersedia atau tidak dapat dihubungkan.</Text>
         ) : linkedTransactions.map((transaction) => (
           <Text key={transaction.orderId} style={styles.transactionText}>
-            {transaction.status} · {formatAmount(transaction.amount)}
+            {paymentStatusLabels[transaction.status] || transaction.status} · {formatAmount(transaction.amount)}
           </Text>
         ))}
       </View>

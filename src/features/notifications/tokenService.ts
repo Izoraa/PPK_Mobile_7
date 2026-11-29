@@ -86,17 +86,18 @@ export async function registerDeviceToken(
   const auth = getFirebaseAuth();
   const user = auth.currentUser;
   if (!user || user.uid !== uid) return inactiveRegistration();
+  const authenticatedUser = user;
 
-  const registration = getRegistration(user);
+  const registration = getRegistration(authenticatedUser);
   if (registration.paused) return inactiveRegistration();
 
   async function register(): Promise<Result<void>> {
-    if (registration.paused || auth.currentUser !== user) return inactiveRegistration();
+    if (registration.paused || auth.currentUser !== authenticatedUser) return inactiveRegistration();
     try {
       if (!await requestNotificationPermissions()) {
         return { ok: false, error: { code: 'PERMISSION_DENIED', retryable: false } };
       }
-      if (registration.paused || auth.currentUser !== user) return inactiveRegistration();
+      if (registration.paused || auth.currentUser !== authenticatedUser) return inactiveRegistration();
 
       const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
       if (!projectId) {
@@ -111,18 +112,18 @@ export async function registerDeviceToken(
       if (!expoPushToken) {
         return { ok: false, error: { code: 'TOKEN_FETCH_FAILED', retryable: true } };
       }
-      if (registration.paused || auth.currentUser !== user) return inactiveRegistration();
+      if (registration.paused || auth.currentUser !== authenticatedUser) return inactiveRegistration();
       if (registration.token === expoPushToken) return { ok: true, data: undefined };
 
       const installationId = await getOrCreateInstallationId();
-      if (registration.paused || auth.currentUser !== user) return inactiveRegistration();
+      if (registration.paused || auth.currentUser !== authenticatedUser) return inactiveRegistration();
 
       registration.token = undefined;
       registration.request = requestLabCheckInApi('/api/device-tokens', {
         method: 'POST',
         body: { installationId, expoPushToken },
         successStatus: 204,
-        user,
+        user: authenticatedUser,
       });
       const result = await registration.request;
       if (!result.ok) return result;

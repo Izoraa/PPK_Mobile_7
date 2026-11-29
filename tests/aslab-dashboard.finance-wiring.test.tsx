@@ -104,7 +104,7 @@ describe('S4-SRS-25 DashboardOverview finance wiring', () => {
     expect(markup).toContain('Denda lunas');
     expect(markup).toContain('Total lunas');
     expect(markup).toContain('Sesi Pagi');
-    expect(markup).toContain('success · Rp 15.000');
+    expect(markup).toContain('Berhasil · Rp 15.000');
   });
 
   test('keeps finance loading and permission errors visible instead of rendering zero values', () => {

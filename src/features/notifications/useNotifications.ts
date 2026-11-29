@@ -108,7 +108,8 @@ export function useNotifications() {
         if (isRecipient) {
           const currentRoute = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
           // The auth screen can still be redirecting after the identity is restored.
-          if (!currentRoute || currentRoute.name.startsWith('(auth)/')) return;
+          const routeName = (currentRoute as { name?: string } | undefined)?.name;
+          if (!routeName || routeName.startsWith('(auth)/')) return;
           router.push(payment.path as Href);
         }
 
