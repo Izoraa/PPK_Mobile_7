@@ -29,6 +29,13 @@ const classOne = {
   isArchived: false,
 };
 
+const classTwo = {
+  ...classOne,
+  name: 'Kelas Dua',
+  code: 'LAB-2',
+  assistantId: 'assistant-2',
+};
+
 const sessionOne = {
   classId: 'class-1',
   assistantId: 'assistant-1',
@@ -45,6 +52,12 @@ const sessionOne = {
 
 const sessionTwo = {
   ...sessionOne,
+};
+
+const sessionThree = {
+  ...sessionOne,
+  classId: 'class-2',
+  assistantId: 'assistant-2',
 };
 
 const leaveOne = {
@@ -116,8 +129,10 @@ async function seedBaseData() {
   });
 
   await setDoc(doc(adminDb, 'classes', 'class-1'), classOne);
+  await setDoc(doc(adminDb, 'classes', 'class-2'), classTwo);
   await setDoc(doc(adminDb, 'sessions', 'session-1'), sessionOne);
   await setDoc(doc(adminDb, 'sessions', 'session-2'), sessionTwo);
+  await setDoc(doc(adminDb, 'sessions', 'session-3'), sessionThree);
   await setDoc(doc(adminDb, 'memberships', 'class-1_student-1'), {
     classId: 'class-1',
     studentId: 'student-1',
@@ -248,6 +263,17 @@ describe('Firestore Security Rules: participation access', () => {
     );
 
     await assertFails(getDocs(otherQueue));
+  });
+});
+
+describe('SRS26 assistant ownership boundaries', () => {
+  test('allows an assistant to read only their own class', async () => {
+    await assertSucceeds(getDoc(doc(assistantDb('assistant-1'), 'classes', 'class-1')));
+    await assertFails(getDoc(doc(assistantDb('assistant-1'), 'classes', 'class-2')));
+  });
+
+  test('rejects an assistant reading a session owned by another assistant', async () => {
+    await assertFails(getDoc(doc(assistantDb('assistant-1'), 'sessions', 'session-3')));
   });
 });
 

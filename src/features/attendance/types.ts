@@ -29,12 +29,28 @@ export type FirestoreAttendanceRecord = {
   studentId: string;
   studentName: string;
   studentNumber: string | null;
+  kind: 'attendance' | 'leave';
+  leaveStatus: 'pending' | 'approved' | 'rejected' | null;
+  absenceType: 'excused_absence' | null;
+  fineExempt: boolean | null;
   checkedInAt: string | null;
   createdAt: string | null;
+  attendanceStatus: 'on_time' | 'late' | null;
+  lateMinutes: number | null;
+  fineId: string | null;
+};
+
+export type AttendanceFine = {
+  id: string;
+  fineId: string;
+  sessionId: string;
+  amount: number | null;
+  status: 'unpaid' | 'pending' | 'paid' | 'failed' | null;
 };
 
 export type SessionParticipationSummary = {
   attendanceCount: number;
+  lateCount: number | null;
   pendingLeaveCount: number;
   approvedLeaveCount: number;
   rejectedLeaveCount: number;

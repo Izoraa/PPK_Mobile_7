@@ -21,6 +21,7 @@ import type { AssistantUser, LaboratoryDoc } from '@/features/coordinator/types'
 import type { ClassDoc } from '@/features/practicum';
 import { useApp } from '@/state/AppContext';
 import { colors, radius, spacing, shadows } from '@/theme';
+import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
 
 export default function CoordinatorDashboard() {
   const router = useRouter();
@@ -112,6 +113,7 @@ export default function CoordinatorDashboard() {
           contentContainerStyle={styles.content}
           ListHeaderComponent={
             <View>
+              <DashboardOverview />
               {/* 4 Stat Cards */}
               <View style={styles.statsGrid}>
                 {/* Total Kelas */}
