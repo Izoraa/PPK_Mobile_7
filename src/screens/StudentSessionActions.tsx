@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { useAttendanceState } from '@/features/attendance/hooks';
 import { LeaveRequestPanel } from '@/features/leave/components/LeaveRequestPanel';
-import { CheckInPanel } from '@/components/session/CheckInPanel';
 import { radius, spacing } from '@/theme';
 
 type Props = {
@@ -25,7 +24,6 @@ export function StudentSessionActions({ sessionId, sessionTitle, sessionIsLive }
         <Text style={styles.attendanceLabel}>Buka Presensi QR</Text>
       </Pressable>
 
-      <CheckInPanel sessionId={sessionId} attendanceState={attendanceState} />
       <LeaveRequestPanel
         sessionId={sessionId}
         sessionTitle={sessionTitle}

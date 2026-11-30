@@ -47,6 +47,11 @@ export default function AppTabs() {
               <TabButton iconName={{ web: "history" }}>Riwayat</TabButton>
             </TabTrigger>
           )}
+          {currentUser?.role === "student" && (
+            <TabTrigger name="quick-scan" href="/quick-scan" asChild>
+              <TabButton iconName={{ web: "qr_code_scanner" }}>Pindai QR</TabButton>
+            </TabTrigger>
+          )}
           {currentUser?.role === "coordinator" && (
             <>
               <TabTrigger

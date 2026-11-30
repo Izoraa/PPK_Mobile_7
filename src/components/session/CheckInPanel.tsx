@@ -29,7 +29,6 @@ export function CheckInPanel({ sessionId, attendanceState: sharedAttendanceState
   if (status === 'loading') {
     return (
       <View style={styles.container}>
-        <Text style={styles.heading}>Presensi Kehadiran</Text>
         <ActivityIndicator accessibilityLabel="Memuat status presensi" color={colors.primary} />
       </View>
     );
@@ -43,7 +42,6 @@ export function CheckInPanel({ sessionId, attendanceState: sharedAttendanceState
         : 'Status presensi belum dapat dimuat. Periksa koneksi lalu coba lagi.';
     return (
       <View style={styles.container}>
-        <Text style={styles.heading}>Presensi Kehadiran</Text>
         <Text style={styles.infoBannerText}>{message}</Text>
         {error?.retryable && (
           <Pressable onPress={retry} style={styles.retryButton} accessibilityRole="button">
@@ -57,7 +55,6 @@ export function CheckInPanel({ sessionId, attendanceState: sharedAttendanceState
   if (!session) {
     return (
       <View style={styles.container}>
-        <Text style={styles.heading}>Presensi Kehadiran</Text>
         <Text style={styles.infoBannerText}>Sesi praktikum tidak ditemukan.</Text>
       </View>
     );
@@ -158,7 +155,6 @@ export function CheckInPanel({ sessionId, attendanceState: sharedAttendanceState
 
   return (
     <View style={styles.container}>
-      <Text style={styles.heading}>Presensi Kehadiran</Text>
 
       {banner ? (
         <View style={[styles.infoBanner, { backgroundColor: banner.bg, borderColor: banner.border }]}>
@@ -188,7 +184,7 @@ export function CheckInPanel({ sessionId, attendanceState: sharedAttendanceState
               ? 'Sudah Presensi'
               : hasBlockingParticipation
                 ? 'Izin Diajukan'
-                : 'Presensi Mandiri'}
+                : 'Presensi'}
           </Text>
         )}
       </TouchableOpacity>
