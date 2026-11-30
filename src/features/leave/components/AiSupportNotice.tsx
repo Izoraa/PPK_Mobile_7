@@ -1,13 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
-
 import { colors, radius, spacing } from '@/theme';
 
 export function AiSupportNotice() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>💡 Klasifikasi AI hanya sebagai pendukung</Text>
-      <Text style={styles.message}>
-        Alasan izin dapat diklasifikasikan oleh AI sebagai referensi awal. Keputusan akhir tetap sepenuhnya ditentukan oleh asisten praktikum.
+      <Text style={styles.title}>Informasi Analisis AI</Text>
+      <Text style={styles.text}>
+        Kategori dan analisis sentimen AI hanya bersifat pendukung untuk membantu pemeriksaan Asprak, bukan penentu otomatis persetujuan izin.
       </Text>
     </View>
   );
@@ -15,23 +14,21 @@ export function AiSupportNotice() {
 
 const styles = StyleSheet.create({
   container: {
-    gap: spacing.xs,
     padding: spacing.md,
     borderRadius: radius.md,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
     borderColor: '#C7D7FE',
+    gap: 4,
   },
   title: {
     color: colors.primary,
     fontSize: 13,
     fontWeight: '700',
   },
-  message: {
-    color: colors.textMuted,
-    fontSize: 13,
-    lineHeight: 19,
+  text: {
+    color: colors.text,
+    fontSize: 12,
+    lineHeight: 18,
   },
 });

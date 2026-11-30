@@ -69,6 +69,11 @@ function readAi(value: unknown): LeaveAi | null {
   )
     return null;
 
+  const sentiment =
+    data.sentiment === "positive" || data.sentiment === "neutral" || data.sentiment === "negative"
+      ? data.sentiment
+      : null;
+
   return {
     status: data.status,
     category: data.category,
@@ -79,6 +84,9 @@ function readAi(value: unknown): LeaveAi | null {
     requestId: data.requestId,
     startedAt: timestampToIso(data.startedAt),
     attemptCount: data.attemptCount,
+    sentiment,
+    sentimentScore: typeof data.sentimentScore === "number" && Number.isFinite(data.sentimentScore) ? data.sentimentScore : null,
+    sentimentSummary: typeof data.sentimentSummary === "string" ? data.sentimentSummary : null,
   };
 }
 
