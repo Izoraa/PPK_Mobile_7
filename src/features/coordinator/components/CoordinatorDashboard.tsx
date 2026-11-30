@@ -1,13 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { TabBarDivider } from '@/components/TabBarDivider';
+import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
 import { approveAssistant, subscribeAssistants } from '@/features/coordinator/coordinatorService';
 import type { AssistantUser } from '@/features/coordinator/types';
 import { useApp } from '@/state/AppContext';
 import { colors, radius, spacing } from '@/theme';
-import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
 
 export default function CoordinatorDashboard() {
   const router = useRouter();
@@ -24,22 +24,19 @@ export default function CoordinatorDashboard() {
 
     const unsubscribe = subscribeAssistants((list) => {
       if (!active) return;
-      if (error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED') {
-        // Tangani sesi habis / akses ditolak
-        setErrorMessage(error.message ?? 'Akses ke daftar Asprak ditolak.');
-        return;
-      }
       setAssistants(list);
       setLoading(false);
     }, (error) => {
       if (!active) return;
       setLoading(false);
-      const code = 'code' in error ? String(error.code) : '';
-      setListenerError(code === 'permission-denied'
-        ? 'Akses data asisten ditolak oleh Firestore Rules.'
-        : code === 'unauthenticated'
-          ? 'Sesi autentikasi tidak tersedia. Silakan masuk kembali.'
-          : 'Data asisten gagal dimuat. Periksa koneksi lalu coba lagi.');
+      setListenerError(
+        error.message ??
+        (error.code === 'FORBIDDEN'
+          ? 'Akses data asisten ditolak oleh Firestore Rules.'
+          : error.code === 'UNAUTHENTICATED'
+            ? 'Sesi autentikasi tidak tersedia. Silakan masuk kembali.'
+            : 'Data asisten gagal dimuat. Periksa koneksi lalu coba lagi.'),
+      );
     });
 
     return () => {
