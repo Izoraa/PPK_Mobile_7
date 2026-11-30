@@ -13,6 +13,7 @@ import { AsyncState } from "@/components/common/AsyncState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { TabBarDivider } from "@/components/TabBarDivider";
 import CoordinatorDashboard from "@/features/coordinator/components/CoordinatorDashboard";
+import MapsScreen from "@/features/geotag/screens/MapsScreen";
 import {
   subscribeClasses,
   subscribeSessions,
@@ -358,21 +359,7 @@ export default function ScheduleScreen() {
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListHeaderComponent={
             <>
-              {!isAssistant && (
-                <TouchableOpacity
-                  style={styles.labMapCard}
-                  onPress={() => router.push("/(tabs)/coordinator-laboratories" as never)}
-                  activeOpacity={0.75}
-                >
-                  <View style={styles.labMapTextGroup}>
-                    <Text style={styles.labMapTitle}>Peta Laboratorium</Text>
-                    <Text style={styles.labMapSubtitle}>
-                      Lihat lokasi ruang lab dan radius presensi
-                    </Text>
-                  </View>
-                  <Text style={styles.labMapAction}>Buka Peta ›</Text>
-                </TouchableOpacity>
-              )}
+              {!isAssistant && <MapsScreen embedded />}
               <Text style={styles.sectionHeader}>{sectionTitle}</Text>
             </>
           }
@@ -455,37 +442,6 @@ export default function ScheduleScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  labMapCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    ...shadows.sm,
-  },
-  labMapTextGroup: {
-    flex: 1,
-    marginRight: spacing.sm,
-  },
-  labMapTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "700",
-  },
-  labMapSubtitle: {
-    color: colors.textMuted,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  labMapAction: {
-    color: colors.primary,
-    fontSize: 13,
-    fontWeight: "700",
-  },
   header: { gap: spacing.sm, padding: spacing.md },
   headerRow: {
     flexDirection: "row",

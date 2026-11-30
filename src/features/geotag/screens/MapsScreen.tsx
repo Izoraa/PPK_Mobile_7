@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
@@ -65,14 +65,17 @@ function ActivityItem({ title, session }: { title: string; session: LabSessionAc
   );
 }
 
-export default function MapsScreen() {
+export default function MapsScreen({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const { currentUser } = useApp();
   const geotags = useGeotagPoints();
   const activities = useLabActivities(currentUser?.id ?? null, currentUser?.role ?? null);
   const deviceLocation = useDeviceLocation();
   const webViewRef = useRef<WebView>(null);
+  const fullscreenWebViewRef = useRef<WebView>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [fullscreenMapReady, setFullscreenMapReady] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [selectedGeotagId, setSelectedGeotagId] = useState<GeotagId | null>(null);
   const [tileFailed, setTileFailed] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
@@ -89,10 +92,20 @@ export default function MapsScreen() {
   }, [geotags.points, mapReady]);
 
   useEffect(() => {
+    if (!fullscreenMapReady) return;
+    fullscreenWebViewRef.current?.injectJavaScript(`window.setGeotagPoints(${JSON.stringify(geotags.points)}); true;`);
+  }, [geotags.points, fullscreenMapReady]);
+
+  useEffect(() => {
     if (!mapReady || !deviceLocation.location) return;
     const script = `window.setUserLocation(${JSON.stringify(deviceLocation.location)}); true;`;
     webViewRef.current?.injectJavaScript(script);
   }, [deviceLocation.location, mapReady]);
+
+  useEffect(() => {
+    if (!fullscreenMapReady || !deviceLocation.location) return;
+    fullscreenWebViewRef.current?.injectJavaScript(`window.setUserLocation(${JSON.stringify(deviceLocation.location)}); true;`);
+  }, [deviceLocation.location, fullscreenMapReady]);
 
   const selectedPoint = useMemo<GeotagPoint | null>(
     () =>
@@ -106,6 +119,11 @@ export default function MapsScreen() {
     if (!selectedPoint || !mapReady) return;
     webViewRef.current?.injectJavaScript(`window.selectGeotag(${JSON.stringify(selectedPoint.geotagId)}); true;`);
   }, [selectedPoint, mapReady]);
+
+  useEffect(() => {
+    if (!selectedPoint || !fullscreenMapReady) return;
+    fullscreenWebViewRef.current?.injectJavaScript(`window.selectGeotag(${JSON.stringify(selectedPoint.geotagId)}); true;`);
+  }, [selectedPoint, fullscreenMapReady]);
 
   const handleMapMessage = useCallback((event: WebViewMessageEvent) => {
     try {
@@ -159,7 +177,7 @@ export default function MapsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+    <View style={[styles.screen, embedded && styles.embeddedScreen]}>
       <View style={styles.header}>
         <Text style={styles.heading}>Peta Laboratorium</Text>
         <Text style={styles.subheading}>
@@ -245,11 +263,12 @@ export default function MapsScreen() {
         />
       ) : null}
 
-      <View style={styles.mapFrame}>
+      <View style={[styles.mapFrame, embedded && styles.embeddedMapFrame]}>
         <WebView<{}>
           ref={webViewRef}
           source={{ uri: LOCAL_MAP_URI }}
           style={styles.map}
+          nestedScrollEnabled
           originWhitelist={['*']}
           javaScriptEnabled
           domStorageEnabled
@@ -273,7 +292,63 @@ export default function MapsScreen() {
         <View style={styles.attribution}>
           <Text style={styles.attributionText}>© OpenStreetMap contributors</Text>
         </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Tampilkan peta layar penuh"
+        onPress={() => {
+          setFullscreenMapReady(false);
+          setFullscreen(true);
+        }}
+        style={({ pressed }) => [styles.fullscreenButton, pressed && styles.fullscreenButtonPressed]}
+      >
+        <Text style={styles.fullscreenButtonText}>⛶</Text>
+      </Pressable>
       </View>
+
+      <Modal visible={fullscreen} animationType="fade" onRequestClose={() => setFullscreen(false)} statusBarTranslucent>
+        <View style={styles.fullscreenScreen}>
+          <View style={styles.fullscreenHeader}>
+            <Text style={styles.fullscreenTitle}>Peta Laboratorium</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Tutup peta layar penuh" onPress={() => setFullscreen(false)} style={styles.fullscreenCloseButton}>
+              <Text style={styles.fullscreenCloseText}>×</Text>
+            </Pressable>
+          </View>
+          <View style={styles.fullscreenMapFrame}>
+            <WebView<{}>
+              ref={fullscreenWebViewRef}
+              source={{ uri: LOCAL_MAP_URI }}
+              style={styles.map}
+              nestedScrollEnabled
+              originWhitelist={['*']}
+              javaScriptEnabled
+              domStorageEnabled
+              cacheEnabled
+              cacheMode="LOAD_DEFAULT"
+              userAgent={MAP_USER_AGENT}
+              allowFileAccess
+              mixedContentMode="never"
+              onMessage={(event) => {
+                handleMapMessage(event);
+                try {
+                  if ((JSON.parse(event.nativeEvent.data) as { type?: string }).type === 'map-ready') setFullscreenMapReady(true);
+                } catch {
+                  // Ignore malformed map messages.
+                }
+              }}
+              onLoadEnd={() => setFullscreenMapReady(true)}
+              onError={() => setTileFailed(true)}
+              onHttpError={() => setTileFailed(true)}
+              accessibilityLabel="Peta interaktif OpenStreetMap layar penuh"
+            />
+            {!fullscreenMapReady ? (
+              <View style={styles.mapLoading} pointerEvents="none">
+                <ActivityIndicator color={colors.primary} />
+                <Text style={styles.mutedText}>Menyiapkan petaâ€¦</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
 
       {selectedPoint ? (
         <View style={styles.detailCard}>
@@ -321,7 +396,7 @@ export default function MapsScreen() {
           <Text style={styles.mutedText}>Pilih marker untuk melihat detail lokasi dan aktivitas.</Text>
         </View>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -394,6 +469,11 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     gap: spacing.sm,
   },
+  embeddedScreen: {
+    flex: 0,
+    paddingHorizontal: 0,
+    paddingBottom: spacing.md,
+  },
   header: { paddingTop: spacing.sm, paddingBottom: spacing.xs },
   adminActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   manageButton: {
@@ -419,6 +499,33 @@ const styles = StyleSheet.create({
     backgroundColor: '#E2E8F0',
     ...shadows.sm,
   },
+  embeddedMapFrame: {
+    flex: 0,
+    height: 340,
+  },
+  fullscreenButton: {
+    position: 'absolute',
+    right: spacing.sm,
+    bottom: spacing.sm,
+    zIndex: 3,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...shadows.md,
+  },
+  fullscreenButtonPressed: { opacity: 0.75 },
+  fullscreenButtonText: { color: colors.text, fontSize: 28, fontWeight: '700', lineHeight: 32 },
+  fullscreenScreen: { flex: 1, paddingTop: spacing.md, paddingHorizontal: spacing.md, paddingBottom: spacing.md, backgroundColor: colors.background },
+  fullscreenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: spacing.md },
+  fullscreenTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  fullscreenCloseButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: colors.surface },
+  fullscreenCloseText: { color: colors.text, fontSize: 30, lineHeight: 34 },
+  fullscreenMapFrame: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: '#E2E8F0' },
   map: { flex: 1, backgroundColor: '#E2E8F0' },
   mapLoading: {
     ...StyleSheet.absoluteFill,
