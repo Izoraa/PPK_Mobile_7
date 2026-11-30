@@ -68,13 +68,6 @@ export default function AttendanceHistoryScreen() {
         </Text>
       </View>
       <View style={styles.content}>
-        <View style={styles.nameCard}>
-          <View style={styles.nameMarker} />
-          <Text style={[styles.studentName, fontsLoaded && styles.interMedium]} numberOfLines={1}>
-            {currentUser.name}
-          </Text>
-        </View>
-
         <AsyncState
           status={historyState.status === 'ready' && historyState.records.length === 0 ? 'empty' : historyState.status}
           error={historyState.error}
@@ -142,9 +135,6 @@ const styles = StyleSheet.create({
   topBar: { height: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.white, borderBottomWidth: 1, borderBottomColor: '#E6EAF2' },
   topBarTitle: { textAlign: 'center', color: brand.blue, fontSize: 18, fontWeight: '600' },
   content: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: spacing.md, paddingTop: spacing.md, backgroundColor: brand.page },
-  nameCard: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md, paddingHorizontal: spacing.md, borderRadius: 14, backgroundColor: brand.blue },
-  nameMarker: { width: 4, height: 25, borderRadius: 2, backgroundColor: brand.yellow },
-  studentName: { flex: 1, color: brand.white, fontSize: 14, fontWeight: '600' },
   poppins: { fontFamily: 'Poppins_600SemiBold' },
   inter: { fontFamily: 'Inter_400Regular' },
   interMedium: { fontFamily: 'Inter_500Medium' },
