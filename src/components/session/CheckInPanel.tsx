@@ -126,6 +126,7 @@ export function CheckInPanel({ sessionId, attendanceState: sharedAttendanceState
     if (!isOpen || alreadyCheckedIn || hasBlockingParticipation || isSubmitting) return;
     setIsSubmitting(true);
     setRetryableError(false);
+    const result = await checkIn(sessionId);
 
     if (result.ok) {
       setModalTitle('Presensi Berhasil');

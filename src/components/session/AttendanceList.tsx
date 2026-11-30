@@ -3,6 +3,7 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { formatAttendanceTimestamp } from '@/features/attendance/format';
 import {
   useSessionAttendance,
+  useSessionFines,
   useSessionParticipationSummary,
 } from '@/features/attendance/subscriptions';
 import { useApp } from '../../state/AppContext';
@@ -10,6 +11,13 @@ import { colors, radius, spacing, shadows } from '../../theme';
 import type { Attendance } from '../../types';
 import { formatDate, formatTime } from '../../utils/format';
 import { EmptyState } from '../common/EmptyState';
+
+const fineStatusLabels: Record<string, string> = {
+  unpaid: 'Belum dibayar',
+  pending: 'Menunggu pembayaran',
+  paid: 'Lunas',
+  failed: 'Gagal',
+};
 
 export interface AttendanceListProps {
   sessionId?: string;
@@ -31,6 +39,10 @@ export function AttendanceList({
   const { currentUser, getAttendancesBySession, getSession, getUserById } = useApp();
   const showSummary = currentUser?.role === 'assistant' && (onlySummary || !hideSummary);
   const remote = useSessionAttendance(attendances || onlySummary ? null : sessionId ?? null);
+  const fines = useSessionFines(
+    sessionId ?? null,
+    Boolean(currentUser?.role === 'assistant' && !attendances && sessionId && !onlySummary),
+  );
   const summary = useSessionParticipationSummary(
     sessionId ?? null,
     !attendances && showSummary,
@@ -99,6 +111,8 @@ export function AttendanceList({
   }
 
   if (!attendances && sessionId) {
+    const attendanceRecords = remote.records.filter((record) => record.kind === 'attendance');
+    const leaveRecords = remote.records.filter((record) => record.kind === 'leave');
     return (
       <View style={styles.remoteContainer}>
         {summaryCard}
@@ -106,11 +120,47 @@ export function AttendanceList({
           <Text style={styles.dataNotice}>Menampilkan daftar tersimpan; belum terverifikasi dari server.</Text>
         ) : null}
         {remote.hasPendingWrites ? <Text style={styles.dataNotice}>Perubahan sedang disinkronkan.</Text> : null}
+        {fines.status === 'error' ? (
+          <View style={styles.fineNotice}>
+            <Text style={styles.dataNotice}>
+              {fines.error?.code === 'FORBIDDEN'
+                ? 'Status denda tidak dapat diakses untuk sesi ini.'
+                : 'Status denda belum dapat dimuat.'}
+            </Text>
+            {fines.error?.retryable ? (
+              <Text accessibilityRole="button" onPress={fines.retry} style={styles.retryText}>Coba lagi</Text>
+            ) : null}
+          </View>
+        ) : null}
         <FlatList
-          data={remote.records}
+          data={attendanceRecords}
           keyExtractor={(record, index) => `${record.id || record.studentId || index}_${index}`}
-          contentContainerStyle={remote.records.length === 0 ? styles.emptyList : styles.list}
+          contentContainerStyle={attendanceRecords.length === 0 ? styles.emptyList : styles.list}
           ListEmptyComponent={<EmptyState title={emptyTitle} message={emptyMessage} />}
+          ListFooterComponent={leaveRecords.length > 0 ? (
+            <View style={styles.leaveSection}>
+              <Text style={styles.leaveSectionTitle}>Status izin</Text>
+              {leaveRecords.map((leave) => (
+                <View key={`${leave.id}_leave`} style={styles.leaveRow}>
+                  <Text style={styles.name}>{leave.studentName}</Text>
+                  {leave.leaveStatus === 'approved' ? (
+                    <>
+                      <Text style={styles.excusedAbsence}>Tidak Hadir dengan Izin (Excused Absence)</Text>
+                      {leave.absenceType === 'excused_absence' && leave.fineExempt === true ? (
+                        <Text style={styles.fineExempt}>Bebas Denda</Text>
+                      ) : (
+                        <Text style={styles.fineUnavailable}>Pembebasan denda belum tersedia.</Text>
+                      )}
+                    </>
+                  ) : leave.leaveStatus === 'pending' ? (
+                    <Text style={styles.pendingLeave}>Izin menunggu persetujuan</Text>
+                  ) : (
+                    <Text style={styles.rejectedLeave}>Izin ditolak</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : undefined}
           renderItem={({ item }) => (
             <View style={styles.row}>
               <View style={styles.avatar}>
@@ -124,6 +174,29 @@ export function AttendanceList({
                 <Text style={styles.time}>
                   Waktu: {formatAttendanceTimestamp(item.checkedInAt ?? item.createdAt ?? '')}
                 </Text>
+                {item.attendanceStatus === 'on_time' ? (
+                  <Text style={[styles.attendanceStatus, styles.onTimeStatus]}>Tepat Waktu</Text>
+                ) : item.attendanceStatus === 'late' ? (
+                  <Text style={[styles.attendanceStatus, styles.lateStatus]}>
+                    Terlambat{typeof item.lateMinutes === 'number' ? ` (+${item.lateMinutes} menit)` : ''}
+                  </Text>
+                ) : null}
+                {item.fineId ? (
+                  fines.status === 'ready' ? (
+                    (() => {
+                      const fine = fines.records.find((record) => record.fineId === item.fineId);
+                      return fine ? (
+                        <Text style={styles.fineStatus}>Denda: {fineStatusLabels[fine.status || ''] || fine.status}</Text>
+                      ) : (
+                        <Text style={styles.fineUnavailable}>Denda belum tersedia</Text>
+                      );
+                    })()
+                  ) : fines.status === 'loading' ? (
+                    <Text style={styles.fineUnavailable}>Memuat status denda...</Text>
+                  ) : (
+                    <Text style={styles.fineUnavailable}>Status denda belum dapat dimuat.</Text>
+                  )
+                ) : null}
               </View>
             </View>
           )}
@@ -179,6 +252,7 @@ const styles = StyleSheet.create({
   },
   remoteContainer: { flex: 1 },
   dataNotice: { paddingVertical: spacing.xs, color: colors.textMuted, fontSize: 13 },
+  fineNotice: { paddingVertical: spacing.xs },
   summary: {
     gap: spacing.sm,
     marginBottom: spacing.md,
@@ -259,6 +333,22 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 12,
   },
+  attendanceStatus: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: spacing.xs,
+  },
+  onTimeStatus: { color: colors.successText },
+  lateStatus: { color: colors.warningText },
+  fineStatus: { color: colors.text, fontSize: 12, fontWeight: '600', marginTop: 2 },
+  fineUnavailable: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
+  leaveSection: { marginTop: spacing.md, gap: spacing.xs },
+  leaveSectionTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  leaveRow: { padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.neutralBg, borderWidth: 1, borderColor: colors.border, gap: 2 },
+  excusedAbsence: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+  fineExempt: { color: colors.successText, fontSize: 12, fontWeight: '700' },
+  pendingLeave: { color: colors.warningText, fontSize: 12, fontWeight: '700' },
+  rejectedLeave: { color: colors.dangerText, fontSize: 12, fontWeight: '700' },
   retryText: {
     alignSelf: 'center',
     color: colors.primary,

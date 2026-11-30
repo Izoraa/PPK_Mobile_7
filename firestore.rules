@@ -77,7 +77,7 @@ service cloud.firestore {
     match /fines/{fineId} {
       allow get, list: if isCoordinator()
         || (isStudent() && resource.data.studentId == request.auth.uid)
-        || (hasRole('assistant') && classData(resource.data.classId).assistantId == request.auth.uid);
+        || (hasRole('assistant') && resource.data.assistantId == request.auth.uid);
       allow write: if false;
     }
 
@@ -307,9 +307,10 @@ service cloud.firestore {
             && data.reviewNote == null && isInitialAi(data.ai);
         }
 
-        allow get: if (isStudent() && request.auth.uid == studentId) || ownsParentClass();
-        allow list: if ownsParentClass();
-        allow create: if isStudent() && request.auth.uid == studentId && validParticipation(request.resource.data);
+        allow get: if isCoordinator() || (isStudent() && request.auth.uid == studentId) || ownsParentClass();
+        allow list: if isCoordinator() || ownsParentClass();
+        allow create: if isStudent() && request.auth.uid == studentId
+          && validParticipation(request.resource.data);
       }
     }
 
