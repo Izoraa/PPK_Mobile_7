@@ -337,7 +337,7 @@ describe('SRS26 assistant ownership boundaries', () => {
 });
 
 describe('Firestore Security Rules: attendance creation', () => {
-  test('allows a member to create attendance while the session is open', async () => {
+  test('rejects a member creating attendance directly from the client', async () => {
     const attendance = {
       sessionId: 'session-2',
       classId: 'class-1',
@@ -351,7 +351,7 @@ describe('Firestore Security Rules: attendance creation', () => {
       checkedInAt: serverTimestamp(),
     };
 
-    await assertSucceeds(
+    await assertFails(
       setDoc(
         doc(studentDb('student-1'), 'sessions', 'session-2', 'participations', 'student-1'),
         attendance,
@@ -382,8 +382,8 @@ describe('Firestore Security Rules: attendance creation', () => {
 });
 
 describe('Firestore Security Rules: leave review', () => {
-  test('allows the owning assistant to approve a pending leave', async () => {
-    await assertSucceeds(
+  test('rejects direct client-side leave review updates even by the owning assistant', async () => {
+    await assertFails(
       updateDoc(
         doc(assistantDb('assistant-1'), 'sessions', 'session-1', 'participations', 'student-1'),
         {

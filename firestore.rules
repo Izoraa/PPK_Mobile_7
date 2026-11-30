@@ -290,41 +290,10 @@ service cloud.firestore {
             && data.reviewNote == null && isInitialAi(data.ai);
         }
 
-        function validAttendance(data) {
-          let session = parentSession();
-          let course = classData(session.classId);
-          let membership = membershipData(session.classId);
-          let fields = ['sessionId', 'classId', 'assistantId', 'studentId', 'studentName',
-            'studentNumber', 'kind', 'createdAt', 'updatedAt', 'checkedInAt'];
-          return data.studentId == studentId && data.sessionId == sessionId && data.classId == session.classId
-            && data.assistantId == session.assistantId && session.assistantId == course.assistantId
-            && membership.classId == session.classId && membership.studentId == studentId
-            && membership.assistantId == course.assistantId && membership.isActive == true
-            && data.studentName == membership.studentName && data.studentNumber == membership.studentNumber
-            && data.createdAt == request.time && data.updatedAt == request.time
-            && data.checkedInAt is timestamp && session.isArchived == false && course.isArchived == false
-            && data.kind == 'attendance' && session.status == 'open' && hasExactFields(data, fields);
-        }
-
-        function validLeaveReview(data) {
-          let previous = resource.data;
-          let changed = data.diff(previous).affectedKeys();
-          return ownsParentClass()
-            && previous.kind == 'leave' && previous.status == 'pending'
-            && data.sessionId == previous.sessionId && data.classId == previous.classId
-            && data.assistantId == previous.assistantId && data.studentId == previous.studentId
-            && data.status in ['approved', 'rejected']
-            && data.reviewedBy == request.auth.uid && data.reviewedAt == request.time
-            && data.updatedAt == request.time
-            && (data.reviewNote == null || validText(data.reviewNote, 5, 500))
-            && changed.hasOnly(['status', 'reviewedBy', 'reviewedAt', 'reviewNote', 'updatedAt']);
-        }
-
         allow get: if isCoordinator() || (isStudent() && request.auth.uid == studentId) || ownsParentClass();
         allow list: if isCoordinator() || ownsParentClass();
         allow create: if isStudent() && request.auth.uid == studentId
-          && (validParticipation(request.resource.data) || validAttendance(request.resource.data));
-        allow update: if validLeaveReview(request.resource.data);
+          && validParticipation(request.resource.data);
       }
     }
 
