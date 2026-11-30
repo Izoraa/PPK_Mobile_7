@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { createSession, type ClassDoc } from '@/features/practicum';
+import { isAssistantOwner } from '@/features/practicum/assistantAccess';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
 import { colors, radius, spacing } from '@/theme';
@@ -128,6 +129,7 @@ export default function CreateSessionScreen() {
   const [selectedClassId, setSelectedClassId] = useState<string>(isGlobalMode ? '' : routeClassId);
   const [classList, setClassList] = useState<ClassDoc[]>([]);
   const [loadingClasses, setLoadingClasses] = useState<boolean>(isGlobalMode);
+  const [routeClassAccess, setRouteClassAccess] = useState<'loading' | 'allowed' | 'denied'>(isGlobalMode ? 'allowed' : 'loading');
 
   const [title, setTitle] = useState('');
   const [room, setRoom] = useState('');
@@ -141,7 +143,42 @@ export default function CreateSessionScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isGlobalMode) {
+      setRouteClassAccess('allowed');
+      return;
+    }
+
+    if (!routeClassId || !currentUser || currentUser.role !== 'assistant') {
+      setRouteClassAccess('denied');
+      return;
+    }
+
+    let active = true;
+    setRouteClassAccess('loading');
+    void getDoc(doc(getFirebaseFirestore(), 'classes', routeClassId))
+      .then((snapshot) => {
+        if (!active) return;
+        setRouteClassAccess(
+          snapshot.exists() && isAssistantOwner(currentUser.role, currentUser.id, snapshot.data().assistantId)
+            ? 'allowed'
+            : 'denied',
+        );
+      })
+      .catch(() => {
+        if (active) setRouteClassAccess('denied');
+      });
+
+    return () => { active = false; };
+  }, [currentUser, isGlobalMode, routeClassId]);
+
+  useEffect(() => {
     if (!isGlobalMode) return;
+
+    if (!currentUser || currentUser.role !== 'assistant') {
+      setClassList([]);
+      setLoadingClasses(false);
+      return;
+    }
 
     const fetchAssistantClasses = async () => {
       try {
@@ -203,6 +240,15 @@ export default function CreateSessionScreen() {
   }, []);
 
   const handleSubmit = async () => {
+    if (!currentUser || currentUser.role !== 'assistant') {
+      setErrorMsg('Sesi login Asprak tidak tersedia.');
+      return;
+    }
+
+    if (!isGlobalMode && routeClassAccess !== 'allowed') {
+      setErrorMsg('Anda tidak memiliki akses untuk membuat sesi pada kelas ini.');
+      return;
+    }
     const targetClassId = isGlobalMode ? selectedClassId : routeClassId;
 
     if (!targetClassId) {
@@ -302,6 +348,23 @@ export default function CreateSessionScreen() {
       setErrorMsg(result.error.message || 'Gagal membuat sesi.');
     }
   };
+
+  if (!isGlobalMode && routeClassAccess !== 'allowed') {
+    return (
+      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
+        <View style={styles.accessDeniedBox}>
+          <Text style={styles.errorText}>
+            {routeClassAccess === 'loading'
+              ? 'Memeriksa kepemilikan kelas...'
+              : 'Anda tidak memiliki akses untuk membuat sesi pada kelas ini.'}
+          </Text>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Text style={styles.backText}>Kembali</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView edges={isGlobalMode ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']} style={styles.container}>
@@ -493,6 +556,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     padding: spacing.sm,
     marginBottom: spacing.md,
+  },
+  accessDeniedBox: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.md,
+    gap: spacing.md,
   },
   errorText: {
     color: colors.danger,

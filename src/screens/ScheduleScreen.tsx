@@ -222,7 +222,7 @@ export default function ScheduleScreen() {
     ? "Belum ada kelas aktif"
     : "Belum terdaftar di kelas praktikum";
   const emptyMessage = isAssistant
-    ? "Buat kelas pertama Anda untuk memulai pengelolaan jadwal dan peserta praktikum."
+    ? "Kelas yang menjadi tanggung jawab Anda akan muncul di sini. Hubungi koordinator jika kelas belum tersedia."
     : "Anda belum terdaftar dalam kelas praktikum apa pun. Hubungi asisten praktikum Anda untuk mendaftarkan akun.";
 
   // Map classId -> ClassDoc untuk lookup nama kelas dan matkul

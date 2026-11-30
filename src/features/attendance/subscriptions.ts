@@ -22,6 +22,7 @@ import {
 } from './service';
 import type {
   AttendanceError,
+  AttendanceFine,
   AttendanceSessionMetadata,
   FirestoreAttendanceRecord,
   SessionParticipationSummary,
@@ -65,14 +66,17 @@ function readAttendanceRecord(
   snapshot: { id: string; data: () => DocumentData },
 ): FirestoreAttendanceRecord | null {
   const data = snapshot.data();
+  const isLeave = data.kind === 'leave';
+  const hasRejectedLeaveCheckIn = isLeave && data.status === 'rejected' && data.attendanceCheckedInAt;
   if (
     typeof data.sessionId !== 'string'
     || typeof data.classId !== 'string'
     || typeof data.studentId !== 'string'
     || typeof data.studentName !== 'string'
     || (typeof data.studentNumber !== 'string' && data.studentNumber !== null)
-    || (data.kind !== 'attendance'
-      && !(data.kind === 'leave' && data.status === 'rejected' && data.attendanceCheckedInAt))
+    || (data.kind !== 'attendance' && !isLeave)
+    || (isLeave && !['pending', 'approved', 'rejected'].includes(data.status))
+    || (isLeave && data.status !== 'rejected' && data.checkedInAt)
   ) return null;
 
   return {
@@ -82,9 +86,75 @@ function readAttendanceRecord(
     studentId: data.studentId,
     studentName: data.studentName,
     studentNumber: data.studentNumber,
-    checkedInAt: timestampToIso(data.kind === 'attendance' ? data.checkedInAt : data.attendanceCheckedInAt),
-    createdAt: timestampToIso(data.kind === 'attendance' ? data.createdAt : data.attendanceCreatedAt),
+    kind: hasRejectedLeaveCheckIn ? 'attendance' : data.kind,
+    leaveStatus: isLeave && (data.status === 'pending' || data.status === 'approved' || data.status === 'rejected')
+      ? data.status
+      : null,
+    absenceType: data.absenceType === 'excused_absence' ? 'excused_absence' : null,
+    fineExempt: typeof data.fineExempt === 'boolean' ? data.fineExempt : null,
+    checkedInAt: data.kind === 'attendance' || hasRejectedLeaveCheckIn
+      ? timestampToIso(data.kind === 'attendance' ? data.checkedInAt : data.attendanceCheckedInAt)
+      : null,
+    createdAt: timestampToIso(data.kind === 'attendance' ? data.createdAt : data.createdAt ?? data.attendanceCreatedAt),
+    attendanceStatus: data.attendanceStatus === 'on_time' || data.attendanceStatus === 'late'
+      ? data.attendanceStatus
+      : null,
+    lateMinutes: typeof data.lateMinutes === 'number' ? data.lateMinutes : null,
+    fineId: typeof data.fineId === 'string' ? data.fineId : null,
   };
+}
+
+function readAttendanceFine(snapshot: { id: string; data: () => DocumentData }): AttendanceFine | null {
+  const data = snapshot.data();
+  if (typeof data.sessionId !== 'string' || typeof data.status !== 'string') return null;
+  if (!['unpaid', 'pending', 'paid', 'failed'].includes(data.status)) return null;
+  const status = data.status as NonNullable<AttendanceFine['status']>;
+  return {
+    id: snapshot.id,
+    fineId: snapshot.id,
+    sessionId: data.sessionId,
+    amount: typeof data.amount === 'number' ? data.amount : null,
+    status,
+  };
+}
+
+export function summarizeParticipationData(records: DocumentData[]): SessionParticipationSummary {
+  const summary: SessionParticipationSummary = {
+    attendanceCount: 0,
+    lateCount: 0,
+    pendingLeaveCount: 0,
+    approvedLeaveCount: 0,
+    rejectedLeaveCount: 0,
+  };
+
+  const attendanceRecords = records.filter((data) => data.kind === 'attendance' || (
+    data.kind === 'leave'
+    && data.status === 'rejected'
+    && data.attendanceCheckedInAt
+  ));
+  const hasUnavailableAttendanceStatus = attendanceRecords.some((data) => (
+    data.attendanceStatus !== 'on_time' && data.attendanceStatus !== 'late'
+  ));
+  if (hasUnavailableAttendanceStatus) summary.lateCount = null;
+
+  records.forEach((data) => {
+    if (data.kind === 'attendance' || (
+      data.kind === 'leave'
+      && data.status === 'rejected'
+      && data.attendanceCheckedInAt
+    )) {
+      summary.attendanceCount += 1;
+      if (summary.lateCount !== null && data.attendanceStatus === 'late') {
+        summary.lateCount += 1;
+      }
+    } else if (data.kind === 'leave') {
+      if (data.status === 'pending') summary.pendingLeaveCount += 1;
+      if (data.status === 'approved') summary.approvedLeaveCount += 1;
+      if (data.status === 'rejected') summary.rejectedLeaveCount += 1;
+    }
+  });
+
+  return summary;
 }
 
 function useAttendanceSubscription(
@@ -192,6 +262,92 @@ export function useSessionAttendance(sessionId: string | null): SubscriptionStat
   };
 }
 
+export type FineSubscriptionState = {
+  status: 'loading' | 'ready' | 'error';
+  records: AttendanceFine[];
+  error: AttendanceError | null;
+  retry: () => void;
+};
+
+export function useSessionFines(sessionId: string | null, enabled = true): FineSubscriptionState {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<Omit<FineSubscriptionState, 'retry'>>({
+    status: enabled && sessionId ? 'loading' : 'ready',
+    records: [],
+    error: null,
+  });
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    if (!enabled || !sessionId) {
+      deferStateUpdate(() => {
+        if (active) setState({ status: 'ready', records: [], error: null });
+      });
+      return () => { active = false; };
+    }
+
+    const assistantId = getAttendanceAuth().currentUser?.uid;
+    if (!assistantId) {
+      deferStateUpdate(() => {
+        if (active) setState({ status: 'ready', records: [], error: null });
+      });
+      return () => { active = false; };
+    }
+
+    deferStateUpdate(() => {
+      if (active) setState({ status: 'loading', records: [], error: null });
+    });
+    try {
+      unsubscribe = onSnapshot(
+        query(
+          collection(getAttendanceFirestore(), 'fines'),
+          where('assistantId', '==', assistantId),
+          where('sessionId', '==', sessionId),
+        ),
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (!active) return;
+          setState({
+            status: 'ready',
+            records: snapshot.docs
+              .map(readAttendanceFine)
+              .filter((record): record is AttendanceFine => record !== null),
+            error: null,
+          });
+        },
+        (error: FirestoreError) => {
+          if (active) setState((previous) => ({ ...previous, status: 'error', error: mapListenerError(error) }));
+        },
+      );
+    } catch (error) {
+      deferStateUpdate(() => {
+        if (active) setState({
+          status: 'error',
+          records: [],
+          error: {
+            code: error instanceof Error && error.message.toLowerCase().includes('permission')
+              ? 'FORBIDDEN'
+              : 'SERVICE_UNAVAILABLE',
+            retryable: true,
+          },
+        });
+      });
+    }
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [enabled, sessionId, attempt]);
+
+  const retry = useCallback(() => {
+    setState((previous) => ({ ...previous, status: 'loading', error: null }));
+    setAttempt((value) => value + 1);
+  }, []);
+
+  return { ...state, retry };
+}
+
 export function useMyAttendanceHistory(enabled = true): SubscriptionState<FirestoreAttendanceRecord> {
   const buildQuery = useCallback(() => {
     const uid = getAttendanceAuth().currentUser?.uid;
@@ -204,7 +360,12 @@ export function useMyAttendanceHistory(enabled = true): SubscriptionState<Firest
     );
   }, []);
 
-  return useAttendanceSubscription(buildQuery, enabled);
+  const state = useAttendanceSubscription(buildQuery, enabled);
+  return {
+    ...state,
+    // Approved/pending/rejected leave belongs to the leave history, not attendance history.
+    records: state.records.filter((record) => record.kind === 'attendance'),
+  };
 }
 
 type ConfirmedSessionAttendance =
@@ -405,27 +566,7 @@ export function subscribeSessionParticipationSummary(
       collection(getAttendanceFirestore(), 'sessions', sessionId, 'participations'),
       { includeMetadataChanges: true },
       (snapshot) => {
-        const summary: SessionParticipationSummary = {
-          attendanceCount: 0,
-          pendingLeaveCount: 0,
-          approvedLeaveCount: 0,
-          rejectedLeaveCount: 0,
-        };
-
-        snapshot.docs.forEach((document) => {
-          const data = document.data();
-          if (data.kind === 'attendance' || (
-            data.kind === 'leave'
-            && data.status === 'rejected'
-            && data.attendanceCheckedInAt
-          )) {
-            summary.attendanceCount += 1;
-          } else if (data.kind === 'leave') {
-            if (data.status === 'pending') summary.pendingLeaveCount += 1;
-            if (data.status === 'approved') summary.approvedLeaveCount += 1;
-            if (data.status === 'rejected') summary.rejectedLeaveCount += 1;
-          }
-        });
+        const summary = summarizeParticipationData(snapshot.docs.map((document) => document.data()));
 
         onChange(summary, {
           fromCache: snapshot.metadata.fromCache,

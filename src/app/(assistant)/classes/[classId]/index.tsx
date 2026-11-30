@@ -16,15 +16,18 @@ import {
   type ClassDoc,
   type SessionDoc,
 } from '@/features/practicum';
+import { isAssistantOwner } from '@/features/practicum/assistantAccess';
 import { colors, radius, spacing } from '@/theme';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AsyncState } from '@/components/common/AsyncState';
 import EmptyState from '@/components/common/EmptyState';
+import { useApp } from '@/state/AppContext';
 import type { AppErrorCode } from '@/types';
 
 export default function AssistantClassDetailScreen() {
   const router = useRouter();
   const { classId } = useLocalSearchParams<{ classId: string }>();
+  const { currentUser } = useApp();
 
   const [classData, setClassData] = useState<ClassDoc | null>(null);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
@@ -43,6 +46,7 @@ export default function AssistantClassDetailScreen() {
     let active = true;
     let failed = false;
     let classLoaded = false;
+    let classOwned = false;
     let sessionsLoaded = false;
     setStatus('loading');
     setError(null);
@@ -67,6 +71,14 @@ export default function AssistantClassDetailScreen() {
         if (!active || failed) return;
         if (snap.exists()) {
           const d = snap.data();
+          if (!isAssistantOwner(currentUser?.role, currentUser?.id, d.assistantId)) {
+            failed = true;
+            setClassData(null);
+            setSessions([]);
+            setError({ code: 'FORBIDDEN', retryable: false });
+            setStatus('error');
+            return;
+          }
           setClassData({
             id: snap.id,
             name: d.name ?? '',
@@ -80,7 +92,11 @@ export default function AssistantClassDetailScreen() {
           });
         } else {
           setClassData(null);
+          classLoaded = true;
+          setStatus('ready');
+          return;
         }
+        classOwned = true;
         setMetadata((previous) => ({
           fromCache: previous.fromCache || snap.metadata.fromCache,
           hasPendingWrites: previous.hasPendingWrites || snap.metadata.hasPendingWrites,
@@ -92,27 +108,35 @@ export default function AssistantClassDetailScreen() {
       }
     };
 
-    const unsubscribe = subscribeSessions(
-      classId,
-      (list) => {
-        if (!active || failed) return;
-        setSessions(list);
-        sessionsLoaded = true;
-        if (classLoaded) setStatus('ready');
-      },
-      fail,
-      (snapshotMetadata) => {
-        if (!active || failed) return;
-        setMetadata((previous) => ({
-          fromCache: previous.fromCache || snapshotMetadata.fromCache,
-          hasPendingWrites: previous.hasPendingWrites || snapshotMetadata.hasPendingWrites,
-        }));
-      },
-    );
-    void fetchClass();
+    let unsubscribe = () => {};
+    const subscribeOwnedSessions = () => {
+      unsubscribe = subscribeSessions(
+        classId,
+        (list) => {
+          if (!active || failed) return;
+          setSessions(list);
+          sessionsLoaded = true;
+          if (classLoaded) setStatus('ready');
+        },
+        fail,
+        (snapshotMetadata) => {
+          if (!active || failed) return;
+          setMetadata((previous) => ({
+            fromCache: previous.fromCache || snapshotMetadata.fromCache,
+            hasPendingWrites: previous.hasPendingWrites || snapshotMetadata.hasPendingWrites,
+          }));
+        },
+      );
+    };
+
+    const guardedFetchClass = async () => {
+      await fetchClass();
+      if (active && classLoaded && classOwned && !failed) subscribeOwnedSessions();
+    };
+    void guardedFetchClass();
 
     return () => { active = false; unsubscribe(); };
-  }, [classId, attempt]);
+  }, [classId, attempt, currentUser?.id, currentUser?.role]);
 
   const sortedSessions = useMemo(() => {
     const getTime = (s: SessionDoc) => {
@@ -200,14 +224,6 @@ export default function AssistantClassDetailScreen() {
         ) : null}
 
         <View style={styles.actionsRow}>
-          <TouchableOpacity
-            style={styles.actionOutlineBtn}
-            onPress={() => router.push(`/(assistant)/classes/${classId}/members` as any)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionOutlineText}>Kelola Peserta</Text>
-          </TouchableOpacity>
-
           <TouchableOpacity
             style={styles.actionPrimaryBtn}
             onPress={() => router.push(`/(assistant)/classes/${classId}/sessions/new` as any)}
@@ -322,20 +338,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     marginTop: spacing.md,
-  },
-  actionOutlineBtn: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    backgroundColor: colors.card,
-  },
-  actionOutlineText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
   },
   actionPrimaryBtn: {
     paddingHorizontal: spacing.md,

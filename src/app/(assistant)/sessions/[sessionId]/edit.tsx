@@ -29,6 +29,7 @@ import {
   type SessionDoc,
 } from "@/features/practicum";
 import { getFirebaseFirestore } from "@/lib/firebase/client";
+import { useApp } from "@/state/AppContext";
 import { colors, radius, spacing } from "@/theme";
 import DateTimePicker from "@expo/ui/community/datetime-picker";
 import { Picker } from "@expo/ui/community/picker";
@@ -133,6 +134,7 @@ function TimeField({
 export default function EditSessionScreen() {
   const router = useRouter();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { currentUser } = useApp();
 
   const [session, setSession] = useState<SessionDoc | null>(null);
   const [title, setTitle] = useState("");
@@ -149,75 +151,152 @@ export default function EditSessionScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [unconfirmedSessionId, setUnconfirmedSessionId] = useState<string | null>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
   const requiresRefresh = unconfirmedSessionId === sessionId;
 
   useEffect(() => {
-    if (!sessionId) return;
+    let active = true;
+
+    setLoading(true);
+    setSession(null);
+    setTitle("");
+    setRoom("");
+    setTimeZone("Asia/Jakarta");
+    setDateStr("");
+    setStartTimeStr("");
+    setEndTimeStr("");
+    setErrorMsg(null);
+    setAccessDenied(false);
+    setUnconfirmedSessionId(null);
+    setShowDatePicker(false);
+
+    if (!sessionId || typeof sessionId !== "string") {
+      setErrorMsg("Parameter sesi tidak valid.");
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!currentUser) {
+      setErrorMsg("Sesi login tidak tersedia. Silakan masuk kembali.");
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
 
     const fetchSession = async () => {
       try {
         const db = getFirebaseFirestore();
-        const labSnapshot = await getDocs(
-          query(collection(db, "laboratories"), where("isActive", "==", true)),
-        );
-
-        setLabOptions(
-          labSnapshot.docs
-            .map((labDoc) => ({
-              id: labDoc.id,
-              name: labDoc.data().name,
-            }))
-            .filter((lab) => typeof lab.name === "string" && lab.name.trim())
-            .sort((a, b) => a.name.localeCompare(b.name, "id")),
-        );
         const snap = await getDocFromServer(doc(db, "sessions", sessionId));
-        if (snap.exists()) {
-          const d = snap.data();
-          const sess: SessionDoc = {
-            id: snap.id,
-            classId: d.classId ?? "",
-            assistantId: d.assistantId ?? "",
-            title: d.title ?? "",
-            room: d.room ?? "",
-            startsAt: d.startsAt,
-            endsAt: d.endsAt,
-            timeZone: d.timeZone ?? "Asia/Jakarta",
-            status: d.status ?? "not_open",
-            isArchived: Boolean(d.isArchived),
-            openedAt: d.openedAt ?? null,
-            closedAt: d.closedAt ?? null,
-            createdAt: d.createdAt ?? null,
-            updatedAt: d.updatedAt ?? null,
-          };
-          setSession(sess);
-          setTitle(sess.title);
-          setRoom(sess.room);
-          setTimeZone(sess.timeZone);
+        if (!active) return;
 
-          if (sess.startsAt?.toDate) {
-            const sDate = sess.startsAt.toDate();
-            setDateStr(formatLocalDate(sDate));
-            setStartTimeStr(sDate.toTimeString().substring(0, 5));
-          }
-          if (sess.endsAt?.toDate) {
-            const eDate = sess.endsAt.toDate();
-            setEndTimeStr(eDate.toTimeString().substring(0, 5));
+        if (!snap.exists()) {
+          setErrorMsg("Sesi tidak ditemukan.");
+          return;
+        }
+
+        const d = snap.data();
+        const sess: SessionDoc = {
+          id: snap.id,
+          classId: d.classId ?? "",
+          assistantId: d.assistantId ?? "",
+          title: d.title ?? "",
+          room: d.room ?? "",
+          startsAt: d.startsAt,
+          endsAt: d.endsAt,
+          timeZone: d.timeZone ?? "Asia/Jakarta",
+          status: d.status ?? "not_open",
+          isArchived: Boolean(d.isArchived),
+          openedAt: d.openedAt ?? null,
+          closedAt: d.closedAt ?? null,
+          createdAt: d.createdAt ?? null,
+          updatedAt: d.updatedAt ?? null,
+        };
+
+        if (sess.assistantId !== currentUser.id) {
+          setAccessDenied(true);
+          setErrorMsg("Anda tidak memiliki akses untuk mengubah sesi ini.");
+          return;
+        }
+
+        setSession(sess);
+        setTitle(sess.title);
+        setRoom(sess.room);
+        setTimeZone(sess.timeZone);
+
+        if (sess.startsAt?.toDate) {
+          const sDate = sess.startsAt.toDate();
+          setDateStr(formatLocalDate(sDate));
+          setStartTimeStr(sDate.toTimeString().substring(0, 5));
+        }
+        if (sess.endsAt?.toDate) {
+          const eDate = sess.endsAt.toDate();
+          setEndTimeStr(eDate.toTimeString().substring(0, 5));
+        }
+
+        try {
+          const labSnapshot = await getDocs(
+            query(collection(db, "laboratories"), where("isActive", "==", true)),
+          );
+          if (!active) return;
+
+          setLabOptions(
+            labSnapshot.docs
+              .map((labDoc) => ({
+                id: labDoc.id,
+                name: labDoc.data().name,
+              }))
+              .filter((lab) => typeof lab.name === "string" && lab.name.trim())
+              .sort((a, b) => a.name.localeCompare(b.name, "id")),
+          );
+        } catch {
+          if (active) {
+            setLabOptions([]);
+            setErrorMsg("Daftar laboratorium belum dapat dimuat.");
           }
         }
       } catch (err: any) {
-        setErrorMsg(err.message || "Gagal memuat sesi.");
+        if (!active) return;
+        const code = typeof err?.code === "string" ? err.code : "";
+        if (code === "permission-denied") {
+          setAccessDenied(true);
+          setErrorMsg("Anda tidak memiliki izin untuk mengakses sesi ini.");
+        } else if (code === "unauthenticated") {
+          setErrorMsg("Sesi login tidak tersedia. Silakan masuk kembali.");
+        } else if (code === "unavailable" || code === "deadline-exceeded") {
+          setErrorMsg("Sesi gagal dimuat karena masalah jaringan.");
+        } else {
+          setErrorMsg("Gagal memuat sesi. Silakan coba lagi.");
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    fetchSession();
-  }, [sessionId]);
+    void fetchSession();
+
+    return () => {
+      active = false;
+    };
+  }, [currentUser, sessionId]);
 
   const handleSave = async () => {
-    if (!sessionId || !session || requiresRefresh) return;
+    if (
+      !sessionId ||
+      !session ||
+      !currentUser ||
+      accessDenied ||
+      session.id !== sessionId ||
+      session.assistantId !== currentUser.id ||
+      requiresRefresh
+    ) {
+      setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
+      return;
+    }
     setErrorMsg(null);
 
     const trimmedTitle = title.trim();
@@ -297,7 +376,17 @@ export default function EditSessionScreen() {
   };
 
   const handleArchive = async () => {
-    if (!sessionId) return;
+    if (
+      !sessionId ||
+      !session ||
+      !currentUser ||
+      accessDenied ||
+      session.id !== sessionId ||
+      session.assistantId !== currentUser.id
+    ) {
+      setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
+      return;
+    }
     setShowArchiveModal(false);
     setSaving(true);
     const res = await archiveSession(sessionId);
@@ -333,6 +422,30 @@ export default function EditSessionScreen() {
           style={styles.backButton}
         >
           <Text style={styles.backText}>← Kembali</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
+  if (
+    accessDenied ||
+    !currentUser ||
+    session.id !== sessionId ||
+    session.assistantId !== currentUser.id
+  ) {
+    return (
+      <SafeAreaView
+        edges={["top", "left", "right", "bottom"]}
+        style={styles.centerContainer}
+      >
+        <Text style={styles.errorText}>
+          {errorMsg || "Anda tidak memiliki akses untuk mengubah sesi ini."}
+        </Text>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+        >
+          <Text style={styles.backText}>â† Kembali</Text>
         </TouchableOpacity>
       </SafeAreaView>
     );

@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SessionAttendanceQr } from "@/features/attendance/components/SessionAttendanceQr";
 import { SessionLeaveReviewList } from "@/features/leave-review/components/SessionLeaveReviewList";
 import { subscribeSession, type SessionDoc } from "@/features/practicum";
+import { isAssistantOwner } from "@/features/practicum/assistantAccess";
 import type { AppErrorCode } from "@/types";
 import { AsyncState } from "../components/common/AsyncState";
 import { StatusBadge } from "../components/common/StatusBadge";
@@ -38,6 +39,7 @@ export default function SessionDetailScreen() {
     code: AppErrorCode;
     retryable: boolean;
   } | null>(null);
+  const [listenerErrorMessage, setListenerErrorMessage] = useState<string | null>(null);
   const [metadata, setMetadata] = useState({
     fromCache: false,
     hasPendingWrites: false,
@@ -46,11 +48,27 @@ export default function SessionDetailScreen() {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
 
   useEffect(() => {
+    if (!currentUser) {
+      setLiveSession(null);
+      setStatus("ready");
+      setError(null);
+      setListenerErrorMessage(null);
+      return;
+    }
+
     if (!sessionId || typeof sessionId !== "string") {
       setLiveSession(null);
       setStatus("ready");
+      setError(null);
+      setListenerErrorMessage(null);
       return;
     }
+
+    setLiveSession(null);
+    setStatus("loading");
+    setError(null);
+    setListenerErrorMessage(null);
+    setMetadata({ fromCache: false, hasPendingWrites: false });
 
     const unsubscribe = subscribeSession(
       sessionId,
@@ -58,6 +76,7 @@ export default function SessionDetailScreen() {
         setLiveSession(doc);
         setStatus("ready");
         setError(null);
+        setListenerErrorMessage(null);
       },
       (loadError) => {
         const code = "code" in loadError ? String(loadError.code) : "";
@@ -70,13 +89,20 @@ export default function SessionDetailScreen() {
                 ? { code: "NETWORK_ERROR" as const, retryable: true }
                 : { code: "SERVICE_UNAVAILABLE" as const, retryable: true };
         setError(mapped);
+        setListenerErrorMessage(
+          mapped.code === "FORBIDDEN"
+            ? "Anda tidak memiliki akses ke sesi ini."
+            : mapped.code === "UNAUTHENTICATED"
+              ? "Sesi login tidak tersedia. Masuk kembali lalu coba lagi."
+              : "Status sesi belum dapat dimuat. Periksa koneksi lalu coba lagi.",
+        );
         setStatus("error");
       },
       setMetadata,
     );
 
     return () => unsubscribe();
-  }, [sessionId, attempt]);
+  }, [currentUser?.id, currentUser?.role, sessionId, attempt]);
 
   if (!currentUser) return null;
 
@@ -124,8 +150,8 @@ export default function SessionDetailScreen() {
   }
 
   const session =
-    currentUser.role === "assistant" &&
-    sessionData?.assistantId !== currentUser.id
+    currentUser.role === "assistant" && sessionData &&
+    !isAssistantOwner(currentUser.role, currentUser.id, sessionData.assistantId)
       ? null
       : sessionData;
 
@@ -198,7 +224,19 @@ export default function SessionDetailScreen() {
               </View>
               {currentUser.role === "assistant" && (
                 <>
-                  <SessionControl sessionId={session.id} />
+                  <SessionControl
+                    sessionId={session.id}
+                    session={liveSession}
+                    listenerStatus={status}
+                    listenerError={listenerErrorMessage}
+                    onRetry={() => {
+                      setStatus("loading");
+                      setError(null);
+                      setListenerErrorMessage(null);
+                      setMetadata({ fromCache: false, hasPendingWrites: false });
+                      setAttempt((value) => value + 1);
+                    }}
+                  />
                   {liveSession?.status === "open" &&
                     liveSession.id === sessionId &&
                     !liveSession.isArchived &&

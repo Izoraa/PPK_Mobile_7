@@ -29,6 +29,14 @@
       "collectionGroup": "fines",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "assistantId", "order": "ASCENDING" },
+        { "fieldPath": "sessionId", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "fines",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "labId", "order": "ASCENDING" },
         { "fieldPath": "createdAt", "order": "DESCENDING" }
       ]

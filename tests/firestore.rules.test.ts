@@ -4,6 +4,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  collection,
   collectionGroup,
   doc,
   getDoc,
@@ -29,6 +30,13 @@ const classOne = {
   isArchived: false,
 };
 
+const classTwo = {
+  ...classOne,
+  name: 'Kelas Dua',
+  code: 'LAB-2',
+  assistantId: 'assistant-2',
+};
+
 const sessionOne = {
   classId: 'class-1',
   assistantId: 'assistant-1',
@@ -45,6 +53,12 @@ const sessionOne = {
 
 const sessionTwo = {
   ...sessionOne,
+};
+
+const sessionThree = {
+  ...sessionOne,
+  classId: 'class-2',
+  assistantId: 'assistant-2',
 };
 
 const leaveOne = {
@@ -87,6 +101,12 @@ function assistantDb(uid: string) {
   }).firestore();
 }
 
+function coordinatorDb(uid: string) {
+  return testEnvironment.authenticatedContext(uid, {
+    email: `${uid}@example.test`,
+  }).firestore();
+}
+
 async function seedBaseData() {
   if (!testEnvironment) throw new Error('Firebase test environment was not initialized.');
   await testEnvironment.withSecurityRulesDisabled(async (context) => {
@@ -114,10 +134,33 @@ async function seedBaseData() {
     email: 'assistant-2@example.test',
     role: 'assistant',
   });
+  await setDoc(doc(adminDb, 'users', 'coordinator-1'), {
+    uid: 'coordinator-1',
+    email: 'coordinator-1@example.test',
+    role: 'coordinator',
+  });
 
   await setDoc(doc(adminDb, 'classes', 'class-1'), classOne);
+  await setDoc(doc(adminDb, 'classes', 'class-2'), classTwo);
   await setDoc(doc(adminDb, 'sessions', 'session-1'), sessionOne);
   await setDoc(doc(adminDb, 'sessions', 'session-2'), sessionTwo);
+  await setDoc(doc(adminDb, 'sessions', 'session-3'), sessionThree);
+  await setDoc(doc(adminDb, 'fines', 'fine-1'), {
+    assistantId: 'assistant-1',
+    classId: 'class-1',
+    sessionId: 'session-1',
+    studentId: 'student-1',
+    amount: 10000,
+    status: 'unpaid',
+  });
+  await setDoc(doc(adminDb, 'fines', 'fine-2'), {
+    assistantId: 'assistant-2',
+    classId: 'class-2',
+    sessionId: 'session-3',
+    studentId: 'student-2',
+    amount: 10000,
+    status: 'unpaid',
+  });
   await setDoc(doc(adminDb, 'memberships', 'class-1_student-1'), {
     classId: 'class-1',
     studentId: 'student-1',
@@ -240,6 +283,15 @@ describe('Firestore Security Rules: participation access', () => {
     await assertSucceeds(getDocs(leaveQueue));
   });
 
+  test('allows a coordinator to read participation summaries', async () => {
+    await assertSucceeds(
+      getDoc(doc(coordinatorDb('coordinator-1'), 'sessions', 'session-1', 'participations', 'student-1')),
+    );
+    await assertSucceeds(
+      getDocs(collection(coordinatorDb('coordinator-1'), 'sessions', 'session-1', 'participations')),
+    );
+  });
+
   test('rejects an assistant querying another assistant leave queue', async () => {
     const otherQueue = query(
       collectionGroup(assistantDb('assistant-2'), 'participations'),
@@ -251,8 +303,41 @@ describe('Firestore Security Rules: participation access', () => {
   });
 });
 
+describe('Firestore Security Rules: fine access', () => {
+  test('allows an assistant to query only fines carrying their ownership', async () => {
+    const ownFines = query(
+      collection(assistantDb('assistant-1'), 'fines'),
+      where('assistantId', '==', 'assistant-1'),
+      where('sessionId', '==', 'session-1'),
+    );
+
+    await assertSucceeds(getDocs(ownFines));
+  });
+
+  test('rejects an assistant query constrained to another assistant ownership', async () => {
+    const foreignFines = query(
+      collection(assistantDb('assistant-1'), 'fines'),
+      where('assistantId', '==', 'assistant-2'),
+      where('sessionId', '==', 'session-3'),
+    );
+
+    await assertFails(getDocs(foreignFines));
+  });
+});
+
+describe('SRS26 assistant ownership boundaries', () => {
+  test('allows an assistant to read only their own class', async () => {
+    await assertSucceeds(getDoc(doc(assistantDb('assistant-1'), 'classes', 'class-1')));
+    await assertFails(getDoc(doc(assistantDb('assistant-1'), 'classes', 'class-2')));
+  });
+
+  test('rejects an assistant reading a session owned by another assistant', async () => {
+    await assertFails(getDoc(doc(assistantDb('assistant-1'), 'sessions', 'session-3')));
+  });
+});
+
 describe('Firestore Security Rules: attendance creation', () => {
-  test('allows a member to create attendance while the session is open', async () => {
+  test('rejects a member creating attendance directly from the client', async () => {
     const attendance = {
       sessionId: 'session-2',
       classId: 'class-1',
@@ -266,7 +351,7 @@ describe('Firestore Security Rules: attendance creation', () => {
       checkedInAt: serverTimestamp(),
     };
 
-    await assertSucceeds(
+    await assertFails(
       setDoc(
         doc(studentDb('student-1'), 'sessions', 'session-2', 'participations', 'student-1'),
         attendance,
@@ -297,8 +382,8 @@ describe('Firestore Security Rules: attendance creation', () => {
 });
 
 describe('Firestore Security Rules: leave review', () => {
-  test('allows the owning assistant to approve a pending leave', async () => {
-    await assertSucceeds(
+  test('rejects direct client-side leave review updates even by the owning assistant', async () => {
+    await assertFails(
       updateDoc(
         doc(assistantDb('assistant-1'), 'sessions', 'session-1', 'participations', 'student-1'),
         {
