@@ -34,5 +34,6 @@ export function validateProfile({ name, studentNumber, requestedRole }: Registra
   if (!name.trim()) return 'Nama lengkap wajib diisi.';
   if (requestedRole !== 'student' && requestedRole !== 'assistant') return 'Pilih jenis akun yang valid.';
   if (!studentNumber.trim()) return 'NIM wajib diisi untuk semua jenis akun.';
+  if (!/^\d{14}$/u.test(studentNumber.trim())) return 'NIM harus terdiri dari tepat 14 digit angka.';
   return null;
 }

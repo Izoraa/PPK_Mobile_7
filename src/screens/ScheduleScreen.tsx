@@ -13,6 +13,7 @@ import { AsyncState } from "@/components/common/AsyncState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { TabBarDivider } from "@/components/TabBarDivider";
 import CoordinatorDashboard from "@/features/coordinator/components/CoordinatorDashboard";
+import MapsScreen from "@/features/geotag/screens/MapsScreen";
 import {
   subscribeClasses,
   subscribeSessions,
@@ -357,7 +358,10 @@ export default function ScheduleScreen() {
           contentContainerStyle={styles.content}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListHeaderComponent={
-            <Text style={styles.sectionHeader}>{sectionTitle}</Text>
+            <>
+              {!isAssistant && <MapsScreen embedded />}
+              <Text style={styles.sectionHeader}>{sectionTitle}</Text>
+            </>
           }
           renderItem={({ item }) => (
             <TouchableOpacity

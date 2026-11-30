@@ -127,3 +127,12 @@ export async function logout(): Promise<Result<void>> {
     return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } };
   }
 }
+
+export async function signOutAfterRegistration(): Promise<Result<void>> {
+  try {
+    await signOut(getFirebaseAuth());
+    return { ok: true, data: undefined };
+  } catch {
+    return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } };
+  }
+}

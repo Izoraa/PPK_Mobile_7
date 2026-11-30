@@ -35,9 +35,6 @@ export default function AppTabs() {
               <TabButton iconName={{ web: "add" }}>Tambah Sesi</TabButton>
             </TabTrigger>
           )}
-          <TabTrigger name="attendance" href="/attendance" asChild>
-            <TabButton iconName={{ web: "checklist" }}>Presensi</TabButton>
-          </TabTrigger>
           {currentUser?.role === "student" && (
             <TabTrigger
               name="attendance-history"
@@ -47,22 +44,36 @@ export default function AppTabs() {
               <TabButton iconName={{ web: "history" }}>Riwayat</TabButton>
             </TabTrigger>
           )}
-          {currentUser?.role === "coordinator" && (
+          {currentUser?.role === "student" && (
+            <TabTrigger name="quick-scan" href="/quick-scan" asChild>
+              <TabButton iconName={{ web: "qr_code_scanner" }}>Pindai QR</TabButton>
+            </TabTrigger>
+          )}
+          {currentUser?.role === "student" && (
+            <TabTrigger name="payments" href="/payments" asChild>
+              <TabButton iconName={{ web: "payments" }}>Pembayaran</TabButton>
+            </TabTrigger>
+          )}
+          {currentUser?.role !== "student" && (
             <>
-              <TabTrigger
-                name="coordinator-classes"
-                href={"/coordinator-classes" as any}
-                asChild
-              >
-                <TabButton iconName={{ web: "school" }}>Kelas</TabButton>
-              </TabTrigger>
-              <TabTrigger
-                name="coordinator-assistants"
-                href={"/coordinator-assistants" as any}
-                asChild
-              >
-                <TabButton iconName={{ web: "group" }}>Asisten</TabButton>
-              </TabTrigger>
+              {currentUser?.role === "coordinator" && (
+                <>
+                  <TabTrigger
+                    name="coordinator-classes"
+                    href={"/coordinator-classes" as any}
+                    asChild
+                  >
+                    <TabButton iconName={{ web: "school" }}>Kelas</TabButton>
+                  </TabTrigger>
+                  <TabTrigger
+                    name="coordinator-assistants"
+                    href={"/coordinator-assistants" as any}
+                    asChild
+                  >
+                    <TabButton iconName={{ web: "group" }}>Asisten</TabButton>
+                  </TabTrigger>
+                </>
+              )}
               <TabTrigger
                 name="coordinator-laboratories"
                 href={"/coordinator-laboratories" as any}

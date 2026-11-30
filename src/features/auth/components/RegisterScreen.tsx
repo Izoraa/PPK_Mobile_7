@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { register } from '@/features/auth/authService';
+import { register, signOutAfterRegistration } from '@/features/auth/authService';
 import { getActiveProfileAccount, saveRegistrationProfile, type ProfileStatus } from '@/features/auth/profileService';
 import { validateProfile, validateRegistration } from '@/features/auth/validation';
 import { spacing } from '@/theme';
@@ -144,6 +144,7 @@ export default function RegisterScreen() {
       const profileResult = await saveRegistrationProfile(result.data.uid, profile);
       setIsSubmitting(false);
       if (profileResult.ok) {
+        await signOutAfterRegistration();
         setStep({ kind: 'complete', status: profileResult.data });
         return;
       }
@@ -163,6 +164,7 @@ export default function RegisterScreen() {
     const result = await saveRegistrationProfile(step.uid, profile);
     setIsSubmitting(false);
     if (result.ok) {
+      await signOutAfterRegistration();
       setStep({ kind: 'complete', status: result.data });
       return;
     }

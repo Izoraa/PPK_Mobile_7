@@ -28,19 +28,27 @@ export default function AppTabs() {
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger
-        name="new-session"
-        hidden={currentUser?.role !== "assistant"}
-      >
-        <NativeTabs.Trigger.Label>Tambah Sesi</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="plus" md="add" selectedColor={selectedIconColor} />
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger
         name="attendance-history"
         hidden={currentUser?.role !== "student"}
       >
         <NativeTabs.Trigger.Label>Riwayat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="clock.arrow.circlepath" md="history" selectedColor={selectedIconColor} />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger
+        name="quick-scan"
+        hidden={currentUser?.role !== "student"}
+      >
+        <NativeTabs.Trigger.Label>Pindai QR</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="qrcode.viewfinder" md="qr_code_scanner" selectedColor={selectedIconColor} />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger
+        name="new-session"
+        hidden={currentUser?.role !== "assistant"}
+      >
+        <NativeTabs.Trigger.Label>Tambah Sesi</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="plus" md="add" selectedColor={selectedIconColor} />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger
@@ -69,6 +77,7 @@ export default function AppTabs() {
 
       <NativeTabs.Trigger
         name="coordinator-laboratories"
+        hidden={currentUser?.role === "student"}
       >
         <NativeTabs.Trigger.Label>Ruang Lab</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="building.2" md="meeting_room" selectedColor={selectedIconColor} />
