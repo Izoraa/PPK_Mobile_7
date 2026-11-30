@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -9,91 +8,129 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 
+import { AsyncState } from '@/components/common/AsyncState';
+import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
 import {
   approveAssistant,
   rejectAssistant,
   subscribeAssistants,
 } from '@/features/coordinator/coordinatorService';
-import type { AssistantUser } from '@/features/coordinator/types';
-import { colors, radius, spacing, shadows } from '@/theme';
+import type { AssistantUser, ServiceResultError } from '@/features/coordinator/types';
+import { colors, radius, shadows, spacing } from '@/theme';
 
 export default function CoordinatorAssistantsScreen() {
+  const router = useRouter();
   const [assistants, setAssistants] = useState<AssistantUser[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'active'>('pending');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: 'approve' | 'reject';
+    user: AssistantUser;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
-    const unsubscribe = subscribeAssistants((list) => {
-      if (!active) return;
-      setAssistants(list);
-      setLoading(false);
-    });
+    setLoading(true);
+    setLoadError(null);
+
+    const unsubscribe = subscribeAssistants(
+      (list) => {
+        if (!active) return;
+        setAssistants(list);
+        setLoadError(null);
+        setLoading(false);
+      },
+      (err) => {
+        if (!active) return;
+        setLoadError(err);
+        setLoading(false);
+      },
+    );
 
     return () => {
       active = false;
       unsubscribe();
     };
-  }, []);
+  }, [attempt]);
 
   const pendingList = useMemo(() => assistants.filter((a) => a.isPending), [assistants]);
-  const activeList = useMemo(() => assistants.filter((a) => !a.isPending && a.role === 'assistant'), [assistants]);
+  const activeList = useMemo(
+    () => assistants.filter((a) => !a.isPending && a.role === 'assistant'),
+    [assistants],
+  );
 
-  const handleApprove = async (user: AssistantUser) => {
-    Alert.alert(
-      'ACC Pendaftaran Asisten',
-      `Setujui pendaftaran ${user.name} sebagai Asisten Praktikum?`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Setujui (ACC)',
-          onPress: async () => {
-            setProcessingId(user.id);
-            const res = await approveAssistant(user.id);
-            setProcessingId(null);
-            if (!res.ok) {
-              Alert.alert('Gagal', 'Terjadi kesalahan saat menyetujui asisten.');
-            }
-          },
-        },
-      ],
-    );
-  };
+  const handleConfirmDecision = async () => {
+    if (!confirmAction || processingId) return;
+    const { type, user } = confirmAction;
+    setActionError(null);
+    setConfirmAction(null);
+    setProcessingId(user.id);
 
-  const handleReject = async (user: AssistantUser) => {
-    Alert.alert(
-      'Tolak Pendaftaran Asisten',
-      `Tolak permohonan asisten untuk ${user.name}? Akun akan tetap sebagai praktikan biasa.`,
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Tolak',
-          style: 'destructive',
-          onPress: async () => {
-            setProcessingId(user.id);
-            const res = await rejectAssistant(user.id);
-            setProcessingId(null);
-            if (!res.ok) {
-              Alert.alert('Gagal', 'Terjadi kesalahan saat menolak pendaftaran.');
-            }
-          },
-        },
-      ],
-    );
+    const res =
+      type === 'approve'
+        ? await approveAssistant(user.id)
+        : await rejectAssistant(user.id);
+
+    setProcessingId(null);
+    if (!res.ok) {
+      setActionError(
+        res.error.message ??
+          (type === 'approve'
+            ? 'Terjadi kesalahan saat menyetujui Asprak.'
+            : 'Terjadi kesalahan saat menolak pendaftaran.'),
+      );
+    }
   };
 
   const currentData = activeTab === 'pending' ? pendingList : activeList;
+  const asyncStatus = loading
+    ? 'loading'
+    : loadError
+      ? 'error'
+      : currentData.length === 0
+        ? 'empty'
+        : 'ready';
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
-        <Text style={styles.title}>Manajemen Asisten</Text>
-        <Text style={styles.subtitle}>Verifikasi pendaftaran dan daftar asisten aktif laboratorium</Text>
+        <View style={styles.headerTop}>
+          <View style={styles.headerTitleContainer}>
+            <Text style={styles.title}>Manajemen Asprak</Text>
+            <Text style={styles.subtitle}>
+              Verifikasi pendaftaran Asprak dan atur penugasan kelas
+            </Text>
+          </View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.headerPillBtn}
+              onPress={() => router.push('/(coordinator)/bulk-assistants' as any)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.headerPillText}>📥 Bulk Asprak</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.headerPillBtn, styles.headerPillGold]}
+              onPress={() =>
+                router.push({
+                  pathname: '/(coordinator)/transfer' as any,
+                  params: { tab: 'staff' },
+                })
+              }
+              activeOpacity={0.8}
+            >
+              <Text style={styles.headerPillGoldText}>⇄ Rotasi</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
 
-        {/* Tab Switcher */}
         <View style={styles.tabContainer}>
           <TouchableOpacity
             style={[styles.tabButton, activeTab === 'pending' && styles.tabButtonActive]}
@@ -112,18 +149,33 @@ export default function CoordinatorAssistantsScreen() {
             activeOpacity={0.8}
           >
             <Text style={[styles.tabText, activeTab === 'active' && styles.tabTextActive]}>
-              Asisten Aktif ({activeList.length})
+              Asprak Aktif ({activeList.length})
             </Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {loading ? (
-        <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Memuat data asisten…</Text>
+      {actionError ? (
+        <View style={styles.inlineErrorBanner}>
+          <Text style={styles.inlineErrorText}>{actionError}</Text>
         </View>
-      ) : (
+      ) : null}
+
+      <AsyncState
+        status={asyncStatus}
+        error={loadError}
+        onRetry={() => setAttempt((prev) => prev + 1)}
+        emptyTitle={
+          activeTab === 'pending'
+            ? 'Tidak ada permohonan Asprak menunggu ACC'
+            : 'Belum ada Asprak aktif'
+        }
+        emptyMessage={
+          activeTab === 'pending'
+            ? 'Permohonan akun baru yang mendaftar sebagai Asprak akan muncul di sini.'
+            : 'Asprak yang telah disetujui dapat ditugaskan ke kelas melalui Bulk Asprak atau Rotasi.'
+        }
+      >
         <FlatList
           data={currentData}
           keyExtractor={(item) => item.id}
@@ -149,7 +201,7 @@ export default function CoordinatorAssistantsScreen() {
                   <View style={styles.actionRow}>
                     <TouchableOpacity
                       style={styles.approveBtn}
-                      onPress={() => handleApprove(item)}
+                      onPress={() => setConfirmAction({ type: 'approve', user: item })}
                       disabled={isProcessing}
                       activeOpacity={0.8}
                     >
@@ -162,7 +214,7 @@ export default function CoordinatorAssistantsScreen() {
 
                     <TouchableOpacity
                       style={styles.rejectBtn}
-                      onPress={() => handleReject(item)}
+                      onPress={() => setConfirmAction({ type: 'reject', user: item })}
                       disabled={isProcessing}
                       activeOpacity={0.8}
                     >
@@ -172,24 +224,39 @@ export default function CoordinatorAssistantsScreen() {
                 ) : (
                   <View style={styles.activeTagRow}>
                     <View style={styles.activeTag}>
-                      <Text style={styles.activeTagText}>✓ Asisten Terdaftar</Text>
+                      <Text style={styles.activeTagText}>✓ Asprak Terdaftar</Text>
                     </View>
                   </View>
                 )}
               </View>
             );
           }}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>
-                {activeTab === 'pending'
-                  ? 'Tidak ada permohonan asisten yang menunggu ACC.'
-                  : 'Belum ada asisten praktikum yang aktif.'}
-              </Text>
-            </View>
-          }
         />
-      )}
+      </AsyncState>
+
+      <ConfirmModal
+        visible={confirmAction !== null}
+        title={
+          confirmAction?.type === 'approve'
+            ? 'ACC Pendaftaran Asprak'
+            : 'Tolak Pendaftaran Asprak'
+        }
+        message={
+          confirmAction
+            ? confirmAction.type === 'approve'
+              ? `Setujui pendaftaran ${confirmAction.user.name} sebagai Asisten Praktikum (Asprak)?`
+              : `Tolak permohonan Asprak untuk ${confirmAction.user.name}? Akun akan tetap sebagai Praktikan.`
+            : ''
+        }
+        confirmLabel={confirmAction?.type === 'approve' ? 'Setujui (ACC)' : 'Tolak'}
+        cancelLabel="Batal"
+        isDestructive={confirmAction?.type === 'reject'}
+        onConfirm={() => {
+          void handleConfirmDecision();
+        }}
+        onCancel={() => setConfirmAction(null)}
+      />
+
       <TabBarDivider />
     </SafeAreaView>
   );
@@ -204,8 +271,30 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     gap: spacing.sm,
   },
+  headerTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  headerTitleContainer: { flex: 1 },
   title: { fontSize: 22, fontWeight: '700', color: colors.text, letterSpacing: -0.3 },
-  subtitle: { fontSize: 13, color: colors.textMuted },
+  subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
+  headerActions: { flexDirection: 'row', gap: spacing.xs, flexShrink: 0 },
+  headerPillBtn: {
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#C7D7FE',
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 3,
+    borderRadius: radius.full,
+  },
+  headerPillText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  headerPillGold: {
+    backgroundColor: colors.accentLight,
+    borderColor: colors.accent,
+  },
+  headerPillGoldText: { fontSize: 12, fontWeight: '700', color: '#713F12' },
   tabContainer: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -242,8 +331,16 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: colors.warning,
   },
-  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: spacing.sm, color: colors.textMuted, fontSize: 14 },
+  inlineErrorBanner: {
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerBg,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+  },
+  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
   card: {
     backgroundColor: colors.surface,
@@ -325,6 +422,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  emptyContainer: { alignItems: 'center', paddingVertical: spacing.xl },
-  emptyText: { color: colors.textMuted, fontSize: 14 },
 });
