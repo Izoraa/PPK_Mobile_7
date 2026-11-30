@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { useAttendanceState } from '@/features/attendance/hooks';
-import { LeaveRequestPanel } from '@/features/leave/components/LeaveRequestPanel';
+import { LeaveRequestPanel, SessionLeaveHistory } from '@/features/leave/components/LeaveRequestPanel';
 import { radius, spacing } from '@/theme';
 
 type Props = {
@@ -30,6 +30,7 @@ export function StudentSessionActions({ sessionId, sessionTitle, sessionIsLive }
         sessionIsLive={sessionIsLive}
         attendanceState={attendanceState}
       />
+      <SessionLeaveHistory sessionId={sessionId} />
     </>
   );
 }

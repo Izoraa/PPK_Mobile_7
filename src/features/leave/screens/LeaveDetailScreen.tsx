@@ -119,8 +119,13 @@ export default function LeaveDetailScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
-        <Link href="/(student)/leaves" asChild>
-          <Pressable accessibilityRole="button" accessibilityLabel="Kembali ke izin saya" style={styles.backButton}>
+        <Link
+          href={typeof sessionId === 'string'
+            ? { pathname: '/(student)/sessions/[sessionId]', params: { sessionId } }
+            : '/'}
+          asChild
+        >
+          <Pressable accessibilityRole="button" accessibilityLabel="Kembali ke sesi" style={styles.backButton}>
             <Text style={styles.backText}>←</Text>
           </Pressable>
         </Link>

@@ -63,7 +63,7 @@ function Notice({ message, retry }: { message: string; retry?: () => void }) {
   );
 }
 
-function ExistingLeaveCard({ sessionId }: { sessionId: string }) {
+export function SessionLeaveHistory({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const [leave, setLeave] = useState<LeaveRequestRecord | null>(null);
@@ -82,18 +82,7 @@ function ExistingLeaveCard({ sessionId }: { sessionId: string }) {
     );
   }, [sessionId]);
 
-  if (loading) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.heading}>Pengajuan izin</Text>
-        <ActivityIndicator color={colors.primary} />
-      </View>
-    );
-  }
-
-  if (!leave) {
-    return <Notice message="Pengajuan izin untuk sesi ini sudah tercatat." />;
-  }
+  if (loading || !leave) return null;
 
   return (
     <Pressable
@@ -187,7 +176,7 @@ export function LeaveRequestPanel({
   }
 
   if (participation?.kind === 'leave') {
-    return <ExistingLeaveCard sessionId={sessionId} />;
+    return <Notice message="Pengajuan izin sudah dikirim. Status dan catatan pemeriksa ditampilkan pada log di bawah." />;
   }
 
   return (

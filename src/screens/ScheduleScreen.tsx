@@ -21,7 +21,7 @@ import {
   type SessionDoc,
 } from "@/features/practicum";
 import { useApp } from "@/state/AppContext";
-import { colors, radius, spacing, shadows } from "@/theme";
+import { colors, radius, shadows, spacing } from "@/theme";
 import type { AppErrorCode } from "@/types";
 
 type LoadStatus = "loading" | "ready" | "error";
@@ -128,7 +128,9 @@ export default function ScheduleScreen() {
                 if (!active || failed) return;
                 sessionLists.set(practicumClass.id, classSessions);
                 const allSessions = [...sessionLists.values()].flat();
-                const unique = Array.from(new Map(allSessions.map((s) => [s.id, s])).values());
+                const unique = Array.from(
+                  new Map(allSessions.map((s) => [s.id, s])).values(),
+                );
                 setSessions(unique);
               },
               onFailure,
@@ -184,7 +186,9 @@ export default function ScheduleScreen() {
               if (!active || failed) return;
               sessionLists.set(practicumClass.id, classSessions);
               const allSessions = [...sessionLists.values()].flat();
-              const unique = Array.from(new Map(allSessions.map((s) => [s.id, s])).values());
+              const unique = Array.from(
+                new Map(allSessions.map((s) => [s.id, s])).values(),
+              );
               setSessions(unique);
             },
             onFailure,
@@ -267,8 +271,12 @@ export default function ScheduleScreen() {
     const cls = classMap.get(session.classId);
     const classTitle = cls?.name || cls?.course;
     const hintText = isAssistant
-      ? (isOpen ? "Kelola presensi sesi ini →" : "Lihat detail sesi praktikum →")
-      : (isOpen ? "Masuk ke sesi presensi →" : "Lihat detail sesi praktikum →");
+      ? isOpen
+        ? "Kelola presensi sesi ini →"
+        : "Lihat detail sesi praktikum →"
+      : isOpen
+        ? "Masuk ke sesi presensi →"
+        : "Lihat detail sesi praktikum →";
 
     return (
       <TouchableOpacity
@@ -312,7 +320,7 @@ export default function ScheduleScreen() {
     );
   };
 
-  if (currentUser.role === 'coordinator') {
+  if (currentUser.role === "coordinator") {
     return (
       <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
         <CoordinatorDashboard />
@@ -328,19 +336,10 @@ export default function ScheduleScreen() {
             <Text style={styles.brandBadgeText}>LABCHECKIN</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            Kelas Praktikum
+            {currentUser.name}
           </Text>
-          <Text style={styles.userName}>{currentUser.name}</Text>
+          <Text style={styles.userName}>{currentUser.studentNumber}</Text>
         </View>
-        {isAssistant ? null : (
-          <TouchableOpacity
-            style={styles.leaveButton}
-            onPress={() => router.push("/(student)/leaves" as never)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.leaveButtonText}>Izin Saya</Text>
-          </TouchableOpacity>
-        )}
       </View>
 
       <AsyncState
@@ -403,7 +402,11 @@ export default function ScheduleScreen() {
                     <Text style={styles.subSectionLabel}>Sedang Dibuka</Text>
                   </View>
                   {displayedOpenSessions.map((session, index) =>
-                    renderSummarySessionCard(session, true, `open_${session.id}_${index}`),
+                    renderSummarySessionCard(
+                      session,
+                      true,
+                      `open_${session.id}_${index}`,
+                    ),
                   )}
                 </View>
               )}
@@ -417,7 +420,11 @@ export default function ScheduleScreen() {
                       : "Mendatang Terdekat"}
                   </Text>
                   {displayedUpcomingSessions.map((session, index) =>
-                    renderSummarySessionCard(session, false, `upcoming_${session.id}_${index}`),
+                    renderSummarySessionCard(
+                      session,
+                      false,
+                      `upcoming_${session.id}_${index}`,
+                    ),
                   )}
                 </View>
               )}
@@ -464,11 +471,16 @@ const styles = StyleSheet.create({
   },
   brandBadgeText: {
     color: colors.primary,
-    fontSize: 10,
+    fontSize: 26,
     fontWeight: "800",
     letterSpacing: 1.2,
   },
-  title: { color: colors.text, fontSize: 24, fontWeight: "700", letterSpacing: -0.3 },
+  title: {
+    color: colors.text,
+    fontSize: 24,
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
   userName: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   accountLink: {
     color: colors.primary,
@@ -485,19 +497,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontWeight: "600",
     fontSize: 14,
-  },
-  leaveButton: {
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: '#C7D7FE',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-  },
-  leaveButtonText: {
-    color: colors.primary,
-    fontWeight: "700",
-    fontSize: 13,
   },
   content: {
     flexGrow: 1,
@@ -542,7 +541,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: "#C7D7FE",
   },
   codeText: {
     fontSize: 12,
