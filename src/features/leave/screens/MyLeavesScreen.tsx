@@ -12,6 +12,7 @@ import { colors, radius, spacing, shadows } from '@/theme';
 
 import { subscribeMyLeaves } from '../leaveSubscriptions';
 import type { LeaveListenerError, LeaveRequestRecord } from '../types';
+import { AiSentimentBadge } from '../components/AiSentimentBadge';
 
 type ViewState = {
   status: 'loading' | 'ready' | 'error';
@@ -123,6 +124,17 @@ export default function MyLeavesScreen() {
               <View style={styles.reasonBox}>
                 <Text style={[styles.reasonLabel, fontsLoaded && styles.interMedium]}>Alasan Izin</Text>
                 <Text style={[styles.reason, fontsLoaded && styles.inter]}>{item.reason}</Text>
+              </View>
+
+              <View style={styles.badgesRow}>
+                {item.ai.sentiment ? (
+                  <AiSentimentBadge sentiment={item.ai.sentiment} compact />
+                ) : null}
+                {item.status === 'approved' ? (
+                  <View style={styles.exemptPill}>
+                    <Text style={styles.exemptText}>Excused Absence • Bebas Denda</Text>
+                  </View>
+                ) : null}
               </View>
 
               {item.reviewNote ? (
@@ -247,4 +259,23 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   pressed: { opacity: 0.8 },
+  badgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  exemptPill: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.full,
+    backgroundColor: colors.successBg,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+  },
+  exemptText: {
+    color: colors.successText,
+    fontSize: 11,
+    fontWeight: '700',
+  },
 });

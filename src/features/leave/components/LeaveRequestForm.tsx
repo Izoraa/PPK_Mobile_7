@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { colors, radius, spacing, shadows } from '@/theme';
+import { colors, radius, shadows, spacing } from '@/theme';
 import type { Result, SessionStatus } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 
-import { AiSupportNotice } from './AiSupportNotice';
 import type { LeaveSubmissionRef } from '../leaveService';
 import { validateLeaveReason } from '../validation';
+import { AiSupportNotice } from './AiSupportNotice';
+
+import { analyzeLocalSentiment } from '../sentiment/localSentiment';
+import { AiSentimentBadge } from './AiSentimentBadge';
 
 type Props = {
   sessionTitle: string;
@@ -31,16 +34,22 @@ export function LeaveRequestForm({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const validation = validateLeaveReason(reason);
+  const localSentiment =
+  Array.from(reason.trim()).length >= 10
+    ? analyzeLocalSentiment(reason)
+    : null;
   const sessionAcceptsLeave =
     sessionStatus === 'not_open' || sessionStatus === 'open';
 
-  const validationMessage = !showValidation || validation.valid
+    const validationMessage = validation.valid
     ? null
-    : validation.error === 'empty'
-      ? 'Alasan wajib diisi.'
-      : validation.error === 'too_short'
-        ? 'Alasan minimal 10 karakter.'
-        : 'Alasan maksimal 1.000 karakter.';
+    : validation.error === 'too_short' && reason.trim().length > 0
+      ? 'Alasan minimal 10 karakter.'
+      : !showValidation
+        ? null
+        : validation.error === 'empty'
+          ? 'Alasan wajib diisi.'
+          : 'Alasan maksimal 1.000 karakter.';
 
   const canSubmit =
     sessionAcceptsLeave &&
@@ -115,14 +124,23 @@ export function LeaveRequestForm({
           style={styles.input}
         />
         <Text style={styles.counter}>{Array.from(reason.trim()).length}/1.000 karakter</Text>
+        {localSentiment ? (
+          <View style={styles.sentimentPreview}>
+            <AiSentimentBadge
+              sentiment={localSentiment.sentiment}
+              sourceLabel="Pratinjau Lokal"
+              compact
+            />
+          </View>
+        ) : null}
       </View>
 
-      {validationMessage ? <Text style={styles.errorText}>⚠️ {validationMessage}</Text> : null}
-      {submitError ? <Text accessibilityRole="alert" style={styles.errorText}>⚠️ {submitError}</Text> : null}
+      {validationMessage ? <Text style={styles.errorText}>{validationMessage}</Text> : null}
+      {submitError ? <Text accessibilityRole="alert" style={styles.errorText}>{submitError}</Text> : null}
       {isSubmitted ? (
         <View style={styles.successBox}>
           <Text accessibilityRole="alert" style={styles.success}>
-            ✅ Pengajuan izin berhasil dikirimkan.
+            Pengajuan izin berhasil dikirimkan.
           </Text>
         </View>
       ) : null}
@@ -211,4 +229,9 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   pressed: { opacity: 0.85 },
+  sentimentPreview: {
+    marginTop: spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
 });

@@ -147,6 +147,10 @@ export default function LeaveDetailScreen() {
               </View>
 
               <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Judul Sesi:</Text>
+                <Text style={styles.infoValue}>{sessionContext.sessionTitle}</Text>
+              </View>
+              <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Kelas:</Text>
                 <Text style={styles.infoValue}>{sessionContext.className}</Text>
               </View>
