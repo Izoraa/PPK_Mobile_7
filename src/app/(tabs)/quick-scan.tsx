@@ -11,11 +11,13 @@ import {
   requestSessionAttendanceCheckIn,
   verifySessionAttendanceQr,
 } from '@/features/attendance/qrService';
+import { useApp } from '@/state/AppContext';
 import { colors, radius, spacing } from '@/theme';
 
 type ScanResult = { kind: 'success'; message: string } | { kind: 'failure'; message: string };
 
 export default function QuickScanScreen() {
+  const { currentUser } = useApp();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -27,19 +29,27 @@ export default function QuickScanScreen() {
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
+    if (currentUser?.role !== 'student') return;
     if (!focused) {
       setScanning(false);
       return;
     }
     if (permission?.granted) {
       setPermissionDenied(false);
-      setScanning(true);
+      if (!result && !processing && !cameraError) {
+        scanLocked.current = false;
+        setScanning(true);
+      }
     } else if (permission) {
       void requestCameraAccess();
     }
-  }, [focused, permission?.granted]);
+  }, [currentUser?.role, focused, permission?.granted, result, processing, cameraError]);
 
   useEffect(() => () => request.current?.abort(), []);
+
+  if (currentUser?.role !== 'student') {
+    return null;
+  }
 
   const closeResult = () => {
     setResult(null);
@@ -167,7 +177,27 @@ export default function QuickScanScreen() {
           <ActivityIndicator color={colors.primary} size="large" />
           <Text style={styles.bodyText}>Memverifikasi QR, lokasi, dan presensi…</Text>
         </View>
-      ) : permission?.granted ? null : null}
+      ) : (
+        <View style={styles.permissionCard}>
+          {!permission?.granted ? (
+            <>
+              <Text style={styles.bodyText}>
+                Izin kamera diperlukan untuk memindai QR presensi sesi praktikum.
+              </Text>
+              {permission?.canAskAgain !== false ? (
+                <ActionButton label="Izinkan Kamera" onPress={() => { void requestCameraAccess(); }} />
+              ) : (
+                <ActionButton label="Buka Pengaturan" onPress={() => { void Linking.openSettings(); }} />
+              )}
+            </>
+          ) : (
+            <>
+              <Text style={styles.bodyText}>Kamera siap digunakan untuk memindai QR presensi.</Text>
+              <ActionButton label="Mulai Pindai QR" onPress={() => { void beginScan(); }} />
+            </>
+          )}
+        </View>
+      )}
 
       <Modal transparent animationType="fade" visible={result !== null} onRequestClose={closeResult}>
         <View style={styles.modalBackdrop}>
