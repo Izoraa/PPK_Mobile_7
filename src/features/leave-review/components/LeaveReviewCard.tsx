@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { leaveAiStatusLabels, type LeaveReviewMetadata, type LeaveReviewRecord } from '../types';
 import { colors, radius, spacing, shadows } from '@/theme';
 import { StatusBadge } from '@/components/common/StatusBadge';
+import { AiSentimentBadge } from '@/features/leave/components/AiSentimentBadge';
 
 export interface LeaveReviewCardProps {
   record: LeaveReviewRecord;
@@ -46,9 +47,16 @@ export function LeaveReviewCard({ record, metadata, onPress }: LeaveReviewCardPr
         <Text style={styles.meta}>• {formatCreatedAt(record.createdAt)}</Text>
       </View>
 
-      {record.ai.status === 'succeeded' ? (
-        <View style={styles.aiBadge}>
-          <Text style={styles.aiBadgeText}>🤖 AI: {aiSummary}</Text>
+      {record.ai.status === 'succeeded' || record.ai.sentiment ? (
+        <View style={styles.aiRow}>
+          {record.ai.status === 'succeeded' ? (
+            <View style={styles.aiBadge}>
+              <Text style={styles.aiBadgeText}>🤖 AI: {aiSummary}</Text>
+            </View>
+          ) : null}
+          {record.ai.sentiment ? (
+            <AiSentimentBadge sentiment={record.ai.sentiment} compact />
+          ) : null}
         </View>
       ) : null}
     </Pressable>
@@ -91,6 +99,12 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   meta: { color: colors.textMuted, fontSize: 12 },
+  aiRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
   aiBadge: {
     alignSelf: 'flex-start',
     backgroundColor: colors.primaryLight,

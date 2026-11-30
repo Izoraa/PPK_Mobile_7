@@ -3,8 +3,10 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { leaveAiStatusLabels, type LeaveReviewMetadata, type LeaveReviewRecord } from '../types';
 import { colors, radius, spacing, shadows } from '@/theme';
 import { LeaveReviewActions } from './LeaveReviewActions';
+import { AiSentimentBadge } from '@/features/leave/components/AiSentimentBadge';
 import { AiSupportNotice } from '@/features/leave/components/AiSupportNotice';
 import { ClassificationRetryButton } from '@/features/leave/components/ClassificationRetryButton';
+import { analyzeLocalSentiment } from '@/features/leave/sentiment/localSentiment';
 
 export interface LeaveReviewDetailProps {
   record: LeaveReviewRecord | null;
@@ -88,6 +90,14 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
                   <Text style={styles.label}>Confidence:</Text>
                   <Text style={styles.value}>{record.ai.confidence}</Text>
                 </View>
+              ) : null}
+              <AiSentimentBadge
+                sentiment={record.ai.sentiment ?? analyzeLocalSentiment(record.reason).sentiment}
+                score={record.ai.sentiment ? record.ai.sentimentScore : null}
+                sourceLabel={record.ai.sentiment ? 'AI Sentimen' : 'Model Lokal'}
+              />
+              {record.ai.sentimentSummary ? (
+                <Text style={styles.meta}>{record.ai.sentimentSummary}</Text>
               ) : null}
               {record.ai.status === 'failed' && record.ai.errorCode ? (
                 <Text style={styles.metaError}>{failureMessage(record.ai.errorCode)}</Text>

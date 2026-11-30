@@ -141,7 +141,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
     : result.data.fines.length === 0 ? 'empty' : 'ready';
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
