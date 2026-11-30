@@ -1,4 +1,5 @@
 import type { AppErrorCode } from '@/types';
+import type { LeaveAiSentiment } from '@/features/leave/types';
 
 export type LeaveStatus = 'pending' | 'approved' | 'rejected';
 
@@ -21,6 +22,9 @@ export type LeaveAi = {
   requestId: string | null;
   startedAt: string | null;
   attemptCount: number;
+  sentiment?: LeaveAiSentiment | null;
+  sentimentScore?: number | null;
+  sentimentSummary?: string | null;
 };
 
 export type LeaveReviewRecord = {
