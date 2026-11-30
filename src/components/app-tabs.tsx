@@ -7,7 +7,7 @@ export default function AppTabs() {
   const { currentUser } = useApp();
   const brandBlue = themeColors.primary;
   const inactiveColor = themeColors.textMuted;
-  const selectedIconColor = themeColors.primary;
+  const selectedIconColor = "#FFFFFF";
 
   return (
     <NativeTabs
@@ -41,6 +41,14 @@ export default function AppTabs() {
       >
         <NativeTabs.Trigger.Label>Riwayat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="clock.arrow.circlepath" md="history" selectedColor={selectedIconColor} />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger
+        name="payments"
+        hidden={currentUser?.role !== "student"}
+      >
+        <NativeTabs.Trigger.Label>Pembayaran</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="creditcard" md="payments" selectedColor={selectedIconColor} />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger
