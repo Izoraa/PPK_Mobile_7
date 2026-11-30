@@ -37,11 +37,16 @@ function isDecisionStatus(value: unknown): value is LeaveDecisionStatus {
   return value === 'pending' || value === 'approved' || value === 'rejected';
 }
 
+function parseAiSentiment(value: unknown): LeaveAiClassification['sentiment'] {
+  if (value === 'positive' || value === 'neutral' || value === 'negative') return value;
+  return null;
+}
+
 function parseAiClassification(value: unknown): LeaveAiClassification | null {
   if (!isRecord(value)) return null;
 
   const { status, category, confidence, modelVersion, classifiedAt, errorCode,
-    requestId, startedAt, attemptCount } = value;
+    requestId, startedAt, attemptCount, sentiment, sentimentScore, sentimentSummary } = value;
 
   if ((status !== 'pending' && status !== 'processing' && status !== 'succeeded' && status !== 'failed')
     || !isNullableString(category)
@@ -65,6 +70,9 @@ function parseAiClassification(value: unknown): LeaveAiClassification | null {
     requestId,
     startedAt,
     attemptCount,
+    sentiment: parseAiSentiment(sentiment),
+    sentimentScore: typeof sentimentScore === 'number' && Number.isFinite(sentimentScore) ? sentimentScore : null,
+    sentimentSummary: typeof sentimentSummary === 'string' ? sentimentSummary : null,
   };
 }
 
@@ -104,6 +112,8 @@ function parseLeaveRequest(snapshot: DocumentSnapshot): LeaveRequestRecord | nul
     reviewedBy: data.reviewedBy,
     reviewedAt: data.reviewedAt,
     reviewNote: data.reviewNote,
+    absenceType: data.absenceType === 'excused_absence' ? 'excused_absence' : null,
+    fineExempt: typeof data.fineExempt === 'boolean' ? data.fineExempt : undefined,
     ai,
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,

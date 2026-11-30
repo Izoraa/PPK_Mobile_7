@@ -1,19 +1,22 @@
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Link, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 import { useFonts } from 'expo-font';
+import { Link, useLocalSearchParams } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { colors, radius, shadows, spacing } from '@/theme';
 
 import { AiSupportNotice } from '../components/AiSupportNotice';
 import { subscribeMyLeave } from '../leaveSubscriptions';
 import type { LeaveListenerError, LeaveRequestRecord } from '../types';
+
+import { AiSentimentBadge } from '../components/AiSentimentBadge';
+import { analyzeLocalSentiment } from '../sentiment/localSentiment';
 
 type ViewState = {
   status: 'loading' | 'ready' | 'error';
@@ -144,6 +147,10 @@ export default function LeaveDetailScreen() {
               </View>
 
               <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Judul Sesi:</Text>
+                <Text style={styles.infoValue}>{sessionContext.sessionTitle}</Text>
+              </View>
+              <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Kelas:</Text>
                 <Text style={styles.infoValue}>{sessionContext.className}</Text>
               </View>
@@ -152,14 +159,22 @@ export default function LeaveDetailScreen() {
                 <Text style={styles.infoValue}>{sessionContext.course}</Text>
               </View>
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Judul Sesi:</Text>
-                <Text style={styles.infoValue}>{sessionContext.sessionTitle}</Text>
-              </View>
-              <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Waktu Mulai:</Text>
                 <Text style={styles.infoValue}>{sessionContext.startsAt?.toLocaleString('id-ID') ?? 'Tanggal tidak tersedia'}</Text>
               </View>
+
+              {request.status === 'approved' ? (
+                <View style={styles.excusedBox}>
+                  <Text style={styles.excusedTitle}>
+                    Status Kehadiran: Tidak Hadir dengan Izin (Excused Absence)
+                  </Text>
+                  <Text style={styles.excusedDesc}>
+                    Pengajuan izin disetujui. Anda dibebaskan dari denda keterlambatan pada sesi ini, dan status kehadiran tetap tercatat sebagai izin (bukan hadir).
+                  </Text>
+                </View>
+              ) : null}
             </View>
+
 
             {/* Informasi Izin */}
             <View style={styles.card}>
@@ -185,17 +200,32 @@ export default function LeaveDetailScreen() {
               <View style={styles.aiStatusBadge}>
                 <Text style={styles.aiStatusText}>{aiLabel(request.ai.status)}</Text>
               </View>
+
               {request.ai.status === 'succeeded' && request.ai.category ? (
                 <View style={styles.infoRow}>
                   <Text style={styles.infoLabel}>Kategori Terdeteksi:</Text>
                   <Text style={[styles.infoValue, styles.categoryText]}>{request.ai.category}</Text>
                 </View>
               ) : null}
+
+              <View style={styles.sentimentRow}>
+                <AiSentimentBadge
+                  sentiment={request.ai.sentiment ?? analyzeLocalSentiment(request.reason).sentiment}
+                  score={request.ai.sentiment ? request.ai.sentimentScore : null}
+                  sourceLabel={request.ai.sentiment ? 'AI Sentimen' : 'Model Lokal'}
+                />
+              </View>
+
+              {request.ai.sentimentSummary ? (
+                <Text style={styles.muted}>{request.ai.sentimentSummary}</Text>
+              ) : null}
+
               {request.ai.status !== 'succeeded' ? (
                 <Text style={styles.muted}>
                   Pengajuan tetap tersimpan dan asisten tetap dapat memeriksa permohonan izin ini.
                 </Text>
               ) : null}
+
               <AiSupportNotice />
             </View>
           </ScrollView>
@@ -282,4 +312,29 @@ const styles = StyleSheet.create({
   aiStatusText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   categoryText: { color: colors.primary, fontWeight: '700' },
   muted: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
+  excusedBox: {
+    marginTop: spacing.xs,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.successBg,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+    gap: 4,
+  },
+  excusedTitle: {
+    color: colors.successText,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  excusedDesc: {
+    color: colors.text,
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  sentimentRow: {
+    marginTop: spacing.xs,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
 });
