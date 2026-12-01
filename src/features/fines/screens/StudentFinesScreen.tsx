@@ -1,7 +1,9 @@
-import { Link, router } from 'expo-router';
+import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
+import { useFonts } from 'expo-font';
+import { Link } from 'expo-router';
 import { openBrowserAsync, WebBrowserResultType } from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, FlatList, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
@@ -10,7 +12,8 @@ import type { PaymentOrder } from '@/features/payments/paymentStatusService';
 import { usePaymentStatusChecks } from '@/features/payments/usePaymentStatusChecks';
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
-import { colors, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, topBarStyle } from '@/theme/styles';
 import type { Result } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 
@@ -32,6 +35,8 @@ export default function StudentFinesScreen() {
 }
 
 function StudentFinesList({ studentId }: { studentId: string }) {
+  const styles = useStyles();
+  const [fontsLoaded] = useFonts({ Poppins_600SemiBold });
   const [attempt, setAttempt] = useState(0);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [loadedCount, setLoadedCount] = useState(0);
@@ -75,14 +80,6 @@ function StudentFinesList({ studentId }: { studentId: string }) {
   function reload() {
     setResult(null);
     setAttempt((value) => value + 1);
-  }
-
-  function goBack() {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/');
-    }
   }
 
   async function payFine(fineId: string, orderId: string | null) {
@@ -155,29 +152,25 @@ function StudentFinesList({ studentId }: { studentId: string }) {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Kembali"
-          onPress={goBack}
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.backArrow}>←</Text>
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.title}>Tagihan Denda</Text>
+        <Text accessibilityRole="header" style={[styles.title, fontsLoaded && styles.poppins]}>
+          Tagihan Denda
+        </Text>
       </View>
 
-      <View style={styles.notice}>
-        <Text style={styles.body}>
-          Membayar denda keterlambatan tidak mengubah catatan presensi Anda.
-        </Text>
-        <Link href="/(student)/payments/history" asChild>
-          <Pressable
-            accessibilityRole="link"
-            style={({ pressed }) => [styles.historyLink, pressed && styles.pressed]}
-          >
-            <Text style={styles.historyLinkText}>Riwayat Pembayaran</Text>
-          </Pressable>
-        </Link>
+      <View style={styles.noticeColumn}>
+        <View style={styles.notice}>
+          <Text style={styles.body}>
+            Membayar denda keterlambatan tidak mengubah catatan presensi Anda.
+          </Text>
+          <Link href="/(student)/payments/history" asChild>
+            <Pressable
+              accessibilityRole="link"
+              style={({ pressed }) => [styles.historyLink, pressed && styles.pressed]}
+            >
+              <Text style={styles.historyLinkText}>Riwayat Pembayaran</Text>
+            </Pressable>
+          </Link>
+        </View>
       </View>
 
       <AsyncState
@@ -234,32 +227,25 @@ function StudentFinesList({ studentId }: { studentId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 56,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  backButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  backArrow: { color: colors.primary, fontSize: 24 },
+  header: { ...topBarStyle(colors), alignItems: 'center' },
   pressed: { opacity: 0.7 },
-  title: { flex: 1, color: colors.primary, fontSize: 18, fontWeight: '700' },
+  title: { ...typography.sectionTitle, color: colors.text, textAlign: 'center' },
+  poppins: { fontFamily: 'Poppins_600SemiBold' },
+  noticeColumn: { ...contentColumn, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   notice: {
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    backgroundColor: colors.primaryLight,
+    paddingTop: spacing.sm,
+    borderRadius: radius.md,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
+    backgroundColor: colors.surfaceSubtle,
   },
   body: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  historyLink: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
+  historyLink: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: dimensions.touchTarget },
   historyLinkText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
-  list: { padding: spacing.md, paddingBottom: spacing.xl },
+  list: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },
   separator: { height: spacing.sm },
-  loadMore: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
-});
+  loadMore: { minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
+}));

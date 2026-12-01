@@ -14,7 +14,8 @@ import {
   type GeotagPoint,
   type LabSessionActivity,
 } from '@/features/geotag';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, shadows, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
 
 const LOCAL_MAP_URI = 'file:///android_asset/labcheckin-map/index.html';
 const MAP_USER_AGENT = 'LabCheckInMobile/1.0 (Android; educational app)';
@@ -57,6 +58,7 @@ function sessionStatusLabel(status: LabSessionActivity['status']): string {
 }
 
 function ActivityItem({ title, session }: { title: string; session: LabSessionActivity | null }) {
+  const styles = useStyles();
   if (!session) {
     return (
       <View style={styles.activityItem}>
@@ -86,6 +88,8 @@ function ActivityItem({ title, session }: { title: string; session: LabSessionAc
 }
 
 export default function MapsScreen({ embedded = false }: { embedded?: boolean }) {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { currentUser } = useApp();
   const geotags = useGeotagPoints();
@@ -216,7 +220,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
   return (
     <SafeAreaView edges={embedded ? [] : ['top', 'left', 'right']} style={[styles.screen, embedded && styles.embeddedScreen]}>
       <View style={styles.header}>
-        <Text style={styles.heading}>Peta Laboratorium</Text>
+        <Text accessibilityRole="header" style={styles.heading}>Peta Laboratorium</Text>
         <Text style={styles.subheading}>
           Pilih marker untuk melihat lokasi, radius presensi, dan aktivitas praktikum.
         </Text>
@@ -227,7 +231,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
               style={[styles.manageButton, styles.secondaryManageButton]}
               onPress={() => router.push('/(coordinator)/manage-laboratories' as any)}
             >
-              <Text style={styles.manageButtonText}>Kelola Ruang</Text>
+              <Text style={[styles.manageButtonText, styles.secondaryManageButtonText]}>Kelola Ruang</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -447,6 +451,8 @@ function StatePanel({
   secondaryActionLabel?: string;
   onSecondaryAction?: () => void;
 }) {
+  const styles = useStyles();
+  const colors = usePalette();
   return (
     <SafeAreaView style={styles.statePanel} edges={['top', 'left', 'right']}>
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
@@ -472,6 +478,8 @@ function InlineNotice({
   onAction?: () => void;
   loading?: boolean;
 }) {
+  const styles = useStyles();
+  const colors = usePalette();
   return (
     <View style={styles.notice}>
       {loading ? <ActivityIndicator size="small" color={colors.primary} /> : null}
@@ -482,6 +490,7 @@ function InlineNotice({
 }
 
 function ActionButton({ label, onPress, compact = false }: { label: string; onPress: () => void; compact?: boolean }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -493,7 +502,7 @@ function ActionButton({ label, onPress, compact = false }: { label: string; onPr
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
@@ -507,9 +516,9 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   header: { paddingTop: spacing.sm, paddingBottom: spacing.xs },
-  adminActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  adminActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
   manageButton: {
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     flex: 1,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.md,
@@ -517,9 +526,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryManageButton: { backgroundColor: colors.neutralText },
-  manageButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  heading: { color: colors.text, fontSize: 22, fontWeight: '700' },
+  secondaryManageButton: { backgroundColor: colors.primaryLight },
+  secondaryManageButtonText: { color: colors.primary },
+  manageButtonText: { color: colors.onPrimary, fontSize: 12, fontWeight: '700' },
+  heading: { ...typography.sectionTitle, color: colors.text },
   subheading: { color: colors.textMuted, fontSize: 13, marginTop: 3 },
   mapFrame: {
     flex: 1,
@@ -528,7 +538,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: colors.neutralBg,
     ...shadows.sm,
   },
   embeddedMapFrame: {
@@ -545,7 +555,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
     ...shadows.md,
@@ -554,17 +564,17 @@ const styles = StyleSheet.create({
   fullscreenButtonText: { color: colors.text, fontSize: 28, fontWeight: '700', lineHeight: 32 },
   fullscreenScreen: { flex: 1, paddingTop: spacing.md, paddingHorizontal: spacing.md, paddingBottom: spacing.md, backgroundColor: colors.background },
   fullscreenHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: spacing.md },
-  fullscreenTitle: { color: colors.text, fontSize: 20, fontWeight: '700' },
-  fullscreenCloseButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: colors.surface },
+  fullscreenTitle: { ...typography.sectionTitle, color: colors.text, flexShrink: 1 },
+  fullscreenCloseButton: { width: dimensions.touchTarget, height: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: colors.surface },
   fullscreenCloseText: { color: colors.text, fontSize: 30, lineHeight: 34 },
-  fullscreenMapFrame: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: '#E2E8F0' },
-  map: { flex: 1, backgroundColor: '#E2E8F0' },
+  fullscreenMapFrame: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.neutralBg },
+  map: { flex: 1, backgroundColor: colors.neutralBg },
   mapLoading: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.neutralBg,
   },
   attribution: {
     position: 'absolute',
@@ -577,16 +587,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFFE8',
   },
   attributionText: { color: '#334155', fontSize: 10 },
-  detailCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    gap: spacing.xs,
-    maxHeight: 250,
-    ...shadows.sm,
-  },
+  detailCard: { ...panelStyle(colors), gap: spacing.sm },
   detailHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   detailTitleWrap: { flex: 1 },
   geotagBadge: {
@@ -598,7 +599,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.primary,
   },
-  geotagBadgeText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
+  geotagBadgeText: { color: colors.onPrimary, fontWeight: '800', fontSize: 14 },
   detailTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   coordinateText: { color: colors.textMuted, fontSize: 12, fontVariant: ['tabular-nums'] },
   separator: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
@@ -639,15 +640,15 @@ const styles = StyleSheet.create({
   },
   noticeText: { flex: 1, color: colors.text, fontSize: 12, lineHeight: 17 },
   actionButton: {
-    minHeight: 42,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionButtonCompact: { minHeight: 36, paddingHorizontal: spacing.sm },
-  actionButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  actionButtonCompact: { minHeight: dimensions.touchTarget, paddingHorizontal: spacing.sm },
+  actionButtonText: { color: colors.onPrimary, fontSize: 12, fontWeight: '700' },
   statePanel: {
     flex: 1,
     alignItems: 'center',
@@ -657,4 +658,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   stateText: { color: colors.text, fontSize: 15, textAlign: 'center', lineHeight: 22 },
-});
+}));

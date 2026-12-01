@@ -1,15 +1,18 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 
 import { TabBarDivider } from '@/components/TabBarDivider';
 import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
 import { approveAssistant, subscribeAssistants } from '@/features/coordinator/coordinatorService';
 import type { AssistantUser } from '@/features/coordinator/types';
 import { useApp } from '@/state/AppContext';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { brandHeaderStyle, createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
 
 export default function CoordinatorDashboard() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { currentUser } = useApp();
   const [assistants, setAssistants] = useState<AssistantUser[]>([]);
@@ -59,10 +62,10 @@ export default function CoordinatorDashboard() {
       <View style={styles.headerRow}>
         <View style={styles.headerLeft}>
           <View style={styles.brandBadge}><Text style={styles.brandBadgeText}>LABCHECKIN</Text></View>
-          <Text style={styles.title}>Dashboard Koordinator</Text>
+          <Text accessibilityRole="header" style={styles.title}>Dashboard Koordinator</Text>
           <Text style={styles.userName}>{currentUser?.name} • Administrator Lab</Text>
         </View>
-        <TouchableOpacity
+        <TouchableOpacity accessibilityRole="button"
           style={styles.addButton}
           onPress={() => router.push('/(coordinator)/classes/new' as any)}
           activeOpacity={0.8}
@@ -85,7 +88,7 @@ export default function CoordinatorDashboard() {
               {listenerError ? (
                 <View style={styles.listenerErrorBox}>
                   <Text style={styles.listenerErrorText}>{listenerError}</Text>
-                  <TouchableOpacity onPress={() => setAttempt((value) => value + 1)} activeOpacity={0.8}>
+                  <TouchableOpacity accessibilityRole="button" onPress={() => setAttempt((value) => value + 1)} activeOpacity={0.8}>
                     <Text style={styles.retryText}>Coba lagi</Text>
                   </TouchableOpacity>
                 </View>
@@ -94,10 +97,10 @@ export default function CoordinatorDashboard() {
               {pendingAssistants.length > 0 ? (
                 <View style={styles.pendingSection}>
                   <View style={styles.pendingSectionHeader}>
-                    <Text style={styles.pendingSectionTitle}>
+                    <Text accessibilityRole="header" style={styles.pendingSectionTitle}>
                       Permohonan Akun Asisten ({pendingAssistants.length})
                     </Text>
-                    <TouchableOpacity onPress={() => router.push('/(tabs)/coordinator-assistants' as any)}>
+                    <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(tabs)/coordinator-assistants' as any)}>
                       <Text style={styles.seeAllText}>Lihat Semua →</Text>
                     </TouchableOpacity>
                   </View>
@@ -107,7 +110,7 @@ export default function CoordinatorDashboard() {
                         <Text style={styles.pendingItemName}>{item.name}</Text>
                         <Text style={styles.pendingItemEmail}>{item.email}</Text>
                       </View>
-                      <TouchableOpacity
+                      <TouchableOpacity accessibilityRole="button"
                         style={styles.quickApproveBtn}
                         onPress={() => handleQuickApprove(item.id)}
                         activeOpacity={0.8}
@@ -129,29 +132,25 @@ export default function CoordinatorDashboard() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { flex: 1, backgroundColor: colors.background },
   headerRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.sm,
-    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
+    ...contentColumn, ...brandHeaderStyle(colors), flexDirection: 'row', flexWrap: 'wrap',
+    gap: spacing.sm, justifyContent: 'space-between', alignItems: 'center',
   },
   headerLeft: { flex: 1, marginRight: spacing.sm },
-  brandBadge: {
-    alignSelf: 'flex-start', backgroundColor: colors.primaryLight,
-    paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.full, marginBottom: spacing.xs,
-  },
-  brandBadgeText: { color: colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
-  title: { color: colors.text, fontSize: 22, fontWeight: '700' },
+  brandBadge: { marginBottom: spacing.xs },
+  brandBadgeText: { ...typography.caption, color: colors.accentText, fontWeight: '700' },
+  title: { ...typography.screenTitle, color: colors.text },
   userName: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   addButton: {
-    backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
+    minHeight: dimensions.touchTarget, backgroundColor: colors.accent, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
     borderRadius: radius.md, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
   },
-  addButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  addButtonText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
   loadingText: { marginTop: spacing.sm, color: colors.textMuted, fontSize: 14 },
-  content: { padding: spacing.md, paddingBottom: spacing.xl },
+  content: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },
   listenerErrorBox: {
     backgroundColor: colors.warningBg, borderWidth: 1, borderColor: colors.warningBorder,
     borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.sm,
@@ -168,13 +167,12 @@ const styles = StyleSheet.create({
   pendingSectionTitle: { fontSize: 14, fontWeight: '700', color: colors.warningText },
   seeAllText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   pendingItem: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: colors.surface, borderRadius: radius.md, padding: spacing.sm + 2,
-    marginBottom: 6, borderWidth: 1, borderColor: colors.border,
+    ...panelStyle(colors), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+    gap: spacing.sm, padding: spacing.sm, marginBottom: spacing.sm,
   },
-  pendingItemInfo: { flex: 1 },
+  pendingItemInfo: { flex: 1, flexBasis: 144 },
   pendingItemName: { fontSize: 14, fontWeight: '700', color: colors.text },
   pendingItemEmail: { fontSize: 12, color: colors.textMuted },
-  quickApproveBtn: { backgroundColor: colors.success, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.sm },
-  quickApproveText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-});
+  quickApproveBtn: { minHeight: dimensions.touchTarget, justifyContent: 'center', backgroundColor: colors.successBg, borderWidth: 1, borderColor: colors.successBorder, paddingHorizontal: spacing.md, borderRadius: radius.md },
+  quickApproveText: { color: colors.successText, fontSize: 12, fontWeight: '700' },
+}));

@@ -1,7 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing } from '@/theme';
+import { Text, View } from 'react-native';
+import { radius, spacing, typography } from '@/theme';
+import { createThemedStyles } from '@/theme/styles';
 
 export function AiSupportNotice() {
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Informasi Analisis AI</Text>
@@ -12,13 +14,13 @@ export function AiSupportNotice() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     padding: spacing.md,
     borderRadius: radius.md,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     gap: 4,
   },
   title: {
@@ -28,7 +30,6 @@ const styles = StyleSheet.create({
   },
   text: {
     color: colors.text,
-    fontSize: 12,
-    lineHeight: 18,
+    ...typography.body,
   },
-});
+}));

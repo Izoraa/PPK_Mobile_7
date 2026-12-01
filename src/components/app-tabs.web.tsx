@@ -1,26 +1,27 @@
 import {
   TabList,
-  TabListProps,
+  type TabListProps,
   Tabs,
   TabSlot,
   TabTrigger,
-  TabTriggerSlotProps,
+  type TabTriggerSlotProps,
 } from "expo-router/ui";
+import type { Href } from "expo-router";
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import { Pressable, StyleSheet, useColorScheme, View } from "react-native";
+import type { ComponentProps } from "react";
+import { Pressable, Text, View } from "react-native";
 
-import { Colors, MaxContentWidth, Spacing } from "@/constants/theme";
 import { useApp } from "@/state/AppContext";
-
-import { ThemedText } from "./themed-text";
-import { ThemedView } from "./themed-view";
+import { dimensions, radius, spacing, typography } from "@/theme";
+import { createThemedStyles, usePalette } from "@/theme/styles";
 
 export default function AppTabs() {
   const { currentUser } = useApp();
+  const styles = useStyles();
 
   return (
-    <Tabs>
-      <TabSlot style={{ height: "100%", paddingBottom: 88 }} />
+    <Tabs style={styles.root}>
+      <TabSlot style={styles.slot} />
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="home" href="/" asChild>
@@ -45,7 +46,7 @@ export default function AppTabs() {
             </TabTrigger>
           )}
           {currentUser?.role === "student" && (
-            <TabTrigger name="quick-scan" href="/quick-scan" asChild>
+            <TabTrigger name="quick-scan" href={"/quick-scan" as Href} asChild>
               <TabButton iconName={{ web: "qr_code_scanner" }}>Pindai QR</TabButton>
             </TabTrigger>
           )}
@@ -92,91 +93,89 @@ export default function AppTabs() {
   );
 }
 
-type TabButtonProps = TabTriggerSlotProps & {
+type TabButtonProps = Omit<TabTriggerSlotProps, "ref"> & Pick<ComponentProps<typeof Pressable>, "ref"> & {
   iconName: SymbolViewProps["name"];
 };
 
 export function TabButton({
   children,
   isFocused,
-  ref: _ref,
+  ref,
+  style,
   iconName,
   ...props
 }: TabButtonProps) {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === "dark" ? "dark" : "light"];
+  const colors = usePalette();
+  const styles = useStyles();
 
   return (
     <Pressable
       {...props}
-      style={({ pressed }) => [styles.tabButton, pressed && styles.pressed]}
+      ref={ref}
+      accessibilityState={{ ...props.accessibilityState, selected: isFocused }}
+      style={(state) => [
+        typeof style === "function" ? style(state) : style,
+        styles.tabButton,
+        isFocused && styles.selectedTab,
+        state.pressed && styles.pressed,
+      ]}
     >
-      <ThemedView
-        type={isFocused ? "backgroundSelected" : "backgroundElement"}
-        style={styles.tabButtonView}
-      >
+      <View aria-hidden>
         <SymbolView
           name={iconName}
-          tintColor={isFocused ? colors.text : colors.textSecondary}
+          tintColor={isFocused ? colors.onAccent : colors.textMuted}
           size={18}
         />
-        <ThemedText
-          type="small"
-          themeColor={isFocused ? "text" : "textSecondary"}
-        >
-          {children}
-        </ThemedText>
-      </ThemedView>
+      </View>
+      <Text style={[styles.label, isFocused && styles.selectedLabel]}>{children}</Text>
     </Pressable>
   );
 }
 
 export function CustomTabList(props: TabListProps) {
+  const styles = useStyles();
+
   return (
-    <View {...props} style={styles.tabListContainer}>
-      <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        {props.children}
-      </ThemedView>
+    <View {...props} style={[props.style, styles.tabListContainer]}>
+      <View style={styles.innerContainer}>{props.children}</View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
+  root: { flex: 1, minHeight: 0, backgroundColor: colors.background },
+  slot: { flex: 1, flexShrink: 1, minHeight: 0 },
   tabListContainer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    width: "100%",
-    zIndex: 10,
-    padding: Spacing.three,
-    justifyContent: "center",
+    flexDirection: "column",
+    padding: spacing.xs,
+    paddingBottom: spacing.sm,
     alignItems: "center",
-    flexDirection: "row",
+    flexShrink: 0,
+    backgroundColor: colors.surface,
+    borderTopWidth: 2,
+    borderTopColor: colors.accent,
   },
   innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
+    width: "100%",
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-evenly",
-    flexGrow: 1,
-    gap: Spacing.two,
-    maxWidth: MaxContentWidth,
+    gap: spacing.xs,
+    maxWidth: dimensions.contentWidth,
   },
   tabButton: {
     flex: 1,
+    minWidth: 48,
+    minHeight: dimensions.touchTarget,
     alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: 2,
+    borderRadius: radius.md,
   },
+  selectedTab: { backgroundColor: colors.accent },
+  label: { ...typography.caption, color: colors.textMuted, textAlign: "center" },
+  selectedLabel: { color: colors.onAccent, fontWeight: "700" },
   pressed: {
     opacity: 0.7,
   },
-  tabButtonView: {
-    alignItems: "center",
-    flexDirection: "column",
-    gap: Spacing.one,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Spacing.three,
-  },
-});
+}));

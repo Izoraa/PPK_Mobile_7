@@ -1,8 +1,9 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { leaveAiStatusLabels, type LeaveReviewMetadata, type LeaveReviewRecord } from '../types';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
 import { LeaveReviewActions } from './LeaveReviewActions';
 import { AiSentimentBadge } from '@/features/leave/components/AiSentimentBadge';
 import { AiSupportNotice } from '@/features/leave/components/AiSupportNotice';
@@ -34,6 +35,7 @@ function failureMessage(code: string | null) {
 }
 
 export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onError }: LeaveReviewDetailProps) {
+  const styles = useStyles();
   const { currentUser } = useApp();
   if (!record) return null;
   const aiAvailable = record.ai.status === 'succeeded';
@@ -125,21 +127,21 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(16, 24, 40, 0.55)',
+    backgroundColor: colors.scrim,
     justifyContent: 'flex-end',
   },
   dismissArea: {
     flex: 1,
   },
   sheet: {
+    ...contentColumn,
     maxHeight: '90%',
     backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    ...shadows.lg,
   },
   handleBar: {
     width: 44,
@@ -159,8 +161,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  title: { color: colors.text, fontSize: 18, fontWeight: '700', flex: 1, letterSpacing: -0.2 },
-  close: { padding: spacing.xs },
+  title: { ...typography.sectionTitle, color: colors.text, flex: 1 },
+  close: { minHeight: dimensions.touchTarget, justifyContent: 'center', padding: spacing.xs },
   closeText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
   profileTile: {
     backgroundColor: colors.neutralBg,
@@ -171,11 +173,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 17, fontWeight: '700' },
   meta: { color: colors.textMuted, fontSize: 13 },
   infoCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
+    ...panelStyle(colors),
     gap: spacing.xs,
   },
   infoRow: {
@@ -188,21 +186,13 @@ const styles = StyleSheet.create({
   value: { color: colors.text, fontSize: 14, fontWeight: '600', maxWidth: '65%', textAlign: 'right' },
   categoryText: { color: colors.primary, fontWeight: '700' },
   reasonCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
+    ...panelStyle(colors),
     gap: spacing.xs,
   },
   reasonHeading: { color: colors.text, fontSize: 14, fontWeight: '700' },
   reasonText: { color: colors.text, fontSize: 14, lineHeight: 22 },
   aiCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
+    ...panelStyle(colors),
     gap: spacing.sm,
   },
   aiHeading: { color: colors.text, fontSize: 14, fontWeight: '700' },
@@ -213,7 +203,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
   },
   aiBadgeText: {
     color: colors.primary,
@@ -221,4 +211,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   metaError: { color: colors.dangerText, fontSize: 13 },
-});
+}));

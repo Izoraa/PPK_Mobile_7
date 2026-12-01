@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -28,9 +27,12 @@ import type {
   ServiceResultError,
 } from '@/features/coordinator/types';
 import { formatRupiah } from '@/features/payments/paymentPresentation';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle } from '@/theme/styles';
 
 export default function CoordinatorClassesScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
   const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
@@ -145,7 +147,7 @@ export default function CoordinatorClassesScreen() {
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={styles.headerTitleContainer}>
-            <Text style={styles.title}>Manajemen Kelas</Text>
+            <Text accessibilityRole="header" style={styles.title}>Manajemen Kelas</Text>
             <Text style={styles.subtitle}>
               Atur ruang lab default, grace period, nominal denda, bulk insert & pindah kelas
             </Text>
@@ -197,7 +199,7 @@ export default function CoordinatorClassesScreen() {
         <TextInput
           style={styles.searchInput}
           placeholder="Cari kelas, kode, mata kuliah, lab, atau Asprak…"
-          placeholderTextColor="#98A2B3"
+          placeholderTextColor={colors.textMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -324,9 +326,10 @@ export default function CoordinatorClassesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
+    ...contentColumn,
     padding: spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
@@ -334,6 +337,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   headerTop: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -341,9 +345,10 @@ const styles = StyleSheet.create({
   },
   headerTitleContainer: {
     flex: 1,
+    flexBasis: 160,
     marginRight: spacing.xs,
   },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2, lineHeight: 17 },
   addButton: {
     backgroundColor: colors.primary,
@@ -351,36 +356,29 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     flexShrink: 0,
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
   quickActionRow: { gap: spacing.xs, paddingVertical: 2 },
   quickActionBtn: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     paddingHorizontal: spacing.sm + 4,
     paddingVertical: spacing.xs + 3,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
   },
   quickActionText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   quickActionGold: {
     backgroundColor: colors.accentLight,
     borderColor: colors.accent,
   },
-  quickActionGoldText: { color: '#713F12' },
-  searchInput: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface,
-    color: colors.text,
-    fontSize: 14,
-  },
+  quickActionGoldText: { color: colors.warningText },
+  searchInput: fieldStyle(colors),
   inlineErrorBanner: {
     marginHorizontal: spacing.md,
     marginTop: spacing.sm,
@@ -391,15 +389,8 @@ const styles = StyleSheet.create({
     borderColor: colors.dangerBorder,
   },
   inlineErrorText: { color: colors.dangerText, fontSize: 13 },
-  listContent: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
+  listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
+  card: panelStyle(colors),
   cardArchived: { opacity: 0.65 },
   cardHeader: {
     flexDirection: 'row',
@@ -413,16 +404,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
   },
   codeText: { fontSize: 11, fontWeight: '700', color: colors.primary },
   archivedBadge: {
     backgroundColor: colors.neutralBg,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
   },
   archivedText: { fontSize: 11, fontWeight: '600', color: colors.textMuted },
   courseName: { fontSize: 13, color: colors.textMuted, fontWeight: '600', flex: 1, textAlign: 'right' },
@@ -451,6 +442,7 @@ const styles = StyleSheet.create({
   policyChipWarnText: { color: colors.warningText },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
     paddingTop: spacing.sm,
     borderTopWidth: 1,
@@ -458,17 +450,17 @@ const styles = StyleSheet.create({
   },
   editBtn: {
     flex: 1,
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   editBtnText: { color: colors.primary, fontWeight: '700', fontSize: 13 },
   archiveBtn: {
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     backgroundColor: colors.dangerBg,
     borderWidth: 1,
@@ -478,4 +470,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   archiveBtnText: { color: colors.dangerText, fontWeight: '700', fontSize: 13 },
-});
+}));

@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -16,7 +15,8 @@ import { useRouter } from 'expo-router';
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { useApp } from '@/state/AppContext';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, shadows, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 import {
   BULK_CSV_TEMPLATES,
@@ -71,6 +71,8 @@ export function BulkStagingLayout<TData>({
   renderRowFields,
   rowLabel,
 }: Props<TData>) {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { currentUser } = useApp();
   const template = BULK_CSV_TEMPLATES[kind];
@@ -185,13 +187,13 @@ export function BulkStagingLayout<TData>({
               <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
                 <Text style={styles.backText}>← Kembali</Text>
               </TouchableOpacity>
-              <Text style={styles.title}>{title}</Text>
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
 
             {/* Template & Upload Card */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>1. Template & Sumber Data (Single / Bulk)</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>1. Template & Sumber Data (Single / Bulk)</Text>
               <Text style={styles.cardDesc}>{template.description}</Text>
 
               <View style={styles.buttonGrid}>
@@ -217,7 +219,7 @@ export function BulkStagingLayout<TData>({
                   disabled={pickingFile}
                 >
                   {pickingFile ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={colors.onPrimary} />
                   ) : (
                     <Text style={styles.primaryBtnText}>📂 Unggah File CSV</Text>
                   )}
@@ -285,7 +287,7 @@ export function BulkStagingLayout<TData>({
             {/* Staging Toolbar */}
             <View style={styles.card}>
               <View style={styles.stagingHeaderRow}>
-                <Text style={styles.cardTitle}>
+                <Text accessibilityRole="header" style={styles.cardTitle}>
                   2. Staging Review Interaktif ({rows.length} Baris)
                 </Text>
                 {rows.length > 0 ? (
@@ -476,7 +478,7 @@ export function BulkStagingLayout<TData>({
                 activeOpacity={0.85}
               >
                 {committing ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <Text style={styles.commitBtnText}>
                     Simpan {readyRowsCount} Baris Valid ke Firestore
@@ -536,30 +538,22 @@ export function BulkStagingLayout<TData>({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   keyboardView: { flex: 1 },
-  scrollContent: { padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md },
+  scrollContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md },
   header: { gap: spacing.xs },
-  backButton: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
+  backButton: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignSelf: 'flex-start', paddingVertical: spacing.xs },
   backText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: { fontSize: 13, color: colors.textMuted, lineHeight: 19 },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-    ...shadows.sm,
-  },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  card: { ...panelStyle(colors), gap: spacing.sm },
+  cardTitle: { ...typography.sectionTitle, color: colors.text },
   cardDesc: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
-  buttonGrid: { flexDirection: 'row', gap: spacing.sm },
+  buttonGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   outlineBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.primary,
@@ -571,14 +565,14 @@ const styles = StyleSheet.create({
   outlineBtnText: { color: colors.primary, fontWeight: '700', fontSize: 13, textAlign: 'center' },
   primaryBtn: {
     flex: 1,
-    minHeight: 44,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
   },
-  primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13, textAlign: 'center' },
+  primaryBtnText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13, textAlign: 'center' },
   secondaryActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   pillBtn: {
     paddingHorizontal: spacing.sm + 4,
@@ -590,19 +584,9 @@ const styles = StyleSheet.create({
   },
   pillBtnText: { fontSize: 12, fontWeight: '600', color: colors.text },
   pasteBox: { gap: spacing.sm, marginTop: spacing.xs },
-  pasteInput: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    padding: spacing.sm,
-    minHeight: 96,
-    fontSize: 12,
-    color: colors.text,
-    textAlignVertical: 'top',
-  },
+  pasteInput: { ...fieldStyle(colors), minHeight: 120, textAlignVertical: 'top' },
   bannerBox: { padding: spacing.sm, borderRadius: radius.md, borderWidth: 1 },
-  bannerInfo: { backgroundColor: colors.primaryLight, borderColor: '#C7D7FE' },
+  bannerInfo: { backgroundColor: colors.primaryLight, borderColor: colors.infoBorder },
   bannerError: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   bannerInfoText: { fontSize: 12, color: colors.primary, fontWeight: '600' },
   bannerErrorText: { fontSize: 12, color: colors.dangerText, fontWeight: '600' },
@@ -623,10 +607,10 @@ const styles = StyleSheet.create({
   statWarnText: { fontSize: 12, fontWeight: '700', color: colors.warningText },
   statDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   statDangerText: { fontSize: 12, fontWeight: '700', color: colors.dangerText },
-  bulkActionRow: { flexDirection: 'row', gap: spacing.sm },
+  bulkActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   miniBtn: {
     flex: 1,
-    minHeight: 36,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.borderStrong,
@@ -654,7 +638,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.sm,
-    ...shadows.sm,
   },
   rowCardDenied: {
     opacity: 0.7,
@@ -682,10 +665,10 @@ const styles = StyleSheet.create({
   badgeDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   badgeTextDanger: { color: colors.dangerText },
   rowBadgeText: { fontSize: 11, fontWeight: '700' },
-  decisionRow: { flexDirection: 'row', gap: spacing.xs, alignItems: 'center' },
+  decisionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, alignItems: 'center' },
   decisionBtn: {
     flex: 1,
-    minHeight: 36,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.borderStrong,
@@ -699,7 +682,7 @@ const styles = StyleSheet.create({
   decisionAcceptTextActive: { color: colors.successText },
   decisionDenyTextActive: { color: colors.dangerText },
   removeRowBtn: {
-    minHeight: 36,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -734,13 +717,13 @@ const styles = StyleSheet.create({
   commitBtn: {
     backgroundColor: colors.primary,
     borderRadius: radius.md,
-    minHeight: 48,
+    minHeight: dimensions.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
   },
   disabledBtn: { opacity: 0.5 },
-  commitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  commitBtnText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
   summaryCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -766,4 +749,4 @@ const styles = StyleSheet.create({
   },
   summaryRowTitle: { fontSize: 12, fontWeight: '700', color: colors.text },
   summaryRowMsg: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
-});
+}));

@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -19,9 +18,11 @@ import {
   subscribeAssistants,
 } from '@/features/coordinator/coordinatorService';
 import type { AssistantUser, ServiceResultError } from '@/features/coordinator/types';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
 
 export default function CoordinatorAssistantsScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const [assistants, setAssistants] = useState<AssistantUser[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'active'>('pending');
@@ -103,7 +104,7 @@ export default function CoordinatorAssistantsScreen() {
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View style={styles.headerTitleContainer}>
-            <Text style={styles.title}>Manajemen Asprak</Text>
+            <Text accessibilityRole="header" style={styles.title}>Manajemen Asprak</Text>
             <Text style={styles.subtitle}>
               Verifikasi pendaftaran Asprak dan atur penugasan kelas
             </Text>
@@ -262,9 +263,10 @@ export default function CoordinatorAssistantsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
+    ...contentColumn,
     padding: spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
@@ -272,49 +274,51 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   headerTop: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: spacing.sm,
   },
-  headerTitleContainer: { flex: 1 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text, letterSpacing: -0.3 },
+  headerTitleContainer: { flex: 1, flexBasis: 160 },
+  title: { ...typography.screenTitle, color: colors.text, letterSpacing: -0.3 },
   subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  headerActions: { flexDirection: 'row', gap: spacing.xs, flexShrink: 0 },
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, flexShrink: 0 },
   headerPillBtn: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs + 3,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
   },
   headerPillText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   headerPillGold: {
     backgroundColor: colors.accentLight,
     borderColor: colors.accent,
   },
-  headerPillGoldText: { fontSize: 12, fontWeight: '700', color: '#713F12' },
+  headerPillGoldText: { fontSize: 12, fontWeight: '700', color: colors.warningText },
   tabContainer: {
     flexDirection: 'row',
     gap: spacing.sm,
     backgroundColor: colors.neutralBg,
     padding: 4,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
     marginTop: spacing.xs,
   },
   tabButton: {
     flex: 1,
-    minHeight: 38,
+    minHeight: dimensions.touchTarget,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radius.full,
+    borderRadius: radius.md,
     gap: 6,
   },
   tabButtonActive: {
     backgroundColor: colors.primary,
-    ...shadows.sm,
   },
   tabText: {
     fontSize: 13,
@@ -322,7 +326,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   tabTextActive: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontWeight: '700',
   },
   pendingDot: {
@@ -341,15 +345,8 @@ const styles = StyleSheet.create({
     borderColor: colors.dangerBorder,
   },
   inlineErrorText: { color: colors.dangerText, fontSize: 13 },
-  listContent: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
+  listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
+  card: panelStyle(colors),
   cardInfo: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -358,10 +355,10 @@ const styles = StyleSheet.create({
   avatar: {
     width: 44,
     height: 44,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -376,6 +373,7 @@ const styles = StyleSheet.create({
   nim: { fontSize: 12, color: colors.primary, fontWeight: '600' },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
     marginTop: spacing.md,
     paddingTop: spacing.sm,
@@ -384,15 +382,17 @@ const styles = StyleSheet.create({
   },
   approveBtn: {
     flex: 1,
-    minHeight: 42,
-    backgroundColor: colors.success,
+    minHeight: dimensions.touchTarget,
+    backgroundColor: colors.successBg,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  approveBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  approveBtnText: { color: colors.successText, fontWeight: '700', fontSize: 13 },
   rejectBtn: {
-    minHeight: 42,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     backgroundColor: colors.dangerBg,
     borderWidth: 1,
@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.successBg,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.successBorder,
   },
@@ -422,4 +422,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-});
+}));

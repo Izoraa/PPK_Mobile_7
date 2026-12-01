@@ -1,14 +1,33 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type Href } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import SessionRestoration from '@/features/auth/components/SessionRestoration';
 import { useNotifications } from '@/features/notifications';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { AuthProvider, useAuthRestoration } from '@/providers/AuthProvider';
 import { AppProvider, useApp } from '@/state/AppContext';
+import { colors, darkColors, type Palette } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
+
+function navigationTheme(base: typeof DefaultTheme, palette: Palette) {
+  return {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: palette.primary,
+      background: palette.background,
+      card: palette.surface,
+      text: palette.text,
+      border: palette.border,
+    },
+  };
+}
+
+const lightTheme = navigationTheme(DefaultTheme, colors);
+const darkTheme = navigationTheme(DarkTheme, darkColors);
 
 export default function RootLayout() {
   return (
@@ -32,7 +51,8 @@ function RootNavigator() {
   const roleFallback = hasIdentity ? '/' : loginRoute;
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={colorScheme === 'dark' ? darkTheme : lightTheme}>
+      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       <AnimatedSplashOverlay />
       <Stack
         screenOptions={{ headerShown: false }}

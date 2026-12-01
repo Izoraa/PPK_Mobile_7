@@ -1,4 +1,4 @@
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 
 import { formatAttendanceTimestamp } from '@/features/attendance/format';
 import {
@@ -7,7 +7,8 @@ import {
   useSessionParticipationSummary,
 } from '@/features/attendance/subscriptions';
 import { useApp } from '../../state/AppContext';
-import { colors, radius, spacing, shadows } from '../../theme';
+import { radius, spacing, typography } from '@/theme';
+import { createThemedStyles, panelStyle } from '@/theme/styles';
 import type { Attendance } from '../../types';
 import { formatDate, formatTime } from '../../utils/format';
 import { EmptyState } from '../common/EmptyState';
@@ -36,6 +37,7 @@ export function AttendanceList({
   hideSummary = false,
   onlySummary = false,
 }: AttendanceListProps) {
+  const styles = useStyles();
   const { currentUser, getAttendancesBySession, getSession, getUserById } = useApp();
   const showSummary = currentUser?.role === 'assistant' && (onlySummary || !hideSummary);
   const remote = useSessionAttendance(attendances || onlySummary ? null : sessionId ?? null);
@@ -240,7 +242,7 @@ export function AttendanceList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   list: {
     gap: spacing.sm,
     paddingBottom: spacing.lg,
@@ -253,17 +255,8 @@ const styles = StyleSheet.create({
   remoteContainer: { flex: 1 },
   dataNotice: { paddingVertical: spacing.xs, color: colors.textMuted, fontSize: 13 },
   fineNotice: { paddingVertical: spacing.xs },
-  summary: {
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
-  summaryTitle: { color: colors.text, fontSize: 16, fontWeight: '700', letterSpacing: -0.2 },
+  summary: { ...panelStyle(colors), gap: spacing.sm, marginBottom: spacing.md },
+  summaryTitle: { ...typography.sectionTitle, color: colors.text },
   summaryMessage: { color: colors.textMuted, fontSize: 13 },
   summaryGrid: {
     flexDirection: 'row',
@@ -281,7 +274,7 @@ const styles = StyleSheet.create({
   },
   tileHadir: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
   tilePending: { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
-  tileApproved: { backgroundColor: colors.primaryLight, borderColor: '#C7D7FE' },
+  tileApproved: { backgroundColor: colors.primaryLight, borderColor: colors.infoBorder },
   tileRejected: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   summaryNumber: { fontSize: 20, fontWeight: '800' },
   summaryLabel: { fontSize: 11, fontWeight: '700', marginTop: 2 },
@@ -289,17 +282,7 @@ const styles = StyleSheet.create({
   textPending: { color: colors.warningText },
   textApproved: { color: colors.primary },
   textRejected: { color: colors.dangerText },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
+  row: { ...panelStyle(colors), flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   avatar: {
     width: 38,
     height: 38,
@@ -356,4 +339,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: spacing.sm,
   },
-});
+}));

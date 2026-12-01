@@ -207,7 +207,7 @@ npm install
 1. Buka [Firebase Console](https://console.firebase.google.com/) dan buat (atau pilih) project Firebase.
 2. Aktifkan **Authentication → Sign-in method → Email/Password**.
 3. Buat **Cloud Firestore** database.
-4. Daftarkan aplikasi **Web** (untuk mengambil 4 nilai `EXPO_PUBLIC_FIREBASE_*`) dan aplikasi **Android** dengan package `com.izzatukhoirulfata.myapp`, lalu letakkan file `google-services.json` di root proyek.
+4. Daftarkan aplikasi **Web** (untuk mengambil 4 nilai `EXPO_PUBLIC_FIREBASE_*`) dan aplikasi **Android** dengan package `org.ppkb27.labcheckin`, lalu letakkan file `google-services.json` di root proyek.
 5. Deploy aturan keamanan dan composite indexes Firestore dari root proyek:
    ```bash
    npx firebase login
@@ -269,7 +269,7 @@ Isi URL AI dari konfigurasi adapter yang dikonfirmasi tim. Rujuk [kontrak API](d
 
 ### Langkah 6 — Build APK Menggunakan EAS Build
 
-Pastikan 6 variabel `EXPO_PUBLIC_*` sudah terdaftar di **EAS Environment Variables** dan **FCM V1 Service Account Key** sudah ter-upload di **EAS Credentials** sebelum melakukan build:
+Pastikan 6 variabel `EXPO_PUBLIC_*` sudah terdaftar di **EAS Environment Variables** dan **FCM V1 Service Account Key** sudah ter-upload di **EAS Credentials** untuk package Android `org.ppkb27.labcheckin` sebelum melakukan build:
 
 ```bash
 # Development Client APK (untuk ngoding & hot reload dengan npx expo start)

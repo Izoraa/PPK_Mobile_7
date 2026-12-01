@@ -1,6 +1,6 @@
 # Aktivasi akun asisten
 
-1. Calon asisten memilih **Asisten praktikum** saat melengkapi profil. Firestore menyimpan `requestedRole: 'assistant'` dengan `role: 'student'` sampai aktivasi.
+1. Calon asisten memilih **Asisten Praktikum** saat melengkapi profil. Firestore menyimpan `requestedRole: 'assistant'` dengan `role: 'student'` sampai aktivasi.
 2. Hasta memverifikasi identitas calon asisten. Maulana mencocokkan UID dan alamat email yang disetujui dengan akun di Firebase Authentication pada proyek yang sama.
 3. Dari PowerShell 7.5 atau lebih baru, Maulana menjalankan perintah berikut setelah masuk ke Google Cloud CLI. Akun operator memerlukan izin impersonasi pada service account provisioning. Service account memerlukan izin IAM untuk mencari akun Firebase Auth serta membaca dan memperbarui dokumen Firestore proyek.
 

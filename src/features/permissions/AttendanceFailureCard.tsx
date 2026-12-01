@@ -1,6 +1,7 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette } from '@/theme/styles';
 
 export type FailureReason =
   | 'network'
@@ -42,6 +43,8 @@ export function AttendanceFailureCard({
   onRetry,
   onCancel,
 }: AttendanceFailureCardProps) {
+  const styles = useStyles();
+  const colors = usePalette();
   const info = FAILURE_DETAILS[reason];
   const displayMessage = customMessage || info.defaultMessage;
 
@@ -69,7 +72,7 @@ export function AttendanceFailureCard({
           style={({ pressed }) => [styles.primaryButton, pressed && !isRetrying && styles.pressed]}
           onPress={onRetry}
         >
-          {isRetrying && <ActivityIndicator color="#FFFFFF" size="small" style={styles.spinner} />}
+          {isRetrying && <ActivityIndicator color={colors.onPrimary} size="small" style={styles.spinner} />}
           <Text style={styles.primaryButtonText}>
             {isRetrying ? 'Mencoba kembali…' : 'Coba Lagi'}
           </Text>
@@ -90,7 +93,7 @@ export function AttendanceFailureCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
@@ -98,15 +101,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.dangerBorder,
     gap: spacing.sm,
-    shadowColor: colors.danger,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...typography.sectionTitle,
     color: colors.dangerText,
   },
   message: {
@@ -115,11 +112,11 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   safetyBox: {
-    backgroundColor: '#F8F9FA',
+    backgroundColor: colors.surfaceSubtle,
     borderRadius: radius.md,
     padding: spacing.sm,
     borderWidth: 1,
-    borderColor: '#E9ECEF',
+    borderColor: colors.border,
     marginVertical: 2,
   },
   safetyText: {
@@ -138,8 +135,8 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     flex: 1,
-    minHeight: 46,
-    backgroundColor: '#0D21A1', // brand blue
+    minHeight: dimensions.touchTarget,
+    backgroundColor: colors.primary,
     borderRadius: radius.md,
     flexDirection: 'row',
     justifyContent: 'center',
@@ -148,12 +145,12 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 14,
     fontWeight: '700',
   },
   secondaryButton: {
-    minHeight: 46,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.md,
     justifyContent: 'center',
@@ -172,4 +169,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+}));

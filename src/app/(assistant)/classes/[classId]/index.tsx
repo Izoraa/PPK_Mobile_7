@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -17,7 +16,8 @@ import {
   type SessionDoc,
 } from '@/features/practicum';
 import { isAssistantOwner } from '@/features/practicum/assistantAccess';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AsyncState } from '@/components/common/AsyncState';
 import EmptyState from '@/components/common/EmptyState';
@@ -27,6 +27,7 @@ import { mapFirestoreReadError } from '@/utils/errors';
 import { formatSessionDateTime } from '@/utils/format';
 
 export default function AssistantClassDetailScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { classId } = useLocalSearchParams<{ classId: string }>();
   const { currentUser } = useApp();
@@ -171,7 +172,7 @@ export default function AssistantClassDetailScreen() {
         >
           <View />
         </AsyncState>
-        <TouchableOpacity onPress={() => router.replace('/')} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/')} style={styles.backButton}>
           <Text style={styles.backText}>← Kembali ke Jadwal</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -181,11 +182,11 @@ export default function AssistantClassDetailScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.replace('/')} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => router.replace('/')} style={styles.backButton}>
           <Text style={styles.backText}>← Semua Kelas</Text>
         </TouchableOpacity>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>{classData.name}</Text>
+          <Text accessibilityRole="header" style={styles.title}>{classData.name}</Text>
           <View style={styles.codeBadge}>
             <Text style={styles.codeText}>{classData.code}</Text>
           </View>
@@ -199,7 +200,7 @@ export default function AssistantClassDetailScreen() {
         ) : null}
 
         <View style={styles.actionsRow}>
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={styles.actionPrimaryBtn}
             onPress={() => router.push({ pathname: '/(assistant)/classes/[classId]/sessions/new', params: { classId } })}
             activeOpacity={0.8}
@@ -214,10 +215,10 @@ export default function AssistantClassDetailScreen() {
         keyExtractor={(item, index) => `${item.id}_${index}`}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
-          <Text style={styles.sectionHeader}>Daftar Sesi Praktikum ({sessions.length})</Text>
+          <Text accessibilityRole="header" style={styles.sectionHeader}>Daftar Sesi Praktikum ({sessions.length})</Text>
         }
         renderItem={({ item }) => (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={styles.sessionCard}
             onPress={() => router.push({ pathname: '/(assistant)/assistant/sessions/[sessionId]', params: { sessionId: item.id } })}
             activeOpacity={0.7}
@@ -243,7 +244,7 @@ export default function AssistantClassDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -255,12 +256,16 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   header: {
+    ...contentColumn,
     padding: spacing.md,
     backgroundColor: colors.card,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   backButton: {
+    alignSelf: 'flex-start',
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
     marginBottom: spacing.xs,
   },
   backText: {
@@ -275,8 +280,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '700',
+    ...typography.screenTitle,
     color: colors.text,
     flex: 1,
   },
@@ -309,6 +313,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   actionPrimaryBtn: {
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     backgroundColor: colors.primary,
@@ -319,26 +324,19 @@ const styles = StyleSheet.create({
   actionPrimaryText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: colors.onPrimary,
   },
   listContent: {
+    ...contentColumn,
     padding: spacing.md,
     flexGrow: 1,
   },
   sectionHeader: {
-    fontSize: 16,
-    fontWeight: '600',
+    ...typography.sectionTitle,
     color: colors.text,
     marginBottom: spacing.sm,
   },
-  sessionCard: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
+  sessionCard: { ...panelStyle(colors), marginBottom: spacing.sm },
   sessionCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -366,4 +364,4 @@ const styles = StyleSheet.create({
     color: colors.danger,
     marginBottom: spacing.md,
   },
-});
+}));

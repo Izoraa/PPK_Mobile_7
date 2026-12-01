@@ -6,7 +6,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -14,15 +13,22 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ActionButton } from '@/components/common/ActionButton';
+import { Dropdown } from '@/components/common/Dropdown';
 import { TabBarDivider } from '@/components/TabBarDivider';
-import { createSession, type ClassDoc } from '@/features/practicum';
+import { createSession, subscribeClasses, type ClassDoc } from '@/features/practicum';
 import { isAssistantOwner } from '@/features/practicum/assistantAccess';
 import { SessionTimeField } from '@/features/practicum/components/SessionTimeField';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
+import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
-import { Picker } from '@expo/ui/community/picker';
+
+type ClassLoadState =
+  | { assistantId: string; status: 'ready'; list: ClassDoc[]; fromCache: boolean }
+  | { assistantId: string; status: 'error'; error: ReturnType<typeof mapFirestoreReadError> };
 
 function formatLocalDate(date: Date) {
   const year = date.getFullYear();
@@ -40,14 +46,20 @@ function parseLocalDate(value: string) {
 
 
 export default function CreateSessionScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { classId: routeClassId } = useLocalSearchParams<{ classId?: string }>();
   const { currentUser } = useApp();
 
   const isGlobalMode = !routeClassId || routeClassId === 'general';
-  const [selectedClassId, setSelectedClassId] = useState<string>(isGlobalMode ? '' : routeClassId);
-  const [classList, setClassList] = useState<ClassDoc[]>([]);
-  const [loadingClasses, setLoadingClasses] = useState<boolean>(isGlobalMode);
+  const assistantId = currentUser?.role === 'assistant' ? currentUser.id : undefined;
+  const [classIdChoice, setClassIdChoice] = useState('');
+  const [classLoadState, setClassLoadState] = useState<ClassLoadState | null>(null);
+  const [classLoadAttempt, setClassLoadAttempt] = useState(0);
+  const classState = classLoadState?.assistantId === assistantId ? classLoadState : null;
+  const classList = classState?.status === 'ready' ? classState.list : [];
+  const selectedClassId = classList.some((item) => item.id === classIdChoice) ? classIdChoice : '';
   const [routeClassAccess, setRouteClassAccess] = useState<'loading' | 'allowed' | 'denied'>(isGlobalMode ? 'allowed' : 'loading');
 
   const [title, setTitle] = useState('');
@@ -60,6 +72,7 @@ export default function CreateSessionScreen() {
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const submitDisabled = loading || (isGlobalMode && !selectedClassId);
 
   useEffect(() => {
     if (isGlobalMode) {
@@ -91,47 +104,18 @@ export default function CreateSessionScreen() {
   }, [currentUser, isGlobalMode, routeClassId]);
 
   useEffect(() => {
-    if (!isGlobalMode) return;
+    if (!isGlobalMode || !assistantId) return;
 
-    if (!currentUser || currentUser.role !== 'assistant') {
-      setClassList([]);
-      setLoadingClasses(false);
-      return;
-    }
-
-    const fetchAssistantClasses = async () => {
-      try {
-        setLoadingClasses(true);
-        const db = getFirebaseFirestore();
-        const classesRef = collection(db, 'classes');
-        const q = currentUser?.id
-          ? query(classesRef, where('assistantId', '==', currentUser.id), where('isArchived', '==', false))
-          : query(classesRef, where('isArchived', '==', false));
-
-        const snapshot = await getDocs(q);
-        const list: ClassDoc[] = snapshot.docs.map((d) => ({
-          id: d.id,
-          name: d.data().name || '',
-          code: d.data().code || '',
-          course: d.data().course || '',
-          timeZone: d.data().timeZone || 'Asia/Jakarta',
-          assistantId: d.data().assistantId || '',
-          isArchived: Boolean(d.data().isArchived),
-          createdAt: d.data().createdAt ?? null,
-          updatedAt: d.data().updatedAt ?? null,
-        }));
-
-        list.sort((a, b) => a.name.localeCompare(b.name, 'id'));
-        setClassList(list);
-      } catch (err) {
-        console.error('Gagal memuat kelas:', err);
-      } finally {
-        setLoadingClasses(false);
-      }
-    };
-
-    fetchAssistantClasses();
-  }, [isGlobalMode, currentUser?.id]);
+    let loadedClasses: ClassDoc[] = [];
+    return subscribeClasses(
+      { assistantId, includeArchived: false },
+      (classes) => {
+        loadedClasses = [...classes].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+      },
+      (error) => setClassLoadState({ assistantId, status: 'error', error: mapFirestoreReadError(error) }),
+      ({ fromCache }) => setClassLoadState({ assistantId, status: 'ready', list: loadedClasses, fromCache }),
+    );
+  }, [isGlobalMode, assistantId, classLoadAttempt]);
 
   useEffect(() => {
     const fetchLaboratories = async () => {
@@ -293,7 +277,7 @@ export default function CreateSessionScreen() {
                 <Text style={styles.backText}>← Batal</Text>
               </TouchableOpacity>
             ) : null}
-            <Text style={styles.title}>Tambah Sesi Praktikum</Text>
+            <Text accessibilityRole="header" style={styles.title}>Tambah Sesi Praktikum</Text>
             <Text style={styles.subtitle}>Sesi baru akan dibuat dengan status Belum Dibuka.</Text>
           </View>
 
@@ -307,26 +291,49 @@ export default function CreateSessionScreen() {
           {isGlobalMode ? (
             <View style={styles.formGroup}>
               <Text style={styles.label}>Kelas Praktikum</Text>
-              {loadingClasses ? (
+              {!assistantId ? (
+                <Text style={styles.loadingClassText}>Sesi login Asprak tidak tersedia. Silakan masuk kembali.</Text>
+              ) : !classState ? (
                 <View style={[styles.input, styles.loadingClassRow]}>
                   <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={[styles.loadingClassText]}>Memuat daftar kelas...</Text>
+                  <Text style={styles.loadingClassText}>Memuat daftar kelas…</Text>
                 </View>
+              ) : classState.status === 'error' ? (
+                <View style={styles.classNotice}>
+                  <Text accessibilityRole="alert" style={styles.errorText}>{getErrorMessage(classState.error.code)}</Text>
+                  {classState.error.retryable && (
+                    <ActionButton
+                      label="Coba muat kelas lagi"
+                      variant="secondary"
+                      onPress={() => {
+                        setClassLoadState(null);
+                        setClassLoadAttempt((attempt) => attempt + 1);
+                      }}
+                    />
+                  )}
+                </View>
+              ) : classList.length === 0 ? (
+                <Text accessibilityLiveRegion="polite" style={styles.loadingClassText}>
+                  {classState.fromCache
+                    ? 'Daftar kelas belum tersinkron. Periksa koneksi internet.'
+                    : 'Belum ada kelas aktif yang ditugaskan ke akun Asprak ini. Hubungi koordinator untuk penugasan kelas.'}
+                </Text>
               ) : (
-                <Picker
+                <Dropdown
+                  label="Kelas praktikum"
                   selectedValue={selectedClassId}
-                  onValueChange={(value) => setSelectedClassId(String(value))}
-                  style={styles.input}
+                  onValueChange={setClassIdChoice}
+                  enabled={!loading}
                 >
-                  <Picker.Item label="Pilih kelas..." value="" />
+                  <Dropdown.Item label="Pilih kelas..." value="" />
                   {classList.map((c) => (
-                    <Picker.Item
+                    <Dropdown.Item
                       key={c.id}
                       label={c.course ? `${c.name} (${c.course})` : c.name}
                       value={c.id}
                     />
                   ))}
-                </Picker>
+                </Dropdown>
               )}
             </View>
           ) : null}
@@ -346,17 +353,17 @@ export default function CreateSessionScreen() {
           {/* Ruangan / Laboratorium Dropdown */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Ruangan / Laboratorium</Text>
-            <Picker
+            <Dropdown
+              label="Ruang laboratorium"
               selectedValue={labId}
               onValueChange={(value) => setLabId(String(value))}
               enabled={!loading}
-              style={styles.input}
             >
-              <Picker.Item label="Pilih laboratorium" value="" />
+              <Dropdown.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
-                <Picker.Item key={lab.id} label={lab.name} value={lab.id} />
+                <Dropdown.Item key={lab.id} label={lab.name} value={lab.id} />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           {/* Tanggal Picker */}
@@ -411,13 +418,13 @@ export default function CreateSessionScreen() {
 
           {/* Tombol Simpan */}
           <TouchableOpacity
-            style={[styles.submitButton, loading && styles.disabledButton]}
+            style={[styles.submitButton, submitDisabled && styles.disabledButton]}
             onPress={handleSubmit}
-            disabled={loading}
+            disabled={submitDisabled}
             activeOpacity={0.8}
           >
             {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={styles.submitText}>Simpan Sesi</Text>
             )}
@@ -429,7 +436,7 @@ export default function CreateSessionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -438,12 +445,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    ...contentColumn,
     padding: spacing.md,
   },
   header: {
     marginBottom: spacing.lg,
   },
   backButton: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
     marginBottom: spacing.xs,
   },
   backText: {
@@ -452,8 +463,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   title: {
-    fontSize: 22,
-    fontWeight: '700',
+    ...typography.screenTitle,
     color: colors.text,
   },
   subtitle: {
@@ -462,9 +472,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   errorBox: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: '#F87171',
+    borderColor: colors.dangerBorder,
     borderRadius: radius.sm,
     padding: spacing.sm,
     marginBottom: spacing.md,
@@ -477,7 +487,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   errorText: {
-    color: colors.danger,
+    color: colors.dangerText,
     fontSize: 14,
   },
   formGroup: {
@@ -492,6 +502,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.textMuted,
   },
+  classNotice: { gap: spacing.sm },
   row: {
     flexDirection: 'row',
     gap: spacing.md,
@@ -505,21 +516,13 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.xs,
   },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
-    color: colors.text,
-  },
+  input: fieldStyle(colors),
   disabledInput: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.disabledBg,
     color: colors.textMuted,
   },
   submitButton: {
+    minHeight: dimensions.touchTarget,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
@@ -530,8 +533,8 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   submitText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: '600',
   },
-});
+}));

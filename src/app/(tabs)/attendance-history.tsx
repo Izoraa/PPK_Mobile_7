@@ -3,7 +3,7 @@ import { Redirect } from 'expo-router';
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
@@ -16,17 +16,9 @@ import {
 } from '@/features/attendance/subscriptions';
 import { subscribeClasses, type ClassDoc } from '@/features/practicum';
 import { useApp } from '@/state/AppContext';
-import { spacing } from '@/theme';
-
-const brand = {
-  blue: '#0D21A1',
-  yellow: '#EEC643',
-  white: '#FFFFFF',
-  ink: '#172033',
-  muted: '#667085',
-  border: '#E5EAF3',
-  page: '#F5F7FC',
-};
+import { spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, panelStyle, topBarStyle } from '@/theme/styles';
+import { StatusBadge } from '@/components/common/StatusBadge';
 
 export default function AttendanceHistoryScreen() {
   const { currentUser } = useApp();
@@ -35,6 +27,7 @@ export default function AttendanceHistoryScreen() {
 }
 
 function StudentAttendanceHistory({ studentId }: { studentId: string }) {
+  const styles = useStyles();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const [studentClasses, setStudentClasses] = useState<ClassDoc[]>([]);
   const historyState = useMyAttendanceHistory(studentId);
@@ -120,15 +113,12 @@ function StudentAttendanceHistory({ studentId }: { studentId: string }) {
                         {metadata?.room ? `  ·  Ruang ${metadata.room}` : ''}
                       </Text>
                     </View>
-                    <View style={styles.statusBadge}>
-                      <Text style={[styles.statusText, fontsLoaded && styles.interMedium]}>Hadir</Text>
-                    </View>
+                    <StatusBadge status="present" size="sm" />
                   </View>
 
                   <View style={styles.divider} />
 
                   <View style={styles.timeRow}>
-                    <View style={styles.timeMarker} />
                     <View style={styles.timeCopy}>
                       <Text style={[styles.timeLabel, fontsLoaded && styles.interMedium]}>Waktu presensi</Text>
                       <Text style={[styles.timeValue, fontsLoaded && styles.inter]}>{attendanceTime}</Text>
@@ -146,29 +136,26 @@ function StudentAttendanceHistory({ studentId }: { studentId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: brand.white },
-  topBar: { height: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.white, borderBottomWidth: 1, borderBottomColor: '#E6EAF2' },
-  topBarTitle: { textAlign: 'center', color: brand.blue, fontSize: 18, fontWeight: '600' },
-  content: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: spacing.md, paddingTop: spacing.md, backgroundColor: brand.page },
+const useStyles = createThemedStyles((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.background },
+  topBar: { ...topBarStyle(colors), alignItems: 'center' },
+  topBarTitle: { ...typography.sectionTitle, textAlign: 'center', color: colors.text },
+  content: { ...contentColumn, flex: 1, padding: spacing.md, paddingBottom: 0 },
   poppins: { fontFamily: 'Poppins_600SemiBold' },
   inter: { fontFamily: 'Inter_400Regular' },
   interMedium: { fontFamily: 'Inter_500Medium' },
   listContent: { paddingBottom: spacing.xl },
   separator: { height: spacing.md },
-  loadMore: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: spacing.md },
-  loadMoreText: { color: brand.blue, fontSize: 14, fontWeight: '600' },
-  attendanceCard: { gap: spacing.md, padding: spacing.md, borderRadius: 16, borderWidth: 1, borderColor: brand.border, backgroundColor: brand.white },
+  loadMore: { alignItems: 'center', justifyContent: 'center', minHeight: dimensions.touchTarget, marginTop: spacing.md },
+  loadMoreText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
+  attendanceCard: { ...panelStyle(colors), gap: spacing.md },
   cardTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm },
   cardHeading: { flex: 1, gap: spacing.xs },
-  cardTitle: { color: brand.ink, fontSize: 16, fontWeight: '600' },
-  cardSubtitle: { color: brand.muted, fontSize: 13, lineHeight: 19 },
-  statusBadge: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 16, backgroundColor: '#16A34A' },
-  statusText: { color: brand.white, fontSize: 12, fontWeight: '600' },
-  divider: { height: 1, backgroundColor: brand.border },
+  cardTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  cardSubtitle: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
+  divider: { height: 1, backgroundColor: colors.border },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  timeMarker: { width: 4, height: 34, borderRadius: 2, backgroundColor: brand.yellow },
   timeCopy: { flex: 1, gap: 3 },
-  timeLabel: { color: brand.muted, fontSize: 12 },
-  timeValue: { color: brand.ink, fontSize: 14 },
-});
+  timeLabel: { color: colors.textMuted, fontSize: 12 },
+  timeValue: { color: colors.text, fontSize: 14 },
+}));

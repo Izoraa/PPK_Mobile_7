@@ -1,9 +1,10 @@
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
 
 type Props = {
   label: string;
@@ -19,6 +20,8 @@ function toClockTime(date: Date): string {
 }
 
 export function SessionTimeField({ label, value, onChange, disabled }: Props) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [draft, setDraft] = useState<Date | null>(null);
 
   function open() {
@@ -81,17 +84,17 @@ export function SessionTimeField({ label, value, onChange, disabled }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   field: {
-    minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.md,
-    borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surface,
+    minHeight: dimensions.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.md,
+    borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.md, backgroundColor: colors.surface,
   },
   disabled: { opacity: 0.65 },
   value: { color: colors.text, fontSize: 16 },
   placeholder: { color: colors.textMuted, fontSize: 16 },
-  backdrop: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: 'rgba(0,0,0,0.4)' },
-  dialog: { backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.lg, gap: spacing.sm },
-  actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
-  action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md },
+  backdrop: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: colors.scrim },
+  dialog: { ...panelStyle(colors), width: '100%', maxWidth: dimensions.panelWidth, alignSelf: 'center', gap: spacing.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm },
+  action: { minHeight: dimensions.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.md },
   actionLabel: { color: colors.primary, fontWeight: '600' },
-});
+}));

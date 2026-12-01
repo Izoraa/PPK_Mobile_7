@@ -1,22 +1,22 @@
 import { NativeTabs } from "expo-router/native-tabs";
 
-import { colors as themeColors } from "@/theme";
 import { useApp } from "@/state/AppContext";
+import { usePalette } from "@/theme/styles";
 
 export default function AppTabs() {
   const { currentUser } = useApp();
-  const brandBlue = themeColors.primary;
-  const inactiveColor = themeColors.textMuted;
-  const selectedIconColor = "#FFFFFF";
+  const colors = usePalette();
+  const selectedIconColor = colors.onAccent;
+  const inactiveColor = colors.textMuted;
 
   return (
     <NativeTabs
-      backgroundColor={themeColors.surface}
-      shadowColor="#0D21A1"
-      indicatorColor={brandBlue}
-      rippleColor={themeColors.primaryLight}
+      backgroundColor={colors.surface}
+      shadowColor={colors.border}
+      indicatorColor={colors.accent}
+      rippleColor={colors.accentLight}
       iconColor={{ default: inactiveColor, selected: selectedIconColor }}
-      labelStyle={{ selected: { color: brandBlue } }}
+      labelStyle={{ default: { color: inactiveColor }, selected: { color: colors.primary } }}
     >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Beranda</NativeTabs.Trigger.Label>

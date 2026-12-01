@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { CONFIRM_OPEN_SESSION, CONFIRM_CLOSE_SESSION } from '@/utils/messages';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
 import {
   openSession as openSessionService,
   closeSession as closeSessionService,
@@ -31,6 +32,8 @@ export function SessionControl({
   listenerError,
   onRetry,
 }: SessionControlProps) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [pendingAction, setPendingAction] = useState<ModalAction>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -42,6 +45,7 @@ export function SessionControl({
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>{listenerError}</Text>
             <TouchableOpacity
+            accessibilityRole="button"
               style={styles.retryButton}
               onPress={onRetry}
               activeOpacity={0.8}
@@ -115,7 +119,7 @@ export function SessionControl({
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={styles.header}>Pengelolaan Sesi</Text>
+        <Text accessibilityRole="header" style={styles.header}>Pengelolaan Sesi</Text>
         <View style={styles.roleTag}>
           <Text style={styles.roleTagText}>Akses Asisten</Text>
         </View>
@@ -131,6 +135,7 @@ export function SessionControl({
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{listenerError}</Text>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.retryButton}
             onPress={onRetry}
             activeOpacity={0.8}
@@ -154,19 +159,21 @@ export function SessionControl({
             </View>
           )}
           <TouchableOpacity
+            accessibilityRole="button"
             style={[
               styles.button,
               styles.openButton,
               (!canOpen || submitting || !listenerReady) && styles.disabledButton,
             ]}
             onPress={() => setPendingAction('open')}
+            accessibilityState={{ busy: submitting, disabled: submitting || !canOpen || !listenerReady }}
             disabled={submitting || !canOpen || !listenerReady}
             activeOpacity={0.8}
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color={colors.disabledText} size="small" />
             ) : (
-              <Text style={styles.buttonText}>
+              <Text style={[styles.buttonText, styles.openText, (!canOpen || !listenerReady) && styles.disabledText]}>
                 {canOpen ? 'Buka Sesi' : hasSchedule ? 'Belum Memasuki Jam Mulai' : 'Jadwal Belum Tersedia'}
               </Text>
             )}
@@ -188,15 +195,17 @@ export function SessionControl({
             Tutup sesi setelah seluruh rangkaian praktikum dan presensi selesai dilakukan.
           </Text>
           <TouchableOpacity
+            accessibilityRole="button"
             style={[styles.button, styles.closeButton, (submitting || !listenerReady) && styles.disabledButton]}
             onPress={() => setPendingAction('close')}
+            accessibilityState={{ busy: submitting, disabled: submitting || !listenerReady }}
             disabled={submitting || !listenerReady}
             activeOpacity={0.8}
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color={colors.disabledText} size="small" />
             ) : (
-              <Text style={styles.buttonText}>Tutup Sesi Praktikum</Text>
+              <Text style={[styles.buttonText, styles.closeText, !listenerReady && styles.disabledText]}>Tutup Sesi Praktikum</Text>
             )}
           </TouchableOpacity>
         </View>
@@ -226,33 +235,26 @@ export function SessionControl({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
-    backgroundColor: colors.surface,
+    ...panelStyle(colors),
     padding: spacing.lg,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.md,
-    ...shadows.sm,
+    gap: spacing.md,
+    marginVertical: spacing.md,
   },
   headerRow: {
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.sm,
   },
-  header: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: colors.text,
-    letterSpacing: -0.2,
-  },
+  header: { ...typography.sectionTitle, color: colors.text },
   roleTag: {
     backgroundColor: colors.primaryLight,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
-    borderRadius: radius.full,
+    borderRadius: radius.sm,
   },
   roleTagText: {
     color: colors.primary,
@@ -285,52 +287,50 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
   },
   liveBannerText: {
+    flexShrink: 1,
     color: colors.successText,
     fontSize: 13,
     fontWeight: '600',
   },
   button: {
-    minHeight: 48,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
   },
   openButton: {
-    backgroundColor: colors.success,
+    backgroundColor: colors.primary,
   },
   closeButton: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerAction,
   },
   disabledButton: {
-    opacity: 0.6,
-    backgroundColor: '#94A3B8',
+    backgroundColor: colors.disabledBg,
   },
   notStartedNotice: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.warningBg,
     borderWidth: 1,
-    borderColor: '#FCD34D',
+    borderColor: colors.warningBorder,
     borderRadius: radius.sm,
     padding: spacing.sm,
   },
   notStartedText: {
-    color: '#92400E',
+    color: colors.warningText,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: '500',
   },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
+  buttonText: { ...typography.control, textAlign: 'center' },
+  openText: { color: colors.onPrimary },
+  closeText: { color: colors.onDanger },
+  disabledText: { color: colors.disabledText },
   errorBox: {
     backgroundColor: colors.dangerBg,
     borderColor: colors.dangerBorder,
     borderWidth: 1,
     borderRadius: radius.md,
     padding: spacing.md,
-    marginBottom: spacing.sm,
   },
   errorText: {
     color: colors.dangerText,
@@ -347,6 +347,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   retryButton: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
     alignSelf: 'flex-start',
     marginTop: spacing.sm,
     paddingHorizontal: spacing.md,
@@ -355,7 +357,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   retryButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -377,6 +379,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.textMuted,
   },
-});
+}));
 
 export default SessionControl;

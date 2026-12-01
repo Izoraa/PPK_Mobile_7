@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle, fieldStyle } from '@/theme/styles';
 import type { Result, SessionStatus } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 
@@ -27,6 +28,8 @@ export function LeaveRequestForm({
   eligibilityMessage,
   onSubmit,
 }: Props) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [reason, setReason] = useState('');
   const [showValidation, setShowValidation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -119,7 +122,7 @@ export function LeaveRequestForm({
           multiline
           maxLength={1000}
           placeholder="Jelaskan alasan izin Anda secara jelas (10–1.000 karakter)"
-          placeholderTextColor="#98A2B3"
+          placeholderTextColor={colors.textMuted}
           textAlignVertical="top"
           style={styles.input}
         />
@@ -163,17 +166,9 @@ export function LeaveRequestForm({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
-  heading: { color: colors.text, fontSize: 18, fontWeight: '700', letterSpacing: -0.2 },
+const useStyles = createThemedStyles((colors) => ({
+  card: { ...panelStyle(colors), gap: spacing.md },
+  heading: { ...typography.sectionTitle, color: colors.text },
   sessionBox: {
     padding: spacing.md,
     borderRadius: radius.md,
@@ -188,17 +183,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   label: { color: colors.text, fontSize: 14, fontWeight: '600' },
-  input: {
-    minHeight: 120,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    color: colors.text,
-    backgroundColor: colors.surface,
-    fontSize: 15,
-    lineHeight: 22,
-  },
+  input: { ...fieldStyle(colors), minHeight: 120, padding: spacing.md, lineHeight: 22 },
   counter: { color: colors.textMuted, fontSize: 12, textAlign: 'right' },
   errorBox: {
     padding: spacing.sm + 2,
@@ -219,7 +204,7 @@ const styles = StyleSheet.create({
   success: { color: colors.successText, fontSize: 14, fontWeight: '600' },
   notice: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
   button: {
-    minHeight: 48,
+    minHeight: dimensions.touchTarget,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
@@ -227,11 +212,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  buttonText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
   pressed: { opacity: 0.85 },
   sentimentPreview: {
     marginTop: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
   },
-});
+}));

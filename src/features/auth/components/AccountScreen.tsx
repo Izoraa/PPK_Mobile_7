@@ -1,34 +1,41 @@
-import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
-import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
-import { useFonts } from 'expo-font';
-import { getPermissionsAsync } from 'expo-notifications';
-import { Link, Redirect, usePreventRemove } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Inter_400Regular, Inter_500Medium } from "@expo-google-fonts/inter";
+import { Poppins_600SemiBold } from "@expo-google-fonts/poppins";
+import { useFonts } from "expo-font";
+import { getPermissionsAsync } from "expo-notifications";
+import { Redirect, usePreventRemove } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { TabBarDivider } from '@/components/TabBarDivider';
-import { logout } from '@/features/auth/authService';
-import { allowsPushNotifications, supportsPushNotifications } from '@/features/notifications/tokenService';
-import { useApp } from '@/state/AppContext';
-import { spacing } from '@/theme';
-
-const brand = {
-  blue: '#0D21A1',
-  yellow: '#EEC643',
-  white: '#FFFFFF',
-  ink: '#101828',
-  muted: '#667085',
-  border: '#E3E8F2',
-  error: '#B42318',
-  errorBackground: '#FEF3F2',
-  danger: '#D92D20',
-  dangerBorder: '#FDA29B',
-};
+import { ConfirmModal } from "@/components/common/ConfirmModal";
+import { TabBarDivider } from "@/components/TabBarDivider";
+import { logout } from "@/features/auth/authService";
+import {
+  allowsPushNotifications,
+  supportsPushNotifications,
+} from "@/features/notifications/tokenService";
+import { useApp } from "@/state/AppContext";
+import { dimensions, radius, spacing, typography } from "@/theme";
+import { createThemedStyles, panelStyle, usePalette } from "@/theme/styles";
 
 export default function AccountScreen() {
-  const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
+  const styles = useStyles();
+  const colors = usePalette();
+  const [fontsLoaded] = useFonts({
+    Poppins_600SemiBold,
+    Inter_400Regular,
+    Inter_500Medium,
+  });
   const { currentUser, clearAuthenticatedUser } = useApp();
+  const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [notificationsDisabled, setNotificationsDisabled] = useState(false);
@@ -39,21 +46,28 @@ export default function AccountScreen() {
     if (!supportsPushNotifications()) return;
     let active = true;
     const readPermission = () => {
-      void getPermissionsAsync().then((settings) => {
-        if (active) setNotificationsDisabled(!allowsPushNotifications(settings));
-      }).catch(() => undefined);
+      void getPermissionsAsync()
+        .then((settings) => {
+          if (active)
+            setNotificationsDisabled(!allowsPushNotifications(settings));
+        })
+        .catch(() => undefined);
     };
     readPermission();
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') readPermission();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") readPermission();
     });
-    return () => { active = false; subscription.remove(); };
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, []);
 
   async function handleLogout(): Promise<void> {
     if (logoutLocked.current) return;
 
     logoutLocked.current = true;
+    setShowLogoutConfirmation(false);
     setIsSigningOut(true);
     setLogoutFailed(false);
 
@@ -75,77 +89,128 @@ export default function AccountScreen() {
     .trim()
     .split(/\s+/u)
     .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase() ?? '')
-    .join('');
-  const roleLabel = currentUser.role === 'coordinator'
-    ? 'Koordinator Laboratorium'
-    : currentUser.role === 'assistant'
-      ? 'Asisten praktikum'
-      : 'Praktikan';
+    .map((part) => part[0]?.toLocaleUpperCase() ?? "")
+    .join("");
+  const roleLabel =
+    currentUser.role === "coordinator"
+      ? "Koordinator Laboratorium"
+      : currentUser.role === "assistant"
+        ? "Asisten Praktikum"
+        : "Praktikan";
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+    <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
       <View style={styles.topBar}>
-        <Text accessibilityRole="header" style={[styles.topBarTitle, fontsLoaded && styles.poppins]}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.topBarTitle, fontsLoaded && styles.poppins]}
+        >
           Profil akun
         </Text>
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
-
         <View style={styles.profileCard}>
-          <View pointerEvents="none" style={styles.profileAccent} />
+          <View aria-hidden pointerEvents="none" style={styles.profileAccent} />
           <View style={styles.avatar}>
-            <Text style={[styles.avatarText, fontsLoaded && styles.poppins]}>{initials || 'L'}</Text>
+            <Text style={[styles.avatarText, fontsLoaded && styles.poppins]}>
+              {initials || "L"}
+            </Text>
           </View>
           <View style={styles.profileCopy}>
-            <Text style={[styles.name, fontsLoaded && styles.poppins]}>{currentUser.name}</Text>
+            <Text style={[styles.name, fontsLoaded && styles.poppins]}>
+              {currentUser.name}
+            </Text>
             <View style={styles.roleBadge}>
-              <Text style={[styles.roleText, fontsLoaded && styles.interMedium]}>{roleLabel}</Text>
+              <Text
+                style={[styles.roleText, fontsLoaded && styles.interMedium]}
+              >
+                {roleLabel}
+              </Text>
             </View>
           </View>
         </View>
 
         <View style={styles.detailsCard}>
-          <Text style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Informasi pribadi</Text>
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionTitle, fontsLoaded && styles.poppins]}
+          >
+            Informasi pribadi
+          </Text>
           <View style={styles.detailRow}>
-            <View style={styles.detailMarker} />
             <View style={styles.detailCopy}>
-              <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>Nama lengkap</Text>
-              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{currentUser.name}</Text>
+              <Text
+                style={[styles.detailLabel, fontsLoaded && styles.interMedium]}
+              >
+                Nama lengkap
+              </Text>
+              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>
+                {currentUser.name}
+              </Text>
             </View>
           </View>
           {currentUser.studentNumber ? (
             <View style={styles.detailRow}>
-              <View style={styles.detailMarker} />
               <View style={styles.detailCopy}>
-                <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>NIM</Text>
-                <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{currentUser.studentNumber}</Text>
+                <Text
+                  style={[
+                    styles.detailLabel,
+                    fontsLoaded && styles.interMedium,
+                  ]}
+                >
+                  NIM
+                </Text>
+                <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>
+                  {currentUser.studentNumber}
+                </Text>
               </View>
             </View>
           ) : null}
           <View style={styles.detailRow}>
-            <View style={styles.detailMarker} />
             <View style={styles.detailCopy}>
-              <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>Jenis akun</Text>
-              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{roleLabel}</Text>
+              <Text
+                style={[styles.detailLabel, fontsLoaded && styles.interMedium]}
+              >
+                Jenis akun
+              </Text>
+              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>
+                {roleLabel}
+              </Text>
             </View>
           </View>
         </View>
 
         {notificationsDisabled ? (
           <View style={styles.detailsCard}>
-            <Text style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Notifikasi</Text>
-            <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>
-              Izinkan notifikasi LabCheckIn di pengaturan perangkat untuk menerima pembaruan praktikum.
+            <Text
+              accessibilityRole="header"
+              style={[styles.sectionTitle, fontsLoaded && styles.poppins]}
+            >
+              Notifikasi
             </Text>
-            <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => undefined); }}>
-              <Text style={[styles.link, fontsLoaded && styles.interMedium]}>Buka pengaturan</Text>
+            <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>
+              Izinkan notifikasi LabCheckIn di pengaturan perangkat untuk
+              menerima pembaruan praktikum.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                void Linking.openSettings().catch(() => undefined);
+              }}
+              style={styles.settingsAction}
+            >
+              <Text style={[styles.link, fontsLoaded && styles.interMedium]}>
+                Buka pengaturan
+              </Text>
             </Pressable>
           </View>
         ) : null}
 
         {logoutFailed && (
-          <Text accessibilityRole="alert" style={[styles.error, fontsLoaded && styles.inter]}>
+          <Text
+            accessibilityRole="alert"
+            style={[styles.error, fontsLoaded && styles.inter]}
+          >
             Gagal keluar dari akun. Coba lagi.
           </Text>
         )}
@@ -154,106 +219,163 @@ export default function AccountScreen() {
           accessibilityRole="button"
           accessibilityState={{ busy: isSigningOut, disabled: isSigningOut }}
           disabled={isSigningOut}
-          onPress={handleLogout}
-          style={({ pressed }) => [styles.logoutButton, pressed && !isSigningOut && styles.pressed]}
+          onPress={() => setShowLogoutConfirmation(true)}
+          style={({ pressed }) => [
+            styles.logoutButton,
+            (pressed || isSigningOut) && styles.inactiveButton,
+          ]}
         >
-          {isSigningOut && <ActivityIndicator color={brand.white} />}
-          <Text style={[styles.logoutLabel, fontsLoaded && styles.interMedium]}>
-            {isSigningOut ? 'Sedang keluar...' : 'Keluar dari akun'}
-          </Text>
+          {({ pressed }) => (
+            <>
+              {isSigningOut && <ActivityIndicator color={colors.disabledText} />}
+              <Text
+                style={[
+                  styles.logoutLabel,
+                  fontsLoaded && styles.interMedium,
+                  (pressed || isSigningOut) && styles.inactiveLabel,
+                ]}
+              >
+                {isSigningOut ? "Sedang keluar..." : "Keluar dari akun"}
+              </Text>
+            </>
+          )}
         </Pressable>
-        {!isSigningOut && (
-          <Link href="/" dismissTo style={[styles.link, fontsLoaded && styles.interMedium]}>
-            Kembali ke beranda
-          </Link>
-        )}
       </ScrollView>
       <TabBarDivider />
+      <ConfirmModal
+        visible={showLogoutConfirmation}
+        title="Yakin ingin keluar dari akun?"
+        message="Anda perlu masuk kembali untuk menggunakan LabCheckIn."
+        confirmLabel="Keluar"
+        cancelLabel="Batal"
+        isDestructive
+        onConfirm={() => void handleLogout()}
+        onCancel={() => setShowLogoutConfirmation(false)}
+      />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: brand.white },
-  body: { flex: 1, backgroundColor: '#F5F7FD' },
+const useStyles = createThemedStyles((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.surface },
+  body: { flex: 1, backgroundColor: colors.background },
   topBar: {
-    height: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: brand.white,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E6EAF2',
+    minHeight: 56,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.sm,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 2,
+    borderBottomColor: colors.accent,
   },
-  topBarTitle: { textAlign: 'center', color: brand.blue, fontSize: 18, fontWeight: '600' },
+  topBarTitle: {
+    ...typography.sectionTitle,
+    textAlign: "center",
+    color: colors.text,
+  },
   content: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 480,
-    padding: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: 40,
-    gap: spacing.sm,
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: dimensions.formWidth,
+    padding: spacing.md,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
   },
-  heading: { marginBottom: 0 },
-  description: { color: brand.muted, fontSize: 14, lineHeight: 21 },
-  poppins: { fontFamily: 'Poppins_600SemiBold' },
-  inter: { fontFamily: 'Inter_400Regular' },
-  interMedium: { fontFamily: 'Inter_500Medium' },
+  poppins: { fontFamily: "Poppins_600SemiBold" },
+  inter: { fontFamily: "Inter_400Regular" },
+  interMedium: { fontFamily: "Inter_500Medium" },
   profileCard: {
+    ...panelStyle(colors),
+    backgroundColor: colors.brandSurface,
+    borderColor: colors.brandSurface,
     minHeight: 154,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    alignItems: 'center',
+    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.md,
     padding: spacing.lg,
-    borderRadius: 20,
-    backgroundColor: brand.blue,
   },
   profileAccent: {
-    position: 'absolute',
+    position: "absolute",
     width: 124,
     height: 124,
-    top: -72,
     right: -30,
-    borderRadius: 62,
-    backgroundColor: brand.yellow,
+    top: -88,
+    borderRadius: radius.full,
+    backgroundColor: colors.accent,
   },
   avatar: {
-    width: 66,
-    height: 66,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 33,
-    backgroundColor: brand.yellow,
-    borderWidth: 3,
-    borderColor: '#FFFFFF80',
+    minWidth: 66,
+    minHeight: 66,
+    padding: spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.full,
+    backgroundColor: colors.accent,
   },
-  avatarText: { color: brand.blue, fontSize: 23, fontWeight: '600' },
-  profileCopy: { flex: 1, gap: spacing.sm },
-  name: { color: brand.white, fontSize: 20, fontWeight: '600' },
-  roleBadge: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20, backgroundColor: brand.yellow },
-  roleText: { color: brand.blue, fontSize: 12, fontWeight: '600' },
-  detailsCard: { gap: spacing.md, padding: spacing.lg, borderRadius: 20, backgroundColor: brand.white, borderWidth: 1, borderColor: brand.border },
-  sectionTitle: { marginBottom: spacing.xs, color: brand.ink, fontSize: 17, fontWeight: '600' },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: '#EEF1F6' },
-  detailMarker: { width: 4, height: 32, borderRadius: 2, backgroundColor: brand.yellow },
-  detailCopy: { flex: 1, gap: 4 },
-  detailLabel: { color: brand.muted, fontSize: 12 },
-  detailValue: { color: brand.ink, fontSize: 15 },
-  error: { color: brand.error, backgroundColor: brand.errorBackground, borderRadius: 10, padding: spacing.md, fontSize: 14, lineHeight: 20 },
-  logoutButton: {
-    minHeight: 52,
+  avatarText: { ...typography.sectionTitle, color: colors.onAccent },
+  profileCopy: { flex: 1, gap: spacing.xs },
+  name: { ...typography.sectionTitle, color: colors.onBrand },
+  roleBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.accent,
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  roleText: { ...typography.caption, color: colors.onAccent, fontWeight: "600" },
+  detailsCard: { ...panelStyle(colors), gap: spacing.sm },
+  sectionTitle: { ...typography.sectionTitle, color: colors.text },
+  detailRow: {
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  detailCopy: {
+    gap: spacing.xs,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
+    paddingLeft: spacing.sm,
+  },
+  detailLabel: { ...typography.body, color: colors.textMuted },
+  detailValue: { ...typography.control, color: colors.text },
+  error: {
+    ...typography.body,
+    color: colors.dangerText,
+    backgroundColor: colors.dangerBg,
+    borderRadius: radius.md,
     padding: spacing.md,
-    borderRadius: 13,
+  },
+  logoutButton: {
+    minHeight: dimensions.touchTarget,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: brand.danger,
-    backgroundColor: brand.danger,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: colors.dangerBorder,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: spacing.sm,
   },
-  logoutLabel: { color: brand.white, fontSize: 15, fontWeight: '600' },
-  pressed: { opacity: 0.75 },
-  link: { color: brand.blue, fontSize: 14, fontWeight: '600', paddingVertical: spacing.sm, textAlign: 'center' },
-});
+  logoutLabel: {
+    ...typography.control,
+    color: colors.dangerText,
+    textAlign: "center",
+    flexShrink: 1,
+  },
+  inactiveButton: { backgroundColor: colors.disabledBg, borderColor: colors.border },
+  inactiveLabel: { color: colors.disabledText },
+  settingsAction: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: "center",
+    alignSelf: "flex-start",
+  },
+  link: {
+    ...typography.control,
+    minHeight: dimensions.touchTarget,
+    color: colors.primary,
+    paddingVertical: spacing.sm,
+    textAlign: "center",
+  },
+}));
