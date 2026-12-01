@@ -139,7 +139,7 @@ export default function EditSessionScreen() {
 
   const [session, setSession] = useState<SessionDoc | null>(null);
   const [title, setTitle] = useState("");
-  const [room, setRoom] = useState("");
+  const [labId, setLabId] = useState("");
   const [labOptions, setLabOptions] = useState<
     Array<{ id: string; name: string }>
   >([]);
@@ -210,7 +210,7 @@ export default function EditSessionScreen() {
 
         setSession(sess);
         setTitle(sess.title);
-        setRoom(sess.room);
+        setLabId(sess.labId ?? "");
         setTimeZone(sess.timeZone);
 
         if (sess.startsAt) {
@@ -285,10 +285,9 @@ export default function EditSessionScreen() {
     setErrorMsg(null);
 
     const trimmedTitle = title.trim();
-    const trimmedRoom = room.trim();
-
-    if (!trimmedTitle || !trimmedRoom) {
-      setErrorMsg("Judul dan ruangan wajib diisi.");
+    const selectedLab = labOptions.find((lab) => lab.id === labId);
+    if (!trimmedTitle || !selectedLab) {
+      setErrorMsg("Isi judul dan pilih laboratorium yang aktif.");
       return;
     }
 
@@ -343,7 +342,7 @@ export default function EditSessionScreen() {
     setSaving(true);
     const res = await updateSession(sessionId, {
       title: trimmedTitle,
-      room: trimmedRoom,
+      labId: selectedLab.id,
       startsAt,
       endsAt,
       timeZone: timeZone.trim(),
@@ -492,14 +491,14 @@ export default function EditSessionScreen() {
           <View style={styles.formGroup}>
             <Text style={styles.label}>Ruangan / Laboratorium</Text>
             <Picker
-              selectedValue={room}
-              onValueChange={(value) => setRoom(String(value))}
+              selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
+              onValueChange={(value) => setLabId(String(value))}
               enabled={!isLocked}
               style={[styles.input, isLocked && styles.disabledInput]}
             >
               <Picker.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
-                <Picker.Item key={lab.id} label={lab.name} value={lab.name} />
+                <Picker.Item key={lab.id} label={lab.name} value={lab.id} />
               ))}
             </Picker>
           </View>

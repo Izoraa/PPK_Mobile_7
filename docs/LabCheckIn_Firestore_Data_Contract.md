@@ -22,11 +22,11 @@
 
 ## Implementasi yang terlihat di source
 
-Ringkasan ini berasal dari Expo `a64de11` dan Express `16500b5`. Bagian usulan Sprint 3 berikutnya dipertahankan sebagai riwayat desain. Status data dan aturan pada proyek yang sudah dideploy belum diverifikasi.
+Ringkasan ini berasal dari perubahan Expo Phase 2 dan Express `249d67f`. Bagian usulan Sprint 3 berikutnya dipertahankan sebagai riwayat desain. Status data dan aturan pada proyek yang sudah dideploy belum diverifikasi.
 
 | Area | Path dan perilaku saat ini |
 | --- | --- |
-| Laboratorium dan sesi | `laboratories/{labId}` menyimpan `name`, `geoPoint`, `radiusMeters` dan `isActive`. Jalur pembuatan sesi menulis `sessions.room`. Check-in Express saat ini mencari tepat satu lab aktif berdasarkan nama ruangan. Rencana cutover ke `labId` masih menunggu perubahan API (AUD-005). |
+| Laboratorium dan sesi | `laboratories/{labId}` menyimpan `name`, `geoPoint`, `radiusMeters` dan `isActive`. Pembuatan sesi dan perubahan laboratorium memakai ID yang dipilih, dan Express menyimpan `sessions.labId` serta label `room`. Check-in memakai `sessions.labId` sebagai referensi. Sesi lama yang masih digunakan perlu tautan lab terverifikasi. |
 | QR sesi | Express memakai satu dokumen aktif di `sessions/{sessionId}/qrTokens/active` dengan `token`, `tokenDigest`, dan `expiresAt`. Aturan klien menutup akses langsung. Selama sesi terbuka, permintaan ulang memakai token yang valid sampai batas waktunya. [Kontrak QR](labcheckin-api.md#post-apiv1attendanceqrissue) |
 | Presensi dan izin | Keduanya memakai `sessions/{sessionId}/participations/{studentId}`. Check-in membuat `kind: attendance` atau mencatat presensi pada izin ditolak yang memenuhi syarat tanpa mengganti `kind: leave`. Izin yang masih menunggu atau disetujui menghalangi check-in. Riwayat presensi memakai `studentId` dan urutan `createdAt` menurun, lalu membedakan jenis hasil di klien. |
 | Denda | `fines/{sessionId}_{studentId}` menyimpan `amount` dalam IDR, `status`, `orderId`, `lateMinutes` dan referensi lab/sesi/kelas. Keterlambatan memakai `gracePeriodMinutes` dan `fineAmount` dari sesi, dengan nilai kelas untuk sesi lama yang belum menyimpannya. Presensi terlambat, denda, dan job notifikasi dicatat secara atomik. |

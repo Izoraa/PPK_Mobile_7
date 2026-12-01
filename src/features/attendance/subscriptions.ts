@@ -302,8 +302,8 @@ export function useSessionFines(sessionId: string | null, enabled = true): FineS
       return () => { active = false; };
     }
 
-    const assistantId = getAttendanceAuth().currentUser?.uid;
-    if (!assistantId) {
+    const user = getAttendanceAuth().currentUser;
+    if (!user) {
       deferStateUpdate(() => {
         if (active) setState({ status: 'ready', records: [], error: null });
       });
@@ -317,22 +317,21 @@ export function useSessionFines(sessionId: string | null, enabled = true): FineS
       unsubscribe = onSnapshot(
         query(
           collection(getAttendanceFirestore(), 'fines'),
-          where('assistantId', '==', assistantId),
           where('sessionId', '==', sessionId),
         ),
         { includeMetadataChanges: true },
         (snapshot) => {
-          if (!active) return;
+          if (!active || getAttendanceAuth().currentUser !== user) return;
           setState({
             status: 'ready',
-            records: snapshot.docs
+            records: snapshot.metadata.fromCache ? [] : snapshot.docs
               .map(readAttendanceFine)
               .filter((record): record is AttendanceFine => record !== null),
             error: null,
           });
         },
         (error: FirestoreError) => {
-          if (active) setState((previous) => ({ ...previous, status: 'error', error: mapListenerError(error) }));
+          if (active) setState({ status: 'error', records: [], error: mapListenerError(error) });
         },
       );
     } catch (error) {

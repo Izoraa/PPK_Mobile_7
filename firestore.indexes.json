@@ -103,6 +103,15 @@
       "collectionGroup": "participations",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
+        { "fieldPath": "classId", "order": "ASCENDING" },
+        { "fieldPath": "kind", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "participations",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
         { "fieldPath": "assistantId", "order": "ASCENDING" },
         { "fieldPath": "kind", "order": "ASCENDING" },
         { "fieldPath": "status", "order": "ASCENDING" }

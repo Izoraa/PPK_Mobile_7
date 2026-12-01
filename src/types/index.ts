@@ -11,6 +11,7 @@ export type AppErrorCode =
   | 'CONFLICT'
   | 'NOT_FOUND'
   | 'CLASS_ARCHIVED'
+  | 'LAB_UNAVAILABLE'
   | 'SESSION_ARCHIVED'
   | 'NOT_STARTED'
   | 'SESSION_CLOSED'

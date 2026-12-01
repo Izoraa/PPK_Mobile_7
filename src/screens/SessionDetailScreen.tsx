@@ -69,6 +69,8 @@ export default function SessionDetailScreen() {
     setError(null);
     setListenerErrorMessage(null);
     setMetadata({ fromCache: false, hasPendingWrites: false });
+    setShowAttendanceModal(false);
+    setShowLeaveModal(false);
 
     const unsubscribe = subscribeSession(
       sessionId,
@@ -79,6 +81,7 @@ export default function SessionDetailScreen() {
         setListenerErrorMessage(null);
       },
       (loadError) => {
+        setLiveSession(null);
         const code = "code" in loadError ? String(loadError.code) : "";
         const mapped =
           code === "permission-denied"
@@ -149,11 +152,9 @@ export default function SessionDetailScreen() {
     };
   }
 
-  const session =
-    currentUser.role === "assistant" && sessionData &&
-    !isAssistantOwner(currentUser.role, currentUser.id, sessionData.assistantId)
-      ? null
-      : sessionData;
+  const session = currentUser.role === "assistant" && metadata.fromCache ? null : sessionData;
+  const canManageSession = session && status === "ready"
+    && isAssistantOwner(currentUser.role, currentUser.id, session.assistantId);
 
   return (
     <SafeAreaView
@@ -168,7 +169,7 @@ export default function SessionDetailScreen() {
             </Pressable>
           </Link>
 
-          {currentUser.role === "assistant" && session && (
+          {canManageSession && session && (
             <TouchableOpacity
               style={styles.editButton}
               onPress={() =>
@@ -224,7 +225,7 @@ export default function SessionDetailScreen() {
               </View>
               {currentUser.role === "assistant" && (
                 <>
-                  <SessionControl
+                  {canManageSession && <SessionControl
                     sessionId={session.id}
                     session={liveSession}
                     listenerStatus={status}
@@ -236,8 +237,8 @@ export default function SessionDetailScreen() {
                       setMetadata({ fromCache: false, hasPendingWrites: false });
                       setAttempt((value) => value + 1);
                     }}
-                  />
-                  {liveSession?.status === "open" &&
+                  />}
+                  {canManageSession && liveSession?.status === "open" &&
                     liveSession.id === sessionId &&
                     !liveSession.isArchived &&
                     !metadata.fromCache &&

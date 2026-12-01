@@ -25,6 +25,14 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/classes/$(classId)).data;
     }
 
+    function isAssignedAssistant(classId) {
+      return hasRole('assistant') && classData(classId).assistantId == request.auth.uid;
+    }
+
+    function sessionData(sessionId) {
+      return get(/databases/$(database)/documents/sessions/$(sessionId)).data;
+    }
+
     function isDocumentId(value) {
       return value is string && value.matches('[^/]{1,128}') && !(value in ['.', '..']);
     }
@@ -77,7 +85,8 @@ service cloud.firestore {
     match /fines/{fineId} {
       allow get, list: if isCoordinator()
         || (isStudent() && resource.data.studentId == request.auth.uid)
-        || (hasRole('assistant') && resource.data.assistantId == request.auth.uid);
+        || (hasRole('assistant')
+          && classData(sessionData(resource.data.sessionId).classId).assistantId == request.auth.uid);
       allow write: if false;
     }
 
@@ -226,8 +235,7 @@ service cloud.firestore {
       }
 
       function isSessionOwner() {
-        return hasRole('assistant') && resource.data.assistantId == request.auth.uid
-          && classData(resource.data.classId).assistantId == request.auth.uid;
+        return isAssignedAssistant(resource.data.classId) && resource.data.assistantId == request.auth.uid;
       }
 
       function validSessionUpdate() {
@@ -243,12 +251,12 @@ service cloud.firestore {
         );
       }
 
-      allow get: if isCoordinator() || isSessionOwner() || (isStudent() && (
+      allow get: if isCoordinator() || isAssignedAssistant(resource.data.classId) || (isStudent() && (
         isActiveMember(resource.data.classId)
         || exists(/databases/$(database)/documents/sessions/$(sessionId)/participations/$(request.auth.uid))
       ));
       allow list: if isCoordinator()
-        || (hasRole('assistant') && classData(resource.data.classId).assistantId == request.auth.uid)
+        || isAssignedAssistant(resource.data.classId)
         || (isStudent() && isActiveMember(resource.data.classId));
       allow create: if hasRole('assistant')
         && hasExactFields(request.resource.data, ['classId', 'assistantId', 'title', 'room', 'startsAt',
@@ -265,11 +273,11 @@ service cloud.firestore {
 
       match /participations/{studentId} {
         function parentSession() {
-          return get(/databases/$(database)/documents/sessions/$(sessionId)).data;
+          return sessionData(sessionId);
         }
 
         function ownsParentClass() {
-          return hasRole('assistant') && classData(parentSession().classId).assistantId == request.auth.uid;
+          return isAssignedAssistant(parentSession().classId);
         }
 
         function isInitialAi(ai) {
@@ -310,7 +318,7 @@ service cloud.firestore {
     match /{path=**}/participations/{participationId} {
       // These fields are fixed at creation and protected from client updates.
       allow list: if (isStudent() && resource.data.studentId == request.auth.uid)
-        || (hasRole('assistant') && resource.data.assistantId == request.auth.uid && resource.data.kind == 'leave');
+        || (resource.data.kind == 'leave' && isAssignedAssistant(resource.data.classId));
     }
   }
 }

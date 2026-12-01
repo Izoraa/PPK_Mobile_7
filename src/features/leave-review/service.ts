@@ -90,13 +90,10 @@ function readAi(value: unknown): LeaveAi | null {
   };
 }
 
-export function createPendingLeaveReviewQuery(): Query<DocumentData> {
-  const uid = getAttendanceAuth().currentUser?.uid;
-  if (!uid) throw new Error("UNAUTHENTICATED");
-
+function createPendingLeaveReviewQuery(classId: string): Query<DocumentData> {
   return query(
     collectionGroup(getAttendanceFirestore(), "participations"),
-    where("assistantId", "==", uid),
+    where("classId", "==", classId),
     where("kind", "==", "leave"),
     where("status", "==", "pending"),
   );
@@ -270,34 +267,84 @@ export function subscribePendingLeaveReviews(
   ) => void,
   onError: (error: LeaveReviewError) => void,
 ): Unsubscribe {
+  const auth = getAttendanceAuth();
+  const user = auth.currentUser;
+  if (!user) {
+    onError({ code: "UNAUTHENTICATED", retryable: false });
+    return () => {};
+  }
+
+  let active = true;
+  let classScope: string | null = null;
+  let generation = 0;
+  let subscriptions: Unsubscribe[] = [];
+  const stopClasses = () => {
+    generation += 1;
+    subscriptions.forEach((unsubscribe) => unsubscribe());
+    subscriptions = [];
+    classScope = null;
+  };
+  const fail = (error: LeaveReviewError) => {
+    stopClasses();
+    if (active && auth.currentUser === user) onError(error);
+  };
+
   try {
-    return onSnapshot(
-      createPendingLeaveReviewQuery(),
+    const stopAssignments = onSnapshot(
+      query(collection(getAttendanceFirestore(), "classes"), where("assistantId", "==", user.uid)),
       { includeMetadataChanges: true },
-      (snapshot) => {
-        const records = snapshot.docs
-          .map(parseLeaveReviewRecord)
-          .filter((record): record is LeaveReviewRecord => record !== null);
-        onChange(records, {
-          fromCache: snapshot.metadata.fromCache,
-          hasPendingWrites:
-            snapshot.metadata.hasPendingWrites ||
-            snapshot.docs.some(
-              (document) => document.metadata.hasPendingWrites,
-            ),
-        });
+      (assigned) => {
+        if (!active || auth.currentUser !== user) return;
+        if (assigned.metadata.fromCache || assigned.metadata.hasPendingWrites) {
+          stopClasses();
+          onChange([], assigned.metadata);
+          return;
+        }
+
+        const classIds = assigned.docs.map((document) => document.id).sort();
+        const key = JSON.stringify(classIds);
+        if (classScope === key) return;
+        stopClasses();
+        classScope = key;
+        const currentGeneration = generation;
+        const recordsByClass = new Map<string, LeaveReviewRecord[]>();
+        const cacheByClass = new Map<string, boolean>();
+
+        onChange([], { fromCache: false, hasPendingWrites: false });
+        subscriptions = classIds.map((classId) => onSnapshot(
+          createPendingLeaveReviewQuery(classId),
+          { includeMetadataChanges: true },
+          (snapshot) => {
+            if (!active || generation !== currentGeneration || auth.currentUser !== user) return;
+
+            const cached = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites;
+            cacheByClass.set(classId, cached);
+            recordsByClass.set(classId, cached ? [] : snapshot.docs
+              .map(parseLeaveReviewRecord)
+              .filter((record): record is LeaveReviewRecord => record !== null));
+            if (recordsByClass.size !== classIds.length) return;
+
+            onChange([...recordsByClass.values()].flat().sort((a, b) =>
+              (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), {
+              fromCache: [...cacheByClass.values()].some(Boolean),
+              hasPendingWrites: false,
+            });
+          },
+          (error) => {
+            if (generation === currentGeneration) fail(mapListenerError(error));
+          },
+        ));
       },
-      (error: FirestoreError) => onError(mapListenerError(error)),
+      (error) => fail(mapListenerError(error)),
     );
-  } catch (error) {
-    onError({
-      code:
-        error instanceof Error && error.message === "UNAUTHENTICATED"
-          ? "UNAUTHENTICATED"
-          : "SERVICE_UNAVAILABLE",
-      retryable: error instanceof Error && error.message !== "UNAUTHENTICATED",
-    });
-    return () => { };
+    return () => {
+      active = false;
+      stopClasses();
+      stopAssignments();
+    };
+  } catch {
+    fail({ code: "SERVICE_UNAVAILABLE", retryable: true });
+    return () => {};
   }
 }
 

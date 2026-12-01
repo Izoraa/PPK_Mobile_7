@@ -3,6 +3,7 @@ import type { AppErrorCode, Result } from "@/types";
 import { getErrorMessage } from "@/utils/errors";
 import { CHECK_IN_ERROR_MESSAGES } from "@/utils/messages";
 
+import type { AttendanceLocationFix } from "./location";
 import { checkSessionQrPayload } from "./qrPayload";
 
 const QR_VALIDITY_MS = 15 * 60 * 1000;
@@ -18,7 +19,7 @@ type SessionAttendanceQr = {
 type AttendanceCheckInRequest = {
   sessionId: string;
   qrPayload: string;
-  location: { latitude: number; longitude: number; accuracyMeters: number };
+  location: AttendanceLocationFix;
 };
 
 type AttendanceApiRequest =
@@ -64,7 +65,7 @@ export function getAttendanceApiErrorMessage(code: AttendanceApiErrorCode): stri
     case "NOT_FOUND":
       return "Sesi atau kelas praktikum tidak ditemukan.";
     case "LOCATION_UNAVAILABLE":
-      return "Lokasi perangkat belum tersedia. Aktifkan layanan lokasi dan coba lagi.";
+      return "Ambil lokasi terbaru dengan lokasi presisi aktif, lalu coba lagi.";
     case "OUTSIDE_GEOFENCE":
       return "Kamu berada di luar radius presensi laboratorium. Dekati lokasi laboratorium lalu coba lagi.";
     case "RATE_LIMITED":
@@ -244,18 +245,19 @@ export async function requestSessionAttendanceCheckIn(
     error: { ...error, message: getAttendanceApiErrorMessage(error.code) },
   });
 
-  const { latitude, longitude, accuracyMeters } = location;
+  const { latitude, longitude, accuracyMeters, capturedAt } = location;
   if (
     !Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
     !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
-    !Number.isFinite(accuracyMeters) || accuracyMeters < 0
+    !Number.isFinite(accuracyMeters) || accuracyMeters < 0 ||
+    !Number.isSafeInteger(capturedAt) || capturedAt <= 0
   ) {
     return failure({ code: "LOCATION_UNAVAILABLE", retryable: true });
   }
 
   const result = await postAttendanceRequest({
     path: "check-in",
-    body: { sessionId, qrPayload, location: { latitude, longitude, accuracyMeters } },
+    body: { sessionId, qrPayload, location: { latitude, longitude, accuracyMeters, capturedAt } },
   }, signal);
   if (!result.ok) return failure(result.error);
 

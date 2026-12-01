@@ -132,7 +132,7 @@ export default function CreateSessionScreen() {
   const [routeClassAccess, setRouteClassAccess] = useState<'loading' | 'allowed' | 'denied'>(isGlobalMode ? 'allowed' : 'loading');
 
   const [title, setTitle] = useState('');
-  const [room, setRoom] = useState('');
+  const [labId, setLabId] = useState('');
   const [labOptions, setLabOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [dateStr, setDateStr] = useState(formatLocalDate(new Date()));
@@ -240,6 +240,7 @@ export default function CreateSessionScreen() {
   }, []);
 
   const handleSubmit = async () => {
+    if (loading) return;
     if (!currentUser || currentUser.role !== 'assistant') {
       setErrorMsg('Sesi login Asprak tidak tersedia.');
       return;
@@ -259,10 +260,9 @@ export default function CreateSessionScreen() {
     setErrorMsg(null);
 
     const trimmedTitle = title.trim();
-    const trimmedRoom = room.trim();
-
-    if (!trimmedTitle || !trimmedRoom) {
-      setErrorMsg('Judul sesi dan ruangan wajib diisi.');
+    const selectedLab = labOptions.find((lab) => lab.id === labId);
+    if (!trimmedTitle || !selectedLab) {
+      setErrorMsg('Isi judul sesi dan pilih laboratorium yang aktif.');
       return;
     }
 
@@ -310,11 +310,6 @@ export default function CreateSessionScreen() {
       return;
     }
 
-    if (startsAt.getTime() < Date.now()) {
-      setErrorMsg('Waktu mulai tidak boleh kurang dari waktu saat ini.');
-      return;
-    }
-
     const handleNavigateBack = () => {
       if (router.canGoBack()) {
         router.back();
@@ -327,7 +322,7 @@ export default function CreateSessionScreen() {
     const result = await createSession({
       classId: targetClassId,
       title: trimmedTitle,
-      room: trimmedRoom,
+      labId: selectedLab.id,
       startsAt,
       endsAt,
       timeZone: 'Asia/Jakarta',
@@ -338,7 +333,7 @@ export default function CreateSessionScreen() {
       if (isGlobalMode) {
         // Reset form input setelah berhasil menambah sesi via tab navbar
         setTitle('');
-        setRoom('');
+        setLabId('');
         setErrorMsg(null);
         router.push('/');
       } else {
@@ -433,13 +428,14 @@ export default function CreateSessionScreen() {
           <View style={styles.formGroup}>
             <Text style={styles.label}>Ruangan / Laboratorium</Text>
             <Picker
-              selectedValue={room}
-              onValueChange={(value) => setRoom(String(value))}
+              selectedValue={labId}
+              onValueChange={(value) => setLabId(String(value))}
+              enabled={!loading}
               style={styles.input}
             >
               <Picker.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
-                <Picker.Item key={lab.id} label={lab.name} value={lab.name} />
+                <Picker.Item key={lab.id} label={lab.name} value={lab.id} />
               ))}
             </Picker>
           </View>

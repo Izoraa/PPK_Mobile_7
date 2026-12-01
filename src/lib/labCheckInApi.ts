@@ -24,6 +24,7 @@ const statusCodes = {
 const serverCodes = [
   ...Object.values(statusCodes),
   'CLASS_ARCHIVED',
+  'LAB_UNAVAILABLE',
   'SESSION_ARCHIVED',
   'NOT_STARTED',
   'SERVICE_UNAVAILABLE',

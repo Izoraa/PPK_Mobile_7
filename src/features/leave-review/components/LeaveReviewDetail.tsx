@@ -7,6 +7,7 @@ import { AiSentimentBadge } from '@/features/leave/components/AiSentimentBadge';
 import { AiSupportNotice } from '@/features/leave/components/AiSupportNotice';
 import { ClassificationRetryButton } from '@/features/leave/components/ClassificationRetryButton';
 import { analyzeLocalSentiment } from '@/features/leave/sentiment/localSentiment';
+import { useApp } from '@/state/AppContext';
 
 export interface LeaveReviewDetailProps {
   record: LeaveReviewRecord | null;
@@ -32,8 +33,10 @@ function failureMessage(code: string | null) {
 }
 
 export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onError }: LeaveReviewDetailProps) {
+  const { currentUser } = useApp();
   if (!record) return null;
   const aiAvailable = record.ai.status === 'succeeded';
+  const canManage = currentUser?.role === 'assistant' && currentUser.id === record.assistantId;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -103,15 +106,15 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
                 <Text style={styles.metaError}>{failureMessage(record.ai.errorCode)}</Text>
               ) : null}
               {record.ai.classifiedAt ? <Text style={styles.meta}>Diklasifikasikan: {formatDate(record.ai.classifiedAt)}</Text> : null}
-              <ClassificationRetryButton
+              {canManage ? <ClassificationRetryButton
                 sessionId={record.sessionId}
                 studentId={record.studentId}
                 ai={record.ai}
-              />
+              /> : null}
               <AiSupportNotice />
             </View>
 
-            <LeaveReviewActions record={record} onError={onError} onSuccess={onSuccess} />
+            {canManage ? <LeaveReviewActions record={record} onError={onError} onSuccess={onSuccess} /> : null}
           </ScrollView>
         </View>
       </View>

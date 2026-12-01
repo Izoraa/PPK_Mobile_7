@@ -86,11 +86,13 @@ API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` da
 {
   "sessionId": "session123",
   "qrPayload": "{\"v\":1,\"sessionId\":\"session123\",\"token\":\"<token-acak>\"}",
-  "location": { "latitude": 0, "longitude": 0, "accuracyMeters": 12.5 }
+  "location": { "latitude": 0, "longitude": 0, "accuracyMeters": 12.5, "capturedAt": 1796097600000 }
 }
 ```
 
-API mengambil UID mahasiswa dari Firebase Auth dan memeriksa QR, sesi, kelas, serta keanggotaan. Implementasi Express saat ini mencocokkan `sessions.room` dengan satu dokumen aktif di `laboratories` berdasarkan nama. API menghitung jarak ke `geoPoint` dan membandingkannya dengan `radiusMeters`. Konfigurasi lab yang tidak tersedia atau ambigu menghasilkan `503 SERVICE_UNAVAILABLE`. Posisi di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`. `accuracyMeters` divalidasi sebagai angka nonnegatif. Format permintaan saat ini tidak membawa waktu pengambilan lokasi.
+API mengambil UID mahasiswa dari Firebase Auth dan memeriksa QR, sesi, kelas, serta keanggotaan. Express memakai `sessions.labId` untuk membaca dokumen laboratorium aktif. API menghitung jarak ke `geoPoint` dan membandingkannya dengan `radiusMeters`. Tautan atau konfigurasi lab yang tidak valid menghasilkan `503 SERVICE_UNAVAILABLE`.
+
+Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express memeriksa usia, selisih waktu ke depan, dan akurasi terhadap konfigurasi server. Nilai bawaan yang didokumentasikan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
 
 **Respons `200 OK`** dengan header `Cache-Control: no-store`. API mengembalikan `checkedInAt` dari catatan presensi yang tersimpan dalam format ISO 8601 UTC.
 
@@ -108,9 +110,11 @@ API mengambil UID mahasiswa dari Firebase Auth dan memeriksa QR, sesi, kelas, se
 }
 ```
 
-### Pembukaan dan perubahan jadwal sesi
+### Pembuatan, pembukaan dan perubahan jadwal sesi
 
-Asisten pemilik sesi dan kelas dapat membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}`, atau mengubah jadwal melalui `PATCH /api/v1/sessions/:sessionId/schedule`. PATCH menerima satu atau beberapa field string `title`, `room`, `timeZone`, `startsAt`, dan `endsAt`. Kedua operasi memakai bearer Firebase, hanya berlaku pada sesi aktif berstatus `not_open`, dan dapat menghasilkan job notifikasi dalam transaksi yang sama. `notification.queuedJobs` pada respons menghitung job yang dibuat. Penutupan sesi memakai alur Firestore yang sudah ada. Lihat [kontrak notifikasi](push-notifications.md#events-routing-and-delivery).
+Expo membuat sesi melalui `POST /api/v1/sessions` dengan bearer Firebase dan JSON `{ classId, labId, title, timeZone, startsAt, endsAt, requestId }`. Waktu awal dan akhir memakai UTC ISO 8601 dengan milidetik. Express memeriksa kelas dan lab, menyalin kebijakan presensi, serta memeriksa bentrok dan menyimpan sesi dalam satu transaksi. Respons sukses adalah `200 { ok: true, data: { sessionId } }`. Saat hasil belum diketahui, ulangi dengan data dan ID permintaan yang sama. Expo menyimpan ID sebelum mengirim, dan Express mengembalikan ID sesi yang sama untuk pengulangan tersebut. Bentrok jadwal menghasilkan `409 CONFLICT`.
+
+Expo membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}` atau mengubah jadwal melalui `PATCH /api/v1/sessions/:sessionId/schedule`. Untuk perubahan laboratorium, Expo mengirim `labId`. Express mengambil label ruangan dari dokumen laboratorium. Field jadwal lain adalah `title`, `timeZone`, `startsAt` dan `endsAt`. Kedua operasi memakai bearer Firebase, hanya berlaku pada sesi aktif berstatus `not_open`, dan dapat menghasilkan job notifikasi dalam transaksi yang sama. `notification.queuedJobs` menghitung job yang dibuat. Penutupan sesi memakai alur Firestore yang sudah ada. Lihat [kontrak notifikasi](push-notifications.md#events-routing-and-delivery).
 
 ### Pembayaran denda
 
@@ -193,7 +197,7 @@ async function terbitkanQr(
 
 ## Status integrasi
 
-- Source Express menerapkan pemeriksaan radius berdasarkan nama ruang. Cutover ke `labId`, kebijakan usia lokasi, ambang akurasi, dan penanganan lokasi tiruan masih dalam lingkup keputusan terpisah.
+- Verifikasi bahwa sesi yang masih digunakan memiliki `labId` yang telah dikonfirmasi. Setelah semua klien yang didukung membuat sesi lewat API dan mengirim `capturedAt`, koordinasikan penutupan pembuatan sesi langsung di Firestore dan pengaktifan `CHECK_IN_REQUIRE_CAPTURED_AT`.
 - CORS belum dikonfigurasi. Expo Web yang dihosting pada origin berbeda memerlukan konfigurasi CORS. [Dokumentasi CORS Express](https://expressjs.com/en/resources/middleware/cors/)
 
 ### Kebijakan partisipasi untuk check-in

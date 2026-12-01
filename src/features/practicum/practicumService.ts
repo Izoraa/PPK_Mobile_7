@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from 'expo-crypto';
 import type { User } from 'firebase/auth';
 import {
   addDoc,
@@ -19,8 +21,8 @@ import {
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
+import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
 import { timestampToDate } from '@/utils/format';
-import { readAttendancePolicy } from './attendancePolicy';
 import type {
   ClassDoc,
   CreateClassInput,
@@ -82,6 +84,9 @@ export function toSessionDoc(id: string, data: DocumentData): SessionDoc {
     assistantId: data.assistantId ?? '',
     title: data.title ?? '',
     room: data.room ?? '',
+    ...(typeof data.labId === 'string' && data.labId.trim() === data.labId && data.labId
+      ? { labId: data.labId }
+      : {}),
     startsAt: toSessionTimestamp(data.startsAt),
     endsAt: toSessionTimestamp(data.endsAt),
     timeZone: data.timeZone ?? 'Asia/Jakarta',
@@ -414,64 +419,104 @@ export function subscribeMembers(
 // S2-SRS-16, 17, 18, 19, 20: SESSION OPERATIONS
 // -------------------------------------------------------------
 
-async function checkRoomAvailability(
+type RoomOnlySessionInput = Omit<CreateSessionInput, 'labId'> & { room: string };
+type CreateSessionResult = Result<{ sessionId: string }>;
+
+const inFlightSessionCreates = new Map<string, Promise<CreateSessionResult>>();
+const createSessionUnauthenticated: CreateSessionResult = {
+  ok: false,
+  error: { code: 'UNAUTHENTICATED', message: 'User belum terautentikasi.', retryable: false },
+};
+
+// Older room-label callers still receive the ownership error before being asked to select a lab.
+async function rejectRoomOnlySession(classId: string, user: User): Promise<CreateSessionResult> {
+  try {
+    const course = await getDoc(doc(getFirebaseFirestore(), 'classes', classId));
+    if (!course.exists()) {
+      return { ok: false, error: { code: 'NOT_FOUND', message: 'Kelas tidak ditemukan.', retryable: false } };
+    }
+    if (course.data().assistantId !== user.uid) {
+      return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya pemilik kelas yang dapat membuat sesi.', retryable: false } };
+    }
+  } catch (error) {
+    const mapped = mapFirestoreReadError(error instanceof Error ? error : new Error());
+    return { ok: false, error: { ...mapped, message: getErrorMessage(mapped.code) } };
+  }
+  return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Pilih laboratorium yang aktif.', retryable: false } };
+}
+
+async function submitSessionCreation(
   user: User,
-  classId: string,
-  room: string,
-  startsAt: Date,
-  endsAt: Date,
-): Promise<Result<boolean>> {
-  const result = await requestLabCheckInApi('/api/v1/sessions/availability', {
+  requestKey: string,
+  body: Record<string, string>,
+  startTime: number,
+): Promise<CreateSessionResult> {
+  const pendingRequestId = await AsyncStorage.getItem(requestKey);
+  if (!pendingRequestId && startTime < Date.now()) {
+    return {
+      ok: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Waktu mulai tidak boleh kurang dari waktu saat ini.', retryable: false },
+    };
+  }
+
+  const requestId = pendingRequestId || randomUUID();
+  if (!pendingRequestId) await AsyncStorage.setItem(requestKey, requestId);
+
+  const result = await requestLabCheckInApi('/api/v1/sessions', {
     method: 'POST',
-    body: {
-      classId,
-      room,
-      startsAt: startsAt.toISOString(),
-      endsAt: endsAt.toISOString(),
-    },
+    body: { ...body, requestId },
     successStatus: 200,
     user,
   });
+  const retryMessage = 'Pembuatan sesi belum dapat dikonfirmasi. Coba lagi dengan data yang sama.';
   if (!result.ok) {
-    const { code, message, retryable } = result.error;
-    return { ok: false, error: { code, message: message ?? 'Ketersediaan ruang belum dapat diperiksa.', retryable } };
+    const { code, message, outcomeUnknown, retryable } = result.error;
+    if (!pendingRequestId && !outcomeUnknown && !retryable && code !== 'UNAUTHENTICATED') {
+      await AsyncStorage.removeItem(requestKey).catch(() => undefined);
+    }
+    return {
+      ok: false,
+      error: {
+        code: outcomeUnknown ? 'SESSION_STATE_UNCONFIRMED' : code,
+        message: outcomeUnknown ? retryMessage
+          : code === 'LAB_UNAVAILABLE' ? getErrorMessage(code)
+          : code === 'CONFLICT' ? 'Waktu laboratorium sudah terisi atau permintaan bertentangan. Periksa jadwal.'
+          : message ?? getErrorMessage(code),
+        retryable,
+      },
+    };
   }
 
   const response = result.data;
   if (
     response && typeof response === 'object' && 'ok' in response && response.ok === true &&
     'data' in response && response.data && typeof response.data === 'object' &&
-    'available' in response.data && typeof response.data.available === 'boolean'
+    'sessionId' in response.data && typeof response.data.sessionId === 'string' && response.data.sessionId.trim()
   ) {
-    return { ok: true, data: response.data.available };
+    await AsyncStorage.removeItem(requestKey).catch(() => undefined);
+    return { ok: true, data: { sessionId: response.data.sessionId } };
   }
 
-  return {
-    ok: false,
-    error: {
-      code: 'SERVICE_UNAVAILABLE',
-      message: 'Ketersediaan ruang belum dapat diperiksa. Coba lagi.',
-      retryable: true,
-    },
-  };
+  return { ok: false, error: { code: 'SESSION_STATE_UNCONFIRMED', message: retryMessage, retryable: true } };
 }
 
-export async function createSession(input: CreateSessionInput): Promise<Result<{ sessionId: string }>> {
+export async function createSession(input: CreateSessionInput | RoomOnlySessionInput): Promise<CreateSessionResult> {
   const auth = getFirebaseAuth();
-  const db = getFirebaseFirestore();
   const user = auth.currentUser;
 
-  if (!user) {
-    return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'User belum terautentikasi.', retryable: false } };
-  }
+  if (!user) return createSessionUnauthenticated;
 
   const classId = input.classId.trim();
   const title = input.title.trim();
-  const room = input.room.trim();
   const timeZone = (input.timeZone ?? 'Asia/Jakarta').trim();
 
-  if (!classId || !title || !room) {
-    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Judul, ruang, dan kelas wajib diisi.', retryable: false } };
+  if (!classId || !title || !timeZone) {
+    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Judul, kelas, dan zona waktu wajib diisi.', retryable: false } };
+  }
+  if (!('labId' in input)) return rejectRoomOnlySession(classId, user);
+  const labId = input.labId.trim();
+  if (!labId) {
+    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Pilih laboratorium yang aktif.', retryable: false } };
   }
 
   const startTime = input.startsAt.getTime();
@@ -484,77 +529,31 @@ export async function createSession(input: CreateSessionInput): Promise<Result<{
   }
 
   try {
-    const classRef = doc(db, 'classes', classId);
-    const sessionRef = doc(collection(db, 'sessions'));
-    return await runTransaction<Result<{ sessionId: string }>>(db, async (transaction) => {
-      const classSnap = await transaction.get(classRef);
-      if (!classSnap.exists()) {
-        return { ok: false, error: { code: 'NOT_FOUND', message: 'Kelas tidak ditemukan.', retryable: false } };
-      }
-      const classData = classSnap.data();
-      if (classData.assistantId !== user.uid) {
-        return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya pemilik kelas yang dapat membuat sesi.', retryable: false } };
-      }
-      if (classData.isArchived) {
-        return { ok: false, error: { code: 'CLASS_ARCHIVED', message: 'Kelas sudah diarsipkan.', retryable: false } };
-      }
-      const policy = readAttendancePolicy(classData.gracePeriodMinutes, classData.fineAmount);
-      if (!policy) {
-        return {
-          ok: false,
-          error: {
-            code: 'VALIDATION_ERROR',
-            message: 'Minta Aslab mengatur toleransi keterlambatan dan denda pada kelas ini.',
-            retryable: false,
-          },
-        };
-      }
-
-      const availability = await checkRoomAvailability(user, classId, room, input.startsAt, input.endsAt);
-      if (!availability.ok) return availability;
-      if (!availability.data) {
-        return {
-          ok: false,
-          error: {
-            code: 'CONFLICT',
-            message: `Ruangan "${room}" sudah digunakan pada waktu yang dipilih. Pilih ruangan atau waktu lain.`,
-            retryable: false,
-          },
-        };
-      }
-
-      if (startTime < Date.now()) {
-        return {
-          ok: false,
-          error: {
-            code: 'VALIDATION_ERROR',
-            message: 'Waktu mulai tidak boleh kurang dari waktu saat ini.',
-            retryable: false,
-          },
-        };
-      }
-
-      transaction.set(sessionRef, {
-        classId,
-        assistantId: user.uid,
-        title,
-        room,
-        startsAt: Timestamp.fromDate(input.startsAt),
-        endsAt: Timestamp.fromDate(input.endsAt),
-        timeZone,
-        ...policy,
-        status: 'not_open',
-        isArchived: false,
-        openedAt: null,
-        closedAt: null,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      return { ok: true, data: { sessionId: sessionRef.id } };
-    });
-  } catch (err: any) {
-    return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message, retryable: true } };
+    const body = {
+      classId,
+      labId,
+      title,
+      timeZone,
+      startsAt: new Date(startTime).toISOString(),
+      endsAt: new Date(endTime).toISOString(),
+    };
+    // Persist the request ID before dispatch. The key contains no raw form values.
+    const fingerprint = await digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([user.uid, body]));
+    if (auth.currentUser !== user) return createSessionUnauthenticated;
+    const requestKey = `@labcheckin/session-create/v1/${fingerprint}`;
+    let request = inFlightSessionCreates.get(requestKey);
+    if (!request) {
+      request = submitSessionCreation(user, requestKey, body, startTime)
+        .finally(() => { inFlightSessionCreates.delete(requestKey); });
+      inFlightSessionCreates.set(requestKey, request);
+    }
+    const result = await request;
+    return auth.currentUser === user ? result : createSessionUnauthenticated;
+  } catch {
+    return {
+      ok: false,
+      error: { code: 'SERVICE_UNAVAILABLE', message: 'Permintaan pembuatan sesi belum dapat disiapkan. Coba lagi.', retryable: true },
+    };
   }
 }
 
@@ -610,7 +609,12 @@ async function requestSessionMutation(
     successStatus: 200,
     user,
   });
-  if (!result.ok && !result.error.outcomeUnknown) return result;
+  if (!result.ok && !result.error.outcomeUnknown) {
+    if (result.error.code === 'LAB_UNAVAILABLE') {
+      return { ok: false, error: { ...result.error, message: getErrorMessage('LAB_UNAVAILABLE') } };
+    }
+    return result;
+  }
 
   const response = result.ok ? result.data : null;
   if (
@@ -653,7 +657,7 @@ export async function updateSession(sessionId: string, input: UpdateSessionInput
 
   const patch: Partial<Record<keyof UpdateSessionInput, string>> = {};
   if (input.title !== undefined) patch.title = input.title.trim();
-  if (input.room !== undefined) patch.room = input.room.trim();
+  if (input.labId !== undefined) patch.labId = input.labId.trim();
   if (input.timeZone !== undefined) patch.timeZone = input.timeZone.trim();
   if (input.startsAt !== undefined) patch.startsAt = input.startsAt.toISOString();
   if (input.endsAt !== undefined) patch.endsAt = input.endsAt.toISOString();
