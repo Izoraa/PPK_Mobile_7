@@ -42,7 +42,7 @@
 | **Frontend Mobile** | React Native `0.88.1`, Expo SDK `58`, TypeScript, Expo Router (`src/app/`) |
 | **Autentikasi & Database** | Firebase Authentication (Email/Password) & Cloud Firestore |
 | **Trusted Backend API** | LabCheckIn Express REST API (`EXPO_PUBLIC_LABCHECKIN_API_URL`) untuk QR, check-in, review izin, worker notifikasi, serta *(Sprint 4)* *grace period*, denda, & Midtrans |
-| **AI Service** | Adapter izin eksternal melalui `EXPO_PUBLIC_LEAVE_AI_API_URL` dan model sentimen lokal untuk pratinjau. [Kontrak klien dan status adapter](docs/ai-api-contract.md) |
+| **AI Service** | Adapter izin di `cloudflare/leave-ai`, diakses melalui `EXPO_PUBLIC_LEAVE_AI_API_URL`. Pengajuan yang sudah tersimpan memicu klasifikasi dan model sentimen lokal tersedia untuk pratinjau. [Kontrak AI](docs/ai-api-contract.md) |
 | **Payment Gateway** | Midtrans Sandbox *(target Sprint 4 — Snap Checkout + verifikasi SHA-512 Webhook di backend)* |
 | **Peta & Geotag** | Aset Leaflet Android (`assets/maps/web/`), tile OpenStreetMap, `react-native-webview`, dan `expo-location` |
 | **Push Notification** | Expo Push Service + Firebase Cloud Messaging (FCM V1) |

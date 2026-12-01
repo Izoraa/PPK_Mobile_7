@@ -9,6 +9,7 @@ import {
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import type { AppErrorCode, Result } from '@/types';
 
+import { requestInitialClassification } from './aiService';
 import { validateLeaveReason } from './validation';
 
 export interface LeaveSubmissionRef {
@@ -184,8 +185,9 @@ export async function submitLeave(
       });
     });
 
-    // Classification is initiated by the assigned assistant from the review screen.
-    return { ok: true, data: { sessionId, studentId: uid } };
+    const reference = { sessionId, studentId: uid };
+    void requestInitialClassification(reference, user);
+    return { ok: true, data: reference };
   } catch (error) {
     return { ok: false, error: mapFailure(error) };
   }

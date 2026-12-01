@@ -38,7 +38,6 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
   const aiAvailable = record.ai.status === 'succeeded';
   const isAssistant = currentUser?.role === 'assistant';
   const canDecide = isAssistant && record.status === 'pending';
-  const canClassify = isAssistant && currentUser.id === record.assistantId;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -108,7 +107,8 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
                 <Text style={styles.metaError}>{failureMessage(record.ai.errorCode)}</Text>
               ) : null}
               {record.ai.classifiedAt ? <Text style={styles.meta}>Diklasifikasikan: {formatDate(record.ai.classifiedAt)}</Text> : null}
-              {canClassify ? <ClassificationRetryButton
+              {canDecide ? <ClassificationRetryButton
+                key={`${record.sessionId}:${record.studentId}`}
                 sessionId={record.sessionId}
                 studentId={record.studentId}
                 ai={record.ai}

@@ -7,7 +7,13 @@ import { AppState, Platform } from 'react-native';
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { useAuthRestoration } from '@/providers/AuthProvider';
 import { useApp } from '@/state/AppContext';
-import { registerDeviceToken, supportsPushNotifications } from './tokenService';
+import {
+  isDeviceTokenRenewalDue,
+  reconcilePushInstallation,
+  registerDeviceToken,
+  retryPendingDeviceDetaches,
+  supportsPushNotifications,
+} from './tokenService';
 
 // Configure foreground notification presentation (native mobile only)
 if (Platform.OS !== 'web') {
@@ -72,12 +78,52 @@ export function useNotifications() {
   const router = useRouter();
   const navigation = useNavigationContainerRef();
   const restoring = state.status === 'initializing' || state.status === 'error';
+  const profileIncomplete = state.status === 'profileIncomplete';
   const uid = currentUser?.id;
   const pendingNotification = useRef<PendingNotification | null>(null);
   const handledNotificationId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!uid || !supportsPushNotifications()) return;
+    if (!supportsPushNotifications()) return;
+    const retryDetaches = () => { void retryPendingDeviceDetaches(); };
+    retryDetaches();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') retryDetaches();
+    });
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') retryDetaches();
+    }, 60_000);
+    return () => {
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (restoring || !supportsPushNotifications()) return;
+    const auth = getFirebaseAuth();
+    let active = true;
+    function reconcile() {
+      const user = auth.currentUser;
+      if (uid && user?.uid !== uid) return;
+      if (!uid && user && !profileIncomplete) return;
+
+      void reconcilePushInstallation(uid ? user : null, () => active && auth.currentUser === user)
+        .catch(() => undefined);
+    }
+
+    reconcile();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') reconcile();
+    });
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [uid, restoring, profileIncomplete]);
+
+  useEffect(() => {
+    if (!uid || restoring || !supportsPushNotifications()) return;
 
     let active = true;
     let shouldRetry = true;
@@ -97,16 +143,20 @@ export function useNotifications() {
 
     const tokenListener = Notifications.addPushTokenListener(register);
     const appStateListener = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && shouldRetry && pending === 0) register();
+      if (state === 'active' && pending === 0 && (shouldRetry || isDeviceTokenRenewalDue(uid))) register();
     });
+    const renewalTimer = setInterval(() => {
+      if (AppState.currentState === 'active' && pending === 0 && (shouldRetry || isDeviceTokenRenewalDue(uid))) register();
+    }, 60 * 60_000);
     register();
 
     return () => {
       active = false;
+      clearInterval(renewalTimer);
       tokenListener.remove();
       appStateListener.remove();
     };
-  }, [uid]);
+  }, [uid, restoring]);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;

@@ -12,6 +12,7 @@ import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { colors, radius, shadows, spacing } from '@/theme';
 
 import { AiSupportNotice } from '../components/AiSupportNotice';
+import { ClassificationRetryButton } from '../components/ClassificationRetryButton';
 import { subscribeMyLeave } from '../leaveSubscriptions';
 import type { LeaveListenerError, LeaveRequestRecord } from '../types';
 
@@ -231,6 +232,14 @@ export default function LeaveDetailScreen() {
                 </Text>
               ) : null}
 
+              {request.status === 'pending' && !state.fromCache && !state.hasPendingWrites ? (
+                <ClassificationRetryButton
+                  key={`${request.sessionId}:${request.studentId}`}
+                  sessionId={request.sessionId}
+                  studentId={request.studentId}
+                  ai={request.ai}
+                />
+              ) : null}
               <AiSupportNotice />
             </View>
           </ScrollView>

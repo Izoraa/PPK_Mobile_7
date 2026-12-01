@@ -1,19 +1,20 @@
 # Push notifications API handoff
 
-The Expo app uses LabCheckIn Express for device registration, leave decisions, session opening and schedule edits, and payments. Express verifies the Firebase ID token on app requests and queues notification jobs with the associated Firestore writes. Its worker submits pushes to the Expo Push Service. [Firebase ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens) · [Expo push notifications overview](https://docs.expo.dev/push-notifications/overview/)
+The Expo app uses LabCheckIn Express for device registration, leave decisions, session opening and schedule edits, and payments. Express verifies Firebase ID tokens on authenticated app requests and queues notification jobs with the associated Firestore writes. Its worker submits pushes to the Expo Push Service. [Firebase ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens) · [Expo push notifications overview](https://docs.expo.dev/push-notifications/overview/)
 
 ## Request contract
 
-Every request uses `Authorization: Bearer <Firebase ID token>` and `Content-Type: application/json`. The app retries a `401` once with a force-refreshed token. Keep authentication ahead of all mutations so this retry is safe. [Firebase User.getIdToken](https://firebase.google.com/docs/reference/js/auth.user#getidtoken)
+Requests use `Content-Type: application/json`. Registration, legacy deletion, and leave decisions use `Authorization: Bearer <Firebase ID token>` and retry `401` once with a force-refreshed token. Detachment uses its own scoped credential in the request body. [Firebase User.getIdToken](https://firebase.google.com/docs/reference/js/auth.user#getidtoken)
 
 | Method and route | JSON body sent by the app | Success |
 | --- | --- | --- |
-| `POST /api/device-tokens` | `{"installationId":"<id>","expoPushToken":"ExponentPushToken[...]"}` | `204`, empty |
-| `DELETE /api/device-tokens` | `{"installationId":"<id>"}` | `204`, empty, including repeated deletion |
+| `POST /api/device-tokens` | `{"installationId":"<id>","expoPushToken":"ExponentPushToken[...]","detachKey":"<scoped key>"}` | `204`, empty |
+| `POST /api/device-tokens/detach` | `{"installationId":"<id>","detachKey":"<scoped key>"}` | `204`, empty, including an already detached registration |
+| `DELETE /api/device-tokens` | `{"installationId":"<id>"}` | `204`, empty, for legacy bearer-only registrations |
 | `POST /api/leave/:leaveId/approve` | `{"reviewNote":null}` or an optional trimmed note up to 500 characters | `200`, decision and a queued job |
 | `POST /api/leave/:leaveId/reject` | `{"reviewNote":"<trimmed reason, 5–500 characters>"}` | `200`, decision and a queued job |
 
-The app persists a 32-character hex installation ID generated from 16 random bytes. The same installation ID is used across restarts and account switches. The API scopes deletion to the caller and installation. It transfers ownership of existing registrations for the same installation or Expo token when a different account registers.
+The app persists a 32-character hex installation ID across restarts and account switches. Each sign-in attachment generates a separate random detachment key stored in Expo SecureStore. The API scopes that key to the matching lease and transfers ownership of existing registrations for the same installation or Expo token when a different account registers. A lease lasts seven days and the app renews after six days while in use. [Expo SecureStore SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/securestore/)
 
 `leaveId` is `encodeURIComponent(JSON.stringify([sessionId, studentId]))`. Both IDs are required because Firestore stores each student's leave under `sessions/{sessionId}/participations/{studentId}`. The API returns the following response shape.
 
@@ -39,7 +40,8 @@ The mobile app maps `400` to input validation, `401` to sign-in required, `403` 
 
 - The app, API, worker, and Firestore rules must use the same Firebase project. Before rolling out a client that relies on these operations, verify that the compatible Express routes and worker are available. Older clients may still depend on direct writes removed by the current rules. The checked-in rules permit valid student leave creation and participation reads. Attendance writes, leave decisions and notification data use trusted writers. [Firestore rules structure](https://firebase.google.com/docs/firestore/security/rules-structure)
 - Existing token documents with `uid` and `token` use the legacy schema. Delivery through the worker begins after an installation registers through the API. Plan legacy record cleanup or retention on the server.
-- Logout waits for the current registration request, attempts installation deletion while authenticated, and then signs out. If a request times out, the server may already have accepted it. Failed deletion can leave a stale registration, and a late registration from a timed-out request can race deletion. A backend expiry or ordering mechanism would be needed to close those cases. A later successful registration for the installation transfers its ownership.
+- Deploy Express support for keyed registration and detachment before distributing this client. Rebuild the native development client to include SecureStore.
+- Logout waits for the current registration request and persists the keyed detachment in a local queue before signing out. The app retries on launch, foreground resume, and periodically while active, clearing each entry after confirmation. For a registration that has never successfully adopted the lease, the app also attempts legacy authenticated deletion before sign-out. A timed-out request can still register late if Express handles detachment first. Without renewal, the seven-day lease bounds that window. Expo pushes already accepted by the gateway can still arrive.
 - The current Express leave sender uses generic English copy. The authenticated leave detail displays the saved review note. Changes to push wording or lock-screen content need a product decision. [Expo incoming notifications](https://docs.expo.dev/push-notifications/receiving-notifications/)
 - If the Expo web app uses a different origin, allow that origin and the `Authorization` and `Content-Type` headers for the leave POST routes and their CORS preflight.
 

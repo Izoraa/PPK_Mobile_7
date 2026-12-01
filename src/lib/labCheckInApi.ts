@@ -52,8 +52,8 @@ export async function requestLabCheckInApi(
   path: `/api/${string}`,
   { method, body, successStatus, user }: ApiRequest,
 ): Promise<ApiResult> {
-  const baseUrl = process.env.EXPO_PUBLIC_LABCHECKIN_API_URL?.trim().replace(/\/+$/, '');
-  if (!baseUrl || !(/^https:\/\//i.test(baseUrl) || (__DEV__ && /^http:\/\//i.test(baseUrl)))) {
+  const baseUrl = getLabCheckInApiBaseUrl();
+  if (!baseUrl) {
     return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: false } };
   }
 
@@ -140,4 +140,9 @@ export async function requestLabCheckInApi(
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function getLabCheckInApiBaseUrl(): string | null {
+  const baseUrl = process.env.EXPO_PUBLIC_LABCHECKIN_API_URL?.trim().replace(/\/+$/, '');
+  return baseUrl && (/^https:\/\//i.test(baseUrl) || (__DEV__ && /^http:\/\//i.test(baseUrl))) ? baseUrl : null;
 }
