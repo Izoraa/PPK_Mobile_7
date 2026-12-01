@@ -6,7 +6,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -20,7 +19,8 @@ import { isAssistantOwner } from '@/features/practicum/assistantAccess';
 import { SessionTimeField } from '@/features/practicum/components/SessionTimeField';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { Picker } from '@expo/ui/community/picker';
 
@@ -40,6 +40,8 @@ function parseLocalDate(value: string) {
 
 
 export default function CreateSessionScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { classId: routeClassId } = useLocalSearchParams<{ classId?: string }>();
   const { currentUser } = useApp();
@@ -293,7 +295,7 @@ export default function CreateSessionScreen() {
                 <Text style={styles.backText}>← Batal</Text>
               </TouchableOpacity>
             ) : null}
-            <Text style={styles.title}>Tambah Sesi Praktikum</Text>
+            <Text accessibilityRole="header" style={styles.title}>Tambah Sesi Praktikum</Text>
             <Text style={styles.subtitle}>Sesi baru akan dibuat dengan status Belum Dibuka.</Text>
           </View>
 
@@ -417,7 +419,7 @@ export default function CreateSessionScreen() {
             activeOpacity={0.8}
           >
             {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={styles.submitText}>Simpan Sesi</Text>
             )}
@@ -429,7 +431,7 @@ export default function CreateSessionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -438,12 +440,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    ...contentColumn,
     padding: spacing.md,
   },
   header: {
     marginBottom: spacing.lg,
   },
   backButton: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
     marginBottom: spacing.xs,
   },
   backText: {
@@ -452,8 +458,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   title: {
-    fontSize: 22,
-    fontWeight: '700',
+    ...typography.screenTitle,
     color: colors.text,
   },
   subtitle: {
@@ -462,9 +467,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   errorBox: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: '#F87171',
+    borderColor: colors.dangerBorder,
     borderRadius: radius.sm,
     padding: spacing.sm,
     marginBottom: spacing.md,
@@ -477,7 +482,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   errorText: {
-    color: colors.danger,
+    color: colors.dangerText,
     fontSize: 14,
   },
   formGroup: {
@@ -505,21 +510,13 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.xs,
   },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
-    color: colors.text,
-  },
+  input: fieldStyle(colors),
   disabledInput: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: colors.disabledBg,
     color: colors.textMuted,
   },
   submitButton: {
+    minHeight: dimensions.touchTarget,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
@@ -530,8 +527,8 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   submitText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: '600',
   },
-});
+}));

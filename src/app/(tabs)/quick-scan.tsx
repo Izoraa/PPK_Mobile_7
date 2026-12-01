@@ -12,11 +12,15 @@ import {
   verifySessionAttendanceQr,
 } from '@/features/attendance/qrService';
 import { useApp } from '@/state/AppContext';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
+import { ActionButton } from '@/components/common/ActionButton';
 
 type ScanResult = { kind: 'success'; message: string } | { kind: 'failure'; message: string };
 
 export default function QuickScanScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const { currentUser } = useApp();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
@@ -201,8 +205,8 @@ export default function QuickScanScreen() {
 
       <Modal transparent animationType="fade" visible={result !== null} onRequestClose={closeResult}>
         <SafeAreaView style={styles.modalBackdrop}>
-          <View style={styles.resultCard}>
-            <View style={[styles.resultIcon, result?.kind === 'success' ? styles.successIcon : styles.failureIcon]}>
+          <View accessibilityViewIsModal style={styles.resultCard}>
+            <View aria-hidden style={[styles.resultIcon, result?.kind === 'success' ? styles.successIcon : styles.failureIcon]}>
               <Text style={styles.resultIconText}>{result?.kind === 'success' ? '✓' : '!'}</Text>
             </View>
             <Text accessibilityRole="header" style={styles.resultTitle}>
@@ -229,8 +233,8 @@ export default function QuickScanScreen() {
 
       <Modal transparent animationType="fade" visible={Boolean(cameraError)} onRequestClose={() => setCameraError(null)}>
         <SafeAreaView style={styles.modalBackdrop}>
-          <View style={styles.resultCard}>
-            <View style={[styles.resultIcon, styles.failureIcon]}>
+          <View accessibilityViewIsModal style={styles.resultCard}>
+            <View aria-hidden style={[styles.resultIcon, styles.failureIcon]}>
               <Text style={styles.resultIconText}>!</Text>
             </View>
             <Text accessibilityRole="header" style={styles.resultTitle}>Kamera Tidak Tersedia</Text>
@@ -243,38 +247,28 @@ export default function QuickScanScreen() {
   );
 }
 
-function ActionButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}>
-      <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
-  );
-}
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { padding: spacing.lg, gap: spacing.xs },
-  title: { color: colors.text, fontSize: 22, fontWeight: '700' },
+  header: { ...contentColumn, padding: spacing.lg, gap: spacing.xs },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  permissionCard: { margin: spacing.md, padding: spacing.lg, gap: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  permissionCard: { ...panelStyle(colors), margin: spacing.md, padding: spacing.lg, gap: spacing.md },
   bodyText: { color: colors.textMuted, fontSize: 14, lineHeight: 21, textAlign: 'center' },
   cameraFrame: { flex: 1, margin: spacing.md, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: '#101828' },
   camera: { flex: 1 },
   scanOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
-  scanFrame: { width: 250, aspectRatio: 1, borderWidth: 3, borderColor: '#FFFFFF', borderRadius: radius.xl, backgroundColor: 'transparent' },
+  scanFrame: { width: '76%', maxWidth: 250, maxHeight: '72%', aspectRatio: 1, borderWidth: 3, borderColor: '#FFFFFF', borderRadius: radius.xl, backgroundColor: 'transparent' },
   scanHint: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', textShadowColor: '#000000', textShadowRadius: 6 },
   processingBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
-  actionButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, borderRadius: radius.md, backgroundColor: colors.primary },
-  actionLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  dismissButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
+  dismissButton: { minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   dismissLabel: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
-  pressed: { opacity: 0.8 },
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, backgroundColor: 'rgba(16,24,40,0.55)' },
-  resultCard: { width: '100%', maxWidth: 420, alignItems: 'center', gap: spacing.md, padding: spacing.xl, borderRadius: radius.xl, backgroundColor: colors.surface },
+  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, backgroundColor: colors.scrim },
+  resultCard: { ...panelStyle(colors), width: '100%', maxWidth: dimensions.panelWidth, alignItems: 'center', gap: spacing.md, padding: spacing.lg },
   resultIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   successIcon: { backgroundColor: colors.successBg },
   failureIcon: { backgroundColor: colors.dangerBg },
   resultIconText: { color: colors.text, fontSize: 30, fontWeight: '800' },
-  resultTitle: { color: colors.text, fontSize: 20, fontWeight: '700', textAlign: 'center' },
+  resultTitle: { ...typography.sectionTitle, color: colors.text, textAlign: 'center' },
   resultMessage: { color: colors.textMuted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginBottom: spacing.xs },
-});
+}));

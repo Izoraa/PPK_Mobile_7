@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Switch,
   Text,
   TextInput,
@@ -25,10 +24,13 @@ import {
 } from '@/features/coordinator/coordinatorService';
 import type { CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditClassScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { classId } = useLocalSearchParams<{ classId: string }>();
 
@@ -177,7 +179,7 @@ export default function CoordinatorEditClassScreen() {
               <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
                 <Text style={styles.backText}>← Batal</Text>
               </TouchableOpacity>
-              <Text style={styles.title}>Ubah Kelas & Kebijakan Denda</Text>
+              <Text accessibilityRole="header" style={styles.title}>Ubah Kelas & Kebijakan Denda</Text>
               <Text style={styles.subtitle}>
                 Perubahan kebijakan toleransi & denda berlaku otomatis untuk sesi baru yang dibuat setelah ini (sesi lama tetap memakai snapshot awalnya).
               </Text>
@@ -309,7 +311,7 @@ export default function CoordinatorEditClassScreen() {
               <Switch
                 value={!isArchived}
                 onValueChange={(active) => setIsArchived(!active)}
-                trackColor={{ false: '#CBD5E1', true: colors.primary }}
+                trackColor={{ false: colors.borderStrong, true: colors.primary }}
               />
             </View>
 
@@ -332,14 +334,14 @@ export default function CoordinatorEditClassScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { flex: 1, backgroundColor: colors.background },
   keyboardView: { flex: 1 },
-  scrollContent: { padding: spacing.md, paddingBottom: spacing.xl },
+  scrollContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },
   header: { marginBottom: spacing.lg },
-  backButton: { alignSelf: 'flex-start', marginBottom: spacing.xs, paddingVertical: spacing.xs },
+  backButton: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignSelf: 'flex-start', marginBottom: spacing.xs, paddingVertical: spacing.xs },
   backText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text, marginTop: spacing.xs },
+  title: { ...typography.screenTitle, color: colors.text, marginTop: spacing.xs },
   subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 19 },
   errorBox: {
     backgroundColor: colors.dangerBg,
@@ -354,17 +356,7 @@ const styles = StyleSheet.create({
   rowTwo: { flexDirection: 'row', gap: spacing.sm },
   halfCol: { flex: 1 },
   label: { fontSize: 13, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 46,
-    fontSize: 14,
-    color: colors.text,
-  },
+  input: fieldStyle(colors),
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   loadingText: { color: colors.textMuted, fontSize: 13 },
   switchGroup: {
@@ -381,14 +373,14 @@ const styles = StyleSheet.create({
   switchInfo: { flex: 1, paddingRight: spacing.md },
   switchDesc: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   submitButton: {
+    minHeight: dimensions.touchTarget,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
-    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.sm,
   },
   disabledButton: { opacity: 0.6 },
-  submitText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-});
+  submitText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
+}));

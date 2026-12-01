@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   FlatList,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -21,7 +20,8 @@ import {
   type SessionDoc,
 } from "@/features/practicum";
 import { useApp } from "@/state/AppContext";
-import { colors, radius, shadows, spacing } from "@/theme";
+import { radius, spacing, typography } from "@/theme";
+import { createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
 import type { AppErrorCode } from "@/types";
 import { mapFirestoreReadError } from "@/utils/errors";
 
@@ -62,6 +62,7 @@ function compareSessionTimes(a: SessionDoc, b: SessionDoc, now: number | null) {
 }
 
 export default function ScheduleScreen() {
+  const styles = useStyles();
   const { currentUser } = useApp();
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
@@ -268,6 +269,7 @@ export default function ScheduleScreen() {
 
     return (
       <TouchableOpacity
+        accessibilityRole="button"
         key={cardKey || session.id}
         style={[
           styles.sessionSummaryCard,
@@ -347,11 +349,12 @@ export default function ScheduleScreen() {
           ListHeaderComponent={
             <>
               {!isAssistant && <MapsScreen embedded />}
-              <Text style={styles.sectionHeader}>{sectionTitle}</Text>
+              <Text accessibilityRole="header" style={styles.sectionHeader}>{sectionTitle}</Text>
             </>
           }
           renderItem={({ item }) => (
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.classCard}
               onPress={() => {
                 if (isAssistant) {
@@ -379,7 +382,7 @@ export default function ScheduleScreen() {
           ListFooterComponent={
             <View style={styles.summarySectionContainer}>
               <View style={styles.summarySectionHeader}>
-                <Text style={styles.summarySectionTitle}>Jadwal Terdekat</Text>
+                <Text accessibilityRole="header" style={styles.summarySectionTitle}>Jadwal Terdekat</Text>
               </View>
 
               {/* 1. Sesi yang sedang dibuka */}
@@ -435,10 +438,10 @@ export default function ScheduleScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: { gap: spacing.sm, padding: spacing.md },
   headerRow: {
+    ...contentColumn,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -449,66 +452,19 @@ const styles = StyleSheet.create({
   headerLeft: {
     flex: 1,
   },
-  brandBadge: {
-    alignSelf: "flex-start",
-    backgroundColor: colors.primaryLight,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radius.full,
-    marginBottom: spacing.xs,
-  },
-  brandBadgeText: {
-    color: colors.primary,
-    fontSize: 26,
-    fontWeight: "800",
-    letterSpacing: 1.2,
-  },
-  title: {
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: "700",
-    letterSpacing: -0.3,
-  },
+  brandBadge: { marginBottom: spacing.xs },
+  brandBadgeText: { ...typography.caption, color: colors.primary, fontWeight: "700" },
+  title: { ...typography.screenTitle, color: colors.text },
   userName: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
-  accountLink: {
-    color: colors.primary,
-    fontSize: 16,
-    paddingVertical: spacing.xs,
-  },
-  addButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-  },
-  addButtonText: {
-    color: "#FFFFFF",
-    fontWeight: "600",
-    fontSize: 14,
-  },
   content: {
+    ...contentColumn,
     flexGrow: 1,
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.xl,
   },
   separator: { height: spacing.sm },
-  sectionHeader: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.textMuted,
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-  },
-  classCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md + 2,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
+  sectionHeader: { ...typography.sectionTitle, color: colors.text, marginVertical: spacing.sm },
+  classCard: panelStyle(colors),
   classCardTop: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -527,9 +483,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
-    borderRadius: radius.full,
+    borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: "#C7D7FE",
+    borderColor: colors.infoBorder,
   },
   codeText: {
     fontSize: 12,
@@ -559,17 +515,7 @@ const styles = StyleSheet.create({
   summarySectionHeader: {
     marginBottom: spacing.sm,
   },
-  summarySectionTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: colors.text,
-    letterSpacing: -0.2,
-  },
-  summarySectionSubtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
+  summarySectionTitle: { ...typography.sectionTitle, color: colors.text },
   subSectionBlock: {
     marginTop: spacing.xs,
     marginBottom: spacing.sm,
@@ -594,15 +540,7 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
-  sessionSummaryCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.sm,
-    ...shadows.sm,
-  },
+  sessionSummaryCard: { ...panelStyle(colors), marginBottom: spacing.sm },
   sessionSummaryCardOpen: {
     borderColor: colors.successBorder,
     borderWidth: 1.5,
@@ -669,4 +607,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textMuted,
   },
-});
+}));

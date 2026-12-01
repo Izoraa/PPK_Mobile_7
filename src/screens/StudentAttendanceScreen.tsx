@@ -1,6 +1,6 @@
 import { Link, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
@@ -9,7 +9,8 @@ import { StudentQrScanner } from '@/features/attendance/components/StudentQrScan
 import { formatAttendanceTimestamp } from '@/features/attendance/format';
 import { useMyConfirmedSessionAttendance } from '@/features/attendance/subscriptions';
 import { subscribeSession, type SessionDoc } from '@/features/practicum';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 
 type LoadError = { code: AppErrorCode; retryable: boolean };
@@ -30,6 +31,7 @@ function mapSessionError(error: Error): LoadError {
 }
 
 function StudentAttendanceSession({ sessionId }: { sessionId: string }) {
+  const styles = useStyles();
   const isFocused = useIsFocused();
   const attendance = useMyConfirmedSessionAttendance(sessionId);
   const [apiCheckedInAt, setApiCheckedInAt] = useState<string | null>(null);
@@ -122,6 +124,7 @@ function StudentAttendanceSession({ sessionId }: { sessionId: string }) {
 }
 
 export default function StudentAttendanceScreen() {
+  const styles = useStyles();
   const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
   const id = typeof sessionId === 'string' && sessionId && !sessionId.includes('/') ? sessionId : null;
 
@@ -148,13 +151,13 @@ export default function StudentAttendanceScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, padding: spacing.md, gap: spacing.md },
-  title: { color: colors.text, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
+  content: { ...contentColumn, flexGrow: 1, padding: spacing.md, gap: spacing.md },
+  title: { ...typography.screenTitle, color: colors.text },
   backButton: {
     alignSelf: 'flex-start',
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
@@ -163,15 +166,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   backLabel: { color: colors.text, fontSize: 13, fontWeight: '600' },
-  card: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    ...shadows.sm,
-  },
+  card: { ...panelStyle(colors), padding: spacing.lg, gap: spacing.sm },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -180,8 +175,7 @@ const styles = StyleSheet.create({
   },
   sessionTitle: {
     color: colors.text,
-    fontSize: 18,
-    fontWeight: '700',
+    ...typography.sectionTitle,
     flex: 1,
     letterSpacing: -0.2,
   },
@@ -252,4 +246,4 @@ const styles = StyleSheet.create({
   scannerContainer: {
     marginTop: spacing.sm,
   },
-});
+}));

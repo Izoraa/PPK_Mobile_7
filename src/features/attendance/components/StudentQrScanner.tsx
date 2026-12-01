@@ -7,13 +7,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
-  Pressable,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 
-import { colors, radius, shadows, spacing } from "@/theme";
+import { radius, spacing, typography } from "@/theme";
+import { createThemedStyles, usePalette } from "@/theme/styles";
+import { ActionButton } from "@/components/common/ActionButton";
 
 import {
   AttendanceFailureCard,
@@ -38,32 +38,6 @@ type ScanState =
   | { status: "submitted-error"; message: string }
   | { status: "rejected"; message: string };
 
-function ScannerButton({
-  label,
-  onPress,
-  disabled = false,
-}: {
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        disabled && styles.disabledButton,
-        pressed && !disabled && styles.pressed,
-      ]}
-    >
-      <Text style={styles.buttonLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
 export function StudentQrScanner({
   sessionId,
   onConfirmed,
@@ -71,6 +45,8 @@ export function StudentQrScanner({
   sessionId: string;
   onConfirmed: (checkedInAt: string) => void;
 }) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [permission, requestPermission, getPermission] = useCameraPermissions({
     get: false,
   });
@@ -264,7 +240,7 @@ export function StudentQrScanner({
         <Text style={styles.helperText}>
           Arahkan kamera ke kode QR presensi yang ditampilkan asisten
         </Text>
-        <ScannerButton
+        <ActionButton
           label="Batal Pindai"
           onPress={() => setScan({ status: "idle" })}
         />
@@ -279,7 +255,7 @@ export function StudentQrScanner({
       return (
         <View style={styles.content}>
           <LocationServiceAlert onRetry={submitAttendance} />
-          <ScannerButton label="Pindai Ulang QR" onPress={startScan} />
+          <ActionButton label="Pindai Ulang QR" onPress={startScan} />
         </View>
       );
     }
@@ -307,7 +283,7 @@ export function StudentQrScanner({
           {scan.message ? (
             <Text style={styles.errorText}>{scan.message}</Text>
           ) : null}
-          <ScannerButton
+          <ActionButton
             label="Kirim Presensi Sekarang"
             onPress={submitAttendance}
           />
@@ -384,44 +360,32 @@ export function StudentQrScanner({
           </Text>
         </View>
       )}
-      <ScannerButton label="Buka Kamera Pindai QR" onPress={startScan} />
+      <ActionButton label="Buka Kamera Pindai QR" onPress={startScan} style={styles.scanAction} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   content: { gap: spacing.md, marginTop: spacing.sm },
   cameraBox: {
     borderRadius: radius.xl,
     overflow: "hidden",
     borderWidth: 2,
     borderColor: colors.primary,
-    ...shadows.md,
   },
   camera: {
     width: "100%",
     maxWidth: 400,
     alignSelf: "center",
     aspectRatio: 1,
-    backgroundColor: colors.text,
+    backgroundColor: '#101828',
   },
   helperText: {
     textAlign: "center",
     color: colors.textMuted,
     fontSize: 13,
   },
-  button: {
-    alignSelf: "flex-start",
-    justifyContent: "center",
-    alignItems: "center",
-    minHeight: 48,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-  },
-  pressed: { opacity: 0.85 },
-  disabledButton: { opacity: 0.65 },
-  buttonLabel: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
+  scanAction: { alignSelf: 'flex-start' },
   successCard: {
     backgroundColor: colors.successBg,
     borderRadius: radius.lg,
@@ -430,11 +394,7 @@ const styles = StyleSheet.create({
     borderColor: colors.successBorder,
     gap: spacing.sm,
   },
-  promptTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: colors.text,
-  },
+  promptTitle: { ...typography.sectionTitle, color: colors.text },
   body: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
   errorBox: {
     backgroundColor: colors.dangerBg,
@@ -455,4 +415,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
   },
-});
+}));

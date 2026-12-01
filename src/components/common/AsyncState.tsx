@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import EmptyState from '@/components/common/EmptyState';
+import { ActionButton } from '@/components/common/ActionButton';
 import type { AppErrorCode } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { dimensions, radius, spacing, typography } from '@/theme';
+import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
 
 type AsyncStatus = 'loading' | 'empty' | 'error' | 'ready';
 
@@ -32,6 +34,8 @@ export function AsyncState({
   emptyTitle = 'Belum ada data',
   emptyMessage = 'Data akan muncul di sini jika tersedia.',
 }: Props) {
+  const styles = useStyles();
+  const colors = usePalette();
   const notices = (
     <>
       {fromCache ? (
@@ -57,7 +61,7 @@ export function AsyncState({
         {notices}
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.body}>Memuat data…</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.body}>Memuat data…</Text>
         </View>
       </View>
     );
@@ -71,23 +75,15 @@ export function AsyncState({
       <View style={styles.container}>
         {notices}
         <View style={styles.errorCard}>
-          <View style={styles.errorIconCircle}>
-            <Text style={styles.errorIcon}>⚠️</Text>
+          <View aria-hidden style={styles.errorIconCircle}>
+            <Text style={styles.errorIcon}>!</Text>
           </View>
-          <Text style={styles.errorTitle}>Terjadi Kendala</Text>
+          <Text accessibilityRole="header" style={styles.errorTitle}>Terjadi Kendala</Text>
           <Text accessibilityRole="alert" style={styles.error}>
             {getErrorMessage(errorCode)}
           </Text>
 
-          {canRetry ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={onRetry}
-              style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
-            >
-              <Text style={styles.buttonText}>Coba lagi</Text>
-            </Pressable>
-          ) : null}
+          {canRetry ? <ActionButton label="Coba lagi" onPress={onRetry} /> : null}
         </View>
       </View>
     );
@@ -100,13 +96,7 @@ export function AsyncState({
         <EmptyState title={emptyTitle} message={emptyMessage} />
 
         {onRetry ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onRetry}
-            style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}
-          >
-            <Text style={styles.secondaryButtonText}>Muat ulang</Text>
-          </Pressable>
+          <ActionButton label="Muat ulang" variant="secondary" onPress={onRetry} style={styles.reload} />
         ) : null}
       </View>
     );
@@ -120,7 +110,7 @@ export function AsyncState({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     alignItems: 'center',
@@ -138,13 +128,15 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   body: {
+    ...typography.body,
     color: colors.textMuted,
-    fontSize: 14,
     fontWeight: '500',
     textAlign: 'center',
   },
   noticeCard: {
-    alignSelf: 'stretch',
+    width: '100%',
+    maxWidth: dimensions.contentWidth,
+    alignSelf: 'center',
     marginBottom: spacing.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
@@ -166,20 +158,16 @@ const styles = StyleSheet.create({
     color: colors.warningText,
   },
   errorCard: {
+    ...panelStyle(colors),
     width: '100%',
-    maxWidth: 380,
+    maxWidth: dimensions.panelWidth,
     alignItems: 'center',
     padding: spacing.lg,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.md,
   },
   errorIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.full,
+    width: 40,
+    minHeight: 40,
+    borderRadius: radius.md,
     backgroundColor: colors.dangerBg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -187,52 +175,22 @@ const styles = StyleSheet.create({
   },
   errorIcon: {
     fontSize: 20,
+    fontWeight: '700',
+    color: colors.dangerText,
   },
   errorTitle: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...typography.sectionTitle,
     color: colors.text,
+    textAlign: 'center',
     marginBottom: spacing.xs,
   },
   error: {
+    ...typography.body,
     color: colors.dangerText,
-    fontSize: 14,
-    lineHeight: 20,
     textAlign: 'center',
     marginBottom: spacing.lg,
   },
-  button: {
-    minHeight: 46,
-    minWidth: 140,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-  },
-  secondaryButton: {
-    minHeight: 44,
-    minWidth: 130,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
+  reload: {
     marginTop: spacing.md,
   },
-  buttonPressed: {
-    opacity: 0.85,
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  secondaryButtonText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-});
+}));

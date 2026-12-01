@@ -1,7 +1,7 @@
 import { Link, router } from 'expo-router';
 import { openBrowserAsync, WebBrowserResultType } from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, FlatList, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
@@ -10,7 +10,8 @@ import type { PaymentOrder } from '@/features/payments/paymentStatusService';
 import { usePaymentStatusChecks } from '@/features/payments/usePaymentStatusChecks';
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
-import { colors, spacing } from '@/theme';
+import { spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, topBarStyle } from '@/theme/styles';
 import type { Result } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 
@@ -32,6 +33,7 @@ export default function StudentFinesScreen() {
 }
 
 function StudentFinesList({ studentId }: { studentId: string }) {
+  const styles = useStyles();
   const [attempt, setAttempt] = useState(0);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [loadedCount, setLoadedCount] = useState(0);
@@ -234,32 +236,22 @@ function StudentFinesList({ studentId }: { studentId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 56,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  backButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  header: { ...topBarStyle(colors), flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  backButton: { minWidth: dimensions.touchTarget, minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center' },
   backArrow: { color: colors.primary, fontSize: 24 },
   pressed: { opacity: 0.7 },
-  title: { flex: 1, color: colors.primary, fontSize: 18, fontWeight: '700' },
+  title: { ...typography.sectionTitle, flex: 1, color: colors.text },
   notice: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     backgroundColor: colors.primaryLight,
   },
   body: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
-  historyLink: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
+  historyLink: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: dimensions.touchTarget },
   historyLinkText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
-  list: { padding: spacing.md, paddingBottom: spacing.xl },
+  list: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },
   separator: { height: spacing.sm },
-  loadMore: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
-});
+  loadMore: { minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
+}));

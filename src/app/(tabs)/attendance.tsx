@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Redirect } from 'expo-router';
+import { Redirect, type Href } from 'expo-router';
 import {
   FlatList,
   Modal,
   Pressable,
-  StyleSheet,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +13,8 @@ import { useSessionParticipationSummaries } from '@/features/attendance/subscrip
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useApp } from '@/state/AppContext';
-import { colors, spacing } from '@/theme';
+import { spacing, typography, dimensions, radius } from '@/theme';
+import { createThemedStyles, contentColumn, panelStyle, topBarStyle } from '@/theme/styles';
 import type { Session } from '@/types';
 import { formatDate } from '@/utils/format';
 import { getErrorMessage } from '@/utils/errors';
@@ -26,6 +26,7 @@ const STATUS_LABELS: Record<Session['status'], string> = {
 };
 
 export default function AttendanceScreen() {
+  const styles = useStyles();
   const { currentUser, sessions } = useApp();
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);
   const sessionIds = useMemo(() => sessions.map((session) => session.id), [sessions]);
@@ -34,7 +35,7 @@ export default function AttendanceScreen() {
     currentUser?.role === 'assistant',
   );
 
-  if (currentUser?.role === 'student') return <Redirect href="/quick-scan" />;
+  if (currentUser?.role === 'student') return <Redirect href={"/quick-scan" as Href} />;
 
   return (
     <ThemedView style={styles.container}>
@@ -66,7 +67,7 @@ export default function AttendanceScreen() {
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
             <View style={styles.headerContent}>
-              <ThemedText type="title" style={styles.pageTitle}>
+              <ThemedText accessibilityRole="header" type="title" style={styles.pageTitle}>
                 Rekap Presensi
               </ThemedText>
               <ThemedText themeColor="textSecondary" style={styles.pageDescription}>
@@ -120,7 +121,7 @@ export default function AttendanceScreen() {
         animationType="slide"
         onRequestClose={() => setSelectedSession(null)}>
         <SafeAreaView style={styles.modalBackdrop}>
-          <View style={styles.bottomSheet}>
+          <View accessibilityViewIsModal style={styles.bottomSheet}>
             {selectedSession && (
               <>
                 <View style={styles.sheetHeader}>
@@ -140,7 +141,7 @@ export default function AttendanceScreen() {
                   </Pressable>
                 </View>
                 <View style={styles.sheetContent}>
-                  <ThemedText type="subtitle" style={styles.sheetListTitle}>
+                  <ThemedText accessibilityRole="header" type="subtitle" style={styles.sheetListTitle}>
                     Mahasiswa yang hadir
                   </ThemedText>
                   <AttendanceList
@@ -158,15 +159,16 @@ export default function AttendanceScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.background,
   },
   safeArea: {
     flex: 1,
   },
   listContent: {
+    ...contentColumn,
     gap: spacing.md,
     padding: spacing.md,
     paddingBottom: spacing.xl,
@@ -175,44 +177,15 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     marginBottom: spacing.sm,
   },
-  header: {
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.md,
-    backgroundColor: '#25D366',
-  },
+  header: { ...topBarStyle(colors), paddingHorizontal: spacing.md },
   dataNotice: { paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   errorNotice: { gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
-  appName: {
-    color: '#FFFFFF',
-    fontSize: 30,
-    fontWeight: '800',
-    lineHeight: 36,
-    textAlign: 'left',
-  },
-  pageTitle: {
-    fontSize: 24,
-    lineHeight: 32,
-    textAlign: 'left',
-    marginBottom: spacing.xs,
-  },
+  appName: { ...typography.control, color: colors.primary },
+  pageTitle: { ...typography.screenTitle, marginBottom: spacing.xs },
   pageDescription: {
     marginTop: spacing.xs,
   },
-  sessionCard: {
-    padding: spacing.md,
-    borderRadius: 16,
-    backgroundColor: '#E5E7EB',
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-    shadowColor: '#000000',
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-  },
+  sessionCard: { ...panelStyle(colors), gap: spacing.sm },
   pressed: {
     opacity: 0.75,
   },
@@ -232,17 +205,17 @@ const styles = StyleSheet.create({
   countBadge: {
     minWidth: 64,
     alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: radius.md,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
-    backgroundColor: '#E8F5EA',
+    backgroundColor: colors.successBg,
   },
   countText: {
-    color: '#2E8B3C',
+    color: colors.successText,
     fontSize: 18,
   },
   countLabel: {
-    color: '#2E8B3C',
+    color: colors.successText,
   },
   sessionInfo: {
     color: colors.textMuted,
@@ -254,49 +227,51 @@ const styles = StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: colors.scrim,
   },
   bottomSheet: {
-    maxHeight: '82%',
-    minHeight: '82%',
+    ...contentColumn,
+    height: '82%',
     overflow: 'hidden',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.background,
   },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     padding: spacing.lg,
-    backgroundColor: '#25D366',
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
   sheetHeading: {
     flex: 1,
     gap: spacing.xs,
   },
   sheetRoom: {
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 24,
     fontWeight: '700',
   },
   sheetCourse: {
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 17,
     fontWeight: '600',
   },
   sheetDetails: {
-    color: '#D6DEFA',
+    color: colors.textMuted,
     fontSize: 14,
   },
   closeButton: {
-    width: 40,
-    height: 40,
+    width: dimensions.touchTarget,
+    minHeight: dimensions.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
   },
   closeButtonText: {
-    color: '#FFFFFF',
+    color: colors.text,
     fontSize: 34,
     fontWeight: '300',
     lineHeight: 36,
@@ -306,7 +281,8 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   sheetListTitle: {
+    ...typography.sectionTitle,
     color: colors.text,
     marginBottom: spacing.sm,
   },
-});
+}));

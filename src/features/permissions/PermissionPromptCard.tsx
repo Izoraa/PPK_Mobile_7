@@ -1,6 +1,7 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles } from '@/theme/styles';
 import { PERMISSION_METADATA, type PermissionType } from './types';
 
 interface PermissionPromptCardProps {
@@ -16,6 +17,7 @@ export function PermissionPromptCard({
   onRequestPermission,
   onCancel,
 }: PermissionPromptCardProps) {
+  const styles = useStyles();
   const meta = PERMISSION_METADATA[type];
 
   const handleOpenSettings = async () => {
@@ -29,7 +31,7 @@ export function PermissionPromptCard({
     <View style={styles.card}>
       <View style={styles.headerRow}>
         <Text style={styles.icon}>{type === 'camera' ? '📷' : type === 'location' ? '📍' : '🔔'}</Text>
-        <Text style={styles.title}>{meta.title}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{meta.title}</Text>
       </View>
 
       <Text style={styles.description}>{meta.description}</Text>
@@ -74,7 +76,7 @@ export function PermissionPromptCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
@@ -82,11 +84,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     gap: spacing.sm,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
   },
   headerRow: {
     flexDirection: 'row',
@@ -97,8 +94,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...typography.sectionTitle,
     color: colors.text,
   },
   description: {
@@ -107,22 +103,22 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   impactBox: {
-    backgroundColor: '#FFF9E5',
+    backgroundColor: colors.warningBg,
     borderRadius: radius.md,
     padding: spacing.md,
     borderLeftWidth: 3,
-    borderLeftColor: '#EEC643',
+    borderLeftColor: colors.warningBorder,
     marginVertical: spacing.xs,
   },
   impactTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#7A5E0B',
+    color: colors.warningText,
     marginBottom: 2,
   },
   impactText: {
     fontSize: 13,
-    color: '#594405',
+    color: colors.warningText,
     lineHeight: 18,
   },
   actionGuide: {
@@ -137,34 +133,34 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     flex: 1,
-    minHeight: 46,
-    backgroundColor: '#0D21A1',
+    minHeight: dimensions.touchTarget,
+    backgroundColor: colors.primary,
     borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 14,
     fontWeight: '700',
   },
   settingsButton: {
     flex: 1,
-    minHeight: 46,
-    backgroundColor: '#0D21A1',
+    minHeight: dimensions.touchTarget,
+    backgroundColor: colors.primary,
     borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
   },
   settingsButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 14,
     fontWeight: '700',
   },
   cancelButton: {
-    minHeight: 46,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.md,
     justifyContent: 'center',
@@ -180,4 +176,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+}));

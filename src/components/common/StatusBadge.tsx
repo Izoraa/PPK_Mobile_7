@@ -1,4 +1,5 @@
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography } from '@/theme';
+import { usePalette } from '@/theme/styles';
 import { StyleSheet, Text, View } from 'react-native';
 
 export type SessionStatus = 'not_open' | 'open' | 'closed';
@@ -8,193 +9,40 @@ export interface StatusBadgeProps {
   size?: 'sm' | 'md';
 }
 
-interface StatusStyleConfig {
-  label: string;
-  bg: string;
-  border: string;
-  text: string;
-  dot: string;
-}
+type Tone = 'neutral' | 'success' | 'danger' | 'warning' | 'info';
 
-const STATUS_CONFIG: Record<string, StatusStyleConfig> = {
-  not_open: {
-    label: 'Belum dibuka',
-    bg: colors.neutralBg,
-    border: colors.neutralBorder,
-    text: colors.neutralText,
-    dot: colors.neutral,
-  },
-  open: {
-    label: 'Dibuka',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  closed: {
-    label: 'Ditutup',
-    bg: colors.dangerBg,
-    border: colors.dangerBorder,
-    text: colors.dangerText,
-    dot: colors.danger,
-  },
-  pending: {
-    label: 'Menunggu',
-    bg: colors.warningBg,
-    border: colors.warningBorder,
-    text: colors.warningText,
-    dot: colors.warning,
-  },
-  approved: {
-    label: 'Disetujui',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  rejected: {
-    label: 'Ditolak',
-    bg: colors.dangerBg,
-    border: colors.dangerBorder,
-    text: colors.dangerText,
-    dot: colors.danger,
-  },
-  present: {
-    label: 'Hadir',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  late: {
-    label: 'Terlambat',
-    bg: colors.warningBg,
-    border: colors.warningBorder,
-    text: colors.warningText,
-    dot: colors.warning,
-  },
-  leave: {
-    label: 'Izin',
-    bg: colors.primaryLight,
-    border: '#C7D7FE',
-    text: colors.primary,
-    dot: colors.primary,
-  },
-  alpha: {
-    label: 'Alpha',
-    bg: colors.dangerBg,
-    border: colors.dangerBorder,
-    text: colors.dangerText,
-    dot: colors.danger,
-  },
-  on_time: {
-    label: 'Tepat Waktu',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  excused_absence: {
-    label: 'Izin (Bebas Denda)',
-    bg: colors.primaryLight,
-    border: '#C7D7FE',
-    text: colors.primary,
-    dot: colors.primary,
-  },
-  unpaid: {
-    label: 'Belum dibayar',
-    bg: colors.warningBg,
-    border: colors.warningBorder,
-    text: colors.warningText,
-    dot: colors.warning,
-  },
-  'Belum dibayar': {
-    label: 'Belum dibayar',
-    bg: colors.warningBg,
-    border: colors.warningBorder,
-    text: colors.warningText,
-    dot: colors.warning,
-  },
-  paid: {
-    label: 'Lunas',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  Lunas: {
-    label: 'Lunas',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  success: {
-    label: 'Berhasil',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  Berhasil: {
-    label: 'Berhasil',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  failed: {
-    label: 'Gagal',
-    bg: colors.dangerBg,
-    border: colors.dangerBorder,
-    text: colors.dangerText,
-    dot: colors.danger,
-  },
-  'Pembayaran gagal': {
-    label: 'Pembayaran gagal',
-    bg: colors.dangerBg,
-    border: colors.dangerBorder,
-    text: colors.dangerText,
-    dot: colors.danger,
-  },
-  'Gagal atau kedaluwarsa': {
-    label: 'Gagal atau kedaluwarsa',
-    bg: colors.dangerBg,
-    border: colors.dangerBorder,
-    text: colors.dangerText,
-    dot: colors.danger,
-  },
-  positive: {
-    label: 'Positif',
-    bg: colors.successBg,
-    border: colors.successBorder,
-    text: colors.successText,
-    dot: colors.success,
-  },
-  neutral: {
-    label: 'Netral',
-    bg: colors.primaryLight,
-    border: '#C7D7FE',
-    text: colors.primary,
-    dot: colors.primary,
-  },
-  negative: {
-    label: 'Negatif',
-    bg: colors.warningBg,
-    border: colors.warningBorder,
-    text: colors.warningText,
-    dot: colors.warning,
-  },
+const STATUS_CONFIG: Partial<Record<string, { label: string; tone: Tone }>> = {
+  not_open: { label: 'Belum dibuka', tone: 'neutral' },
+  open: { label: 'Dibuka', tone: 'success' },
+  closed: { label: 'Ditutup', tone: 'danger' },
+  pending: { label: 'Menunggu', tone: 'warning' },
+  approved: { label: 'Disetujui', tone: 'success' },
+  rejected: { label: 'Ditolak', tone: 'danger' },
+  present: { label: 'Hadir', tone: 'success' },
+  late: { label: 'Terlambat', tone: 'warning' },
+  leave: { label: 'Izin', tone: 'info' },
+  alpha: { label: 'Alpha', tone: 'danger' },
+  on_time: { label: 'Tepat Waktu', tone: 'success' },
+  excused_absence: { label: 'Izin (Bebas Denda)', tone: 'info' },
+  unpaid: { label: 'Belum dibayar', tone: 'warning' },
+  'Belum dibayar': { label: 'Belum dibayar', tone: 'warning' },
+  paid: { label: 'Lunas', tone: 'success' },
+  Lunas: { label: 'Lunas', tone: 'success' },
+  success: { label: 'Berhasil', tone: 'success' },
+  Berhasil: { label: 'Berhasil', tone: 'success' },
+  failed: { label: 'Gagal', tone: 'danger' },
+  'Pembayaran gagal': { label: 'Pembayaran gagal', tone: 'danger' },
+  'Gagal atau kedaluwarsa': { label: 'Gagal atau kedaluwarsa', tone: 'danger' },
+  positive: { label: 'Positif', tone: 'success' },
+  neutral: { label: 'Netral', tone: 'info' },
+  negative: { label: 'Negatif', tone: 'warning' },
 };
 
 export function StatusBadge({ status, size = 'md' }: StatusBadgeProps) {
-  const config = STATUS_CONFIG[status] ?? {
-    label: status,
-    bg: colors.neutralBg,
-    border: colors.neutralBorder,
-    text: colors.neutralText,
-    dot: colors.neutral,
-  };
+  const colors = usePalette();
+  const config = Object.prototype.hasOwnProperty.call(STATUS_CONFIG, status) ? STATUS_CONFIG[status] : undefined;
+  const tone = config?.tone ?? 'neutral';
+  const textColor = colors[`${tone}Text`];
 
   const isSmall = size === 'sm';
 
@@ -203,12 +51,12 @@ export function StatusBadge({ status, size = 'md' }: StatusBadgeProps) {
       style={[
         styles.badge,
         isSmall && styles.badgeSm,
-        { backgroundColor: config.bg, borderColor: config.border },
+        { backgroundColor: colors[`${tone}Bg`], borderColor: colors[`${tone}Border`] },
       ]}
     >
-      <View style={[styles.dot, isSmall && styles.dotSm, { backgroundColor: config.dot }]} />
-      <Text style={[styles.text, isSmall && styles.textSm, { color: config.text }]}>
-        {config.label}
+      <View style={[styles.dot, isSmall && styles.dotSm, { backgroundColor: textColor }]} />
+      <Text style={[styles.text, isSmall && styles.textSm, { color: textColor }]}>
+        {config?.label ?? status}
       </Text>
     </View>
   );
@@ -221,7 +69,8 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs + 1,
-    borderRadius: radius.full,
+    borderRadius: radius.sm,
+    maxWidth: '100%',
     borderWidth: 1,
     alignSelf: 'flex-start',
   },
@@ -241,13 +90,13 @@ const styles = StyleSheet.create({
     borderRadius: 2.5,
   },
   text: {
-    fontSize: 12,
+    ...typography.caption,
+    flexShrink: 1,
     fontWeight: '600',
-    letterSpacing: 0.2,
   },
   textSm: {
     fontSize: 11,
-    letterSpacing: 0.1,
+    lineHeight: 16,
   },
 });
 

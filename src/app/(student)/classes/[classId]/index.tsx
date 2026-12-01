@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -16,7 +15,8 @@ import {
   type ClassDoc,
   type SessionDoc,
 } from '@/features/practicum';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AsyncState } from '@/components/common/AsyncState';
 import EmptyState from '@/components/common/EmptyState';
@@ -25,6 +25,7 @@ import { mapFirestoreReadError } from '@/utils/errors';
 import { formatSessionDateTime } from '@/utils/format';
 
 export default function StudentClassDetailScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { classId } = useLocalSearchParams<{ classId: string }>();
 
@@ -149,7 +150,7 @@ export default function StudentClassDetailScreen() {
         >
           <View />
         </AsyncState>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backText}>← Kembali ke Beranda</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -159,11 +160,11 @@ export default function StudentClassDetailScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backText}>← Kembali ke Beranda</Text>
         </TouchableOpacity>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>{classData.name}</Text>
+          <Text accessibilityRole="header" style={styles.title}>{classData.name}</Text>
           <View style={styles.codeBadge}>
             <Text style={styles.codeText}>{classData.code}</Text>
           </View>
@@ -182,10 +183,10 @@ export default function StudentClassDetailScreen() {
         keyExtractor={(item, index) => `${item.id}_${index}`}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
-          <Text style={styles.sectionHeader}>Daftar Sesi Praktikum ({sessions.length})</Text>
+          <Text accessibilityRole="header" style={styles.sectionHeader}>Daftar Sesi Praktikum ({sessions.length})</Text>
         }
         renderItem={({ item }) => (
-          <TouchableOpacity
+          <TouchableOpacity accessibilityRole="button"
             style={styles.sessionCard}
             onPress={() => router.push({ pathname: '/(student)/sessions/[sessionId]', params: { sessionId: item.id } })}
             activeOpacity={0.7}
@@ -216,7 +217,7 @@ export default function StudentClassDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -228,12 +229,16 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   header: {
+    ...contentColumn,
     padding: spacing.md,
     backgroundColor: colors.card,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   backButton: {
+    alignSelf: 'flex-start',
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
     marginBottom: spacing.xs,
   },
   backText: {
@@ -248,8 +253,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '700',
+    ...typography.screenTitle,
     color: colors.text,
     flex: 1,
   },
@@ -277,23 +281,16 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   listContent: {
+    ...contentColumn,
     padding: spacing.md,
     flexGrow: 1,
   },
   sectionHeader: {
-    fontSize: 16,
-    fontWeight: '600',
+    ...typography.sectionTitle,
     color: colors.text,
     marginBottom: spacing.sm,
   },
-  sessionCard: {
-    backgroundColor: colors.card,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
+  sessionCard: { ...panelStyle(colors), marginBottom: spacing.sm },
   sessionCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -327,4 +324,4 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '500',
   },
-});
+}));

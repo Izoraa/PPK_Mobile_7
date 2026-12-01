@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   FlatList,
-  StyleSheet,
   Switch,
   Text,
   TouchableOpacity,
@@ -19,9 +18,12 @@ import {
   toggleLaboratoryActive,
 } from '@/features/coordinator/coordinatorService';
 import type { LaboratoryDoc, ServiceResultError } from '@/features/coordinator/types';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
 
 export default function CoordinatorLaboratoriesScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const [laboratories, setLaboratories] = useState<LaboratoryDoc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -100,7 +102,7 @@ export default function CoordinatorLaboratoriesScreen() {
         </TouchableOpacity>
         <View style={styles.headerTop}>
           <View style={styles.headerTitleContainer}>
-            <Text style={styles.title}>Manajemen Ruang Lab</Text>
+            <Text accessibilityRole="header" style={styles.title}>Manajemen Ruang Lab</Text>
             <Text style={styles.subtitle}>
               Satu ruang fisik bebas digunakan oleh banyak mata kuliah berbeda.
             </Text>
@@ -165,7 +167,7 @@ export default function CoordinatorLaboratoriesScreen() {
                       value={item.isActive}
                       onValueChange={() => handleToggleActive(item)}
                       disabled={isToggling}
-                      trackColor={{ false: '#CBD5E1', true: colors.primary }}
+                      trackColor={{ false: colors.borderStrong, true: colors.primary }}
                     />
                   </View>
                 </View>
@@ -235,17 +237,19 @@ export default function CoordinatorLaboratoriesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: {
+    ...contentColumn,
     padding: spacing.md,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  backLink: { alignSelf: 'flex-start', paddingVertical: spacing.xs, marginBottom: spacing.xs },
+  backLink: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignSelf: 'flex-start', paddingVertical: spacing.xs, marginBottom: spacing.xs },
   backLinkText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   headerTop: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -253,9 +257,10 @@ const styles = StyleSheet.create({
   },
   headerTitleContainer: {
     flex: 1,
+    flexBasis: 160,
     marginRight: spacing.xs,
   },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 2, lineHeight: 18 },
   addButton: {
     backgroundColor: colors.primary,
@@ -265,9 +270,9 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
   },
-  addButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
   inlineErrorBanner: {
     marginHorizontal: spacing.md,
     marginTop: spacing.sm,
@@ -278,15 +283,8 @@ const styles = StyleSheet.create({
     borderColor: colors.dangerBorder,
   },
   inlineErrorText: { color: colors.dangerText, fontSize: 13 },
-  listContent: { padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
+  listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
+  card: panelStyle(colors),
   cardInactive: {
     opacity: 0.72,
     backgroundColor: colors.neutralBg,
@@ -295,10 +293,10 @@ const styles = StyleSheet.create({
   geotagBadge: {
     width: 36,
     height: 36,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -330,23 +328,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
-    borderRadius: radius.full,
+    borderRadius: radius.md,
   },
   divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.sm },
-  cardFooter: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
+  cardFooter: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm },
   editBtn: {
-    minHeight: 38,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
   editBtnText: { fontSize: 13, color: colors.primary, fontWeight: '700' },
   deleteBtn: {
-    minHeight: 38,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -356,4 +354,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   deleteBtnText: { fontSize: 13, color: colors.dangerText, fontWeight: '700' },
-});
+}));

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { Picker } from '@expo/ui/community/picker';
 
 import {
@@ -8,7 +8,8 @@ import {
   subscribeCoordinators,
 } from '@/features/coordinator/coordinatorService';
 import type { CoordinatorClassDoc, CoordinatorUserItem } from '@/features/coordinator/types';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { spacing, typography } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle, fieldStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 import {
   buildAssistantRowsFromCsv,
@@ -20,6 +21,8 @@ import { BulkStagingLayout } from '../components/BulkStagingLayout';
 import type { BulkAssistantRowData, BulkStagedRow, RowDecision } from '../types';
 
 export default function BulkAssistantsScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
   const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
@@ -153,7 +156,7 @@ export default function BulkAssistantsScreen() {
       }
       configSection={
         <View style={styles.configCard}>
-          <Text style={styles.configTitle}>Kelas Tujuan Default</Text>
+          <Text accessibilityRole="header" style={styles.configTitle}>Kelas Tujuan Default</Text>
           <Text style={styles.configHint}>
             Digunakan bila baris CSV tidak mengisi kode kelas atau saat menambah baris manual.
           </Text>
@@ -255,32 +258,14 @@ export default function BulkAssistantsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  configCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.xs,
-    ...shadows.sm,
-  },
-  configTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+const useStyles = createThemedStyles((colors) => ({
+  configCard: { ...panelStyle(colors), gap: spacing.sm },
+  configTitle: { ...typography.sectionTitle, color: colors.text },
   configHint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   rowFields: { gap: spacing.xs },
   fieldGroup: { gap: 4 },
   rowTwo: { flexDirection: 'row', gap: spacing.sm },
   half: { flex: 1 },
   subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm + 4,
-    paddingVertical: spacing.xs + 2,
-    minHeight: 42,
-    fontSize: 14,
-    color: colors.text,
-  },
-});
+  input: fieldStyle(colors),
+}));

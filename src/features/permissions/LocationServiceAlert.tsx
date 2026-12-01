@@ -1,6 +1,7 @@
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles } from '@/theme/styles';
 
 interface LocationServiceAlertProps {
   onRetry: () => void;
@@ -8,6 +9,7 @@ interface LocationServiceAlertProps {
 }
 
 export function LocationServiceAlert({ onRetry, isChecking = false }: LocationServiceAlertProps) {
+  const styles = useStyles();
   const handleOpenSettings = async () => {
     try {
       if (Platform.OS === 'android') {
@@ -22,7 +24,7 @@ export function LocationServiceAlert({ onRetry, isChecking = false }: LocationSe
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <Text style={styles.title}>Layanan Lokasi (GPS) Tidak Aktif</Text>
+        <Text accessibilityRole="header" style={styles.title}>Layanan Lokasi (GPS) Tidak Aktif</Text>
       </View>
 
       <Text style={styles.description}>
@@ -64,19 +66,14 @@ export function LocationServiceAlert({ onRetry, isChecking = false }: LocationSe
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: '#FEDF89',
+    borderColor: colors.warningBorder,
     gap: spacing.sm,
-    shadowColor: '#F79009',
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
   },
   headerRow: {
     flexDirection: 'row',
@@ -84,9 +81,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#B54708',
+    ...typography.sectionTitle,
+    color: colors.warningText,
   },
   description: {
     fontSize: 14,
@@ -94,22 +90,22 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   warningBox: {
-    backgroundColor: '#FFFAEB',
+    backgroundColor: colors.warningBg,
     borderRadius: radius.md,
     padding: spacing.md,
     borderLeftWidth: 3,
-    borderLeftColor: '#F79009',
+    borderLeftColor: colors.warning,
     marginVertical: spacing.xs,
   },
   warningTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#B54708',
+    color: colors.warningText,
     marginBottom: 2,
   },
   warningText: {
     fontSize: 13,
-    color: '#7A2E0E',
+    color: colors.warningText,
     lineHeight: 18,
   },
   guideText: {
@@ -124,22 +120,22 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     flex: 1.3,
-    minHeight: 46,
-    backgroundColor: '#0D21A1', // brand blue
+    minHeight: dimensions.touchTarget,
+    backgroundColor: colors.primary,
     borderRadius: radius.md,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
   },
   primaryButtonText: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
   },
   secondaryButton: {
     flex: 1,
-    minHeight: 46,
+    minHeight: dimensions.touchTarget,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     justifyContent: 'center',
@@ -157,4 +153,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-});
+}));

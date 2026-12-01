@@ -5,12 +5,10 @@ import { Link } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -20,24 +18,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { register, signOutAfterRegistration } from '@/features/auth/authService';
 import { getActiveProfileAccount, saveRegistrationProfile, type ProfileStatus } from '@/features/auth/profileService';
 import { validateProfile, validateRegistration } from '@/features/auth/validation';
-import { spacing } from '@/theme';
+import { dimensions, radius, spacing, typography } from '@/theme';
+import { createThemedStyles, fieldStyle, panelStyle, usePalette } from '@/theme/styles';
+import { AuthBrand } from './AuthBrand';
 import type { AppErrorCode, Role } from '@/types';
 
 const roleOptions: { value: Role; label: string }[] = [
   { value: 'student', label: 'Praktikan' },
   { value: 'assistant', label: 'Asisten praktikum' },
 ];
-
-const brand = {
-  blue: '#0D21A1',
-  yellow: '#EEC643',
-  white: '#FFFFFF',
-  ink: '#101828',
-  muted: '#667085',
-  border: '#D9DEEA',
-  error: '#B42318',
-  errorBg: '#FEF3F2',
-};
 
 const profileStatusMessages: Record<ProfileStatus, string> = {
   student: 'Profil praktikan sudah tersimpan.',
@@ -69,6 +58,8 @@ type RegistrationStep =
   | { kind: 'complete'; status: ProfileStatus };
 
 export default function RegisterScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const [step, setStep] = useState<RegistrationStep>({ kind: 'checking' });
   const [email, setEmail] = useState('');
@@ -197,18 +188,8 @@ export default function RegisterScreen() {
           automaticallyAdjustKeyboardInsets={true}
           showsVerticalScrollIndicator={false}
         >
-          {/* Header Biru dengan Logo di Tengah */}
-          <View style={styles.headerSection}>
-            <Image
-              accessibilityLabel="Logo LabCheckIn"
-              resizeMode="contain"
-              source={require('@/assets/logos/logo_putih.png')}
-              style={styles.logo}
-            />
-          </View>
-
-          {/* Kartu Putih Melengkung Penuh ke Samping & Bawah */}
-          <View style={styles.bottomCard}>
+          <AuthBrand />
+          <View style={styles.card}>
             <View style={styles.heading}>
               <Text accessibilityRole="header" style={[styles.title, fontsLoaded && styles.poppins]}>
                 {step.kind === 'profile' ? 'Lengkapi profil' : 'Buat akun'}
@@ -221,7 +202,7 @@ export default function RegisterScreen() {
             </View>
 
             {step.kind === 'checking' && (
-              <ActivityIndicator accessibilityLabel="Memeriksa profil" color={brand.blue} style={styles.loader} />
+              <ActivityIndicator accessibilityLabel="Memeriksa profil" color={colors.primary} style={styles.loader} />
             )}
 
             {step.kind === 'complete' && (
@@ -267,7 +248,6 @@ export default function RegisterScreen() {
                   </Text>
                 )}
 
-                {/* Garis Pembatas */}
                 <View style={styles.divider} />
 
                 <View style={styles.field}>
@@ -278,7 +258,7 @@ export default function RegisterScreen() {
                     editable={!isSubmitting}
                     onChangeText={setName}
                     placeholder="Masukkan nama lengkap"
-                    placeholderTextColor="#98A2B3"
+                    placeholderTextColor={colors.textMuted}
                     style={[styles.input, fontsLoaded && styles.inter]}
                     value={name}
                   />
@@ -294,7 +274,7 @@ export default function RegisterScreen() {
                     keyboardType="number-pad"
                     onChangeText={setStudentNumber}
                     placeholder="Masukkan NIM"
-                    placeholderTextColor="#98A2B3"
+                    placeholderTextColor={colors.textMuted}
                     style={[styles.input, fontsLoaded && styles.inter]}
                     value={studentNumber}
                   />
@@ -311,7 +291,7 @@ export default function RegisterScreen() {
                     keyboardType="email-address"
                     onChangeText={setEmail}
                     placeholder="nama@email.com"
-                    placeholderTextColor="#98A2B3"
+                    placeholderTextColor={colors.textMuted}
                     style={[styles.input, fontsLoaded && styles.inter, step.kind === 'profile' && styles.readOnlyInput]}
                     value={step.kind === 'profile' ? step.email : email}
                   />
@@ -329,7 +309,7 @@ export default function RegisterScreen() {
                         editable={!isSubmitting}
                         onChangeText={setPassword}
                         placeholder="Buat kata sandi"
-                        placeholderTextColor="#98A2B3"
+                        placeholderTextColor={colors.textMuted}
                         secureTextEntry
                         style={[styles.input, fontsLoaded && styles.inter]}
                         value={password}
@@ -347,7 +327,7 @@ export default function RegisterScreen() {
                         onChangeText={setPasswordConfirmation}
                         onSubmitEditing={submitRegistration}
                         placeholder="Ulangi kata sandi"
-                        placeholderTextColor="#98A2B3"
+                        placeholderTextColor={colors.textMuted}
                         returnKeyType="go"
                         secureTextEntry
                         style={[styles.input, fontsLoaded && styles.inter]}
@@ -379,7 +359,7 @@ export default function RegisterScreen() {
                 onPress={submitRegistration}
                 style={({ pressed }) => [styles.submitButton, pressed && !isSubmitting && styles.pressed]}
               >
-                {isSubmitting && <ActivityIndicator color={brand.yellow} />}
+                {isSubmitting && <ActivityIndicator color={colors.onPrimary} />}
                 <Text style={[styles.submitLabel, fontsLoaded && styles.interMedium]}>
                   {isSubmitting ? 'Memproses…' : step.kind === 'credentials' ? 'Daftar' : profileSubmitLabel}
                 </Text>
@@ -398,180 +378,79 @@ export default function RegisterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#0D21A1',
-  },
-  body: {
-    flex: 1,
-  },
+const useStyles = createThemedStyles((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.background },
+  body: { flex: 1 },
   content: {
-    flexGrow: 1,
-    backgroundColor: '#0D21A1',
-  },
-  headerSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.lg,
-    minHeight: 140,
-  },
-  logo: {
-    width: 120,
-    height: 120,
     alignSelf: 'center',
-  },
-  bottomCard: {
-    flex: 1,
-    backgroundColor: brand.white,
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    paddingHorizontal: 24,
-    paddingTop: 32,
-    paddingBottom: 60, // ruang ekstra di bawah agar nyaman di-scroll saat keyboard aktif
-    gap: spacing.md,
     width: '100%',
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 6,
+    maxWidth: dimensions.formWidth,
+    padding: spacing.lg,
+    gap: spacing.lg,
   },
-  heading: {
-    gap: spacing.xs,
-    marginBottom: spacing.xs,
-  },
-  title: {
-    color: '#0D21A1',
-    fontSize: 24,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  description: {
-    color: brand.muted,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
-  poppins: {
-    fontFamily: 'Poppins_600SemiBold',
-  },
-  inter: {
-    fontFamily: 'Inter_400Regular',
-  },
-  interMedium: {
-    fontFamily: 'Inter_500Medium',
-  },
-  formFields: {
-    gap: spacing.md,
-  },
-  field: {
-    gap: spacing.xs,
-  },
-  label: {
-    color: brand.ink,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  helperText: {
-    color: brand.muted,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  roleRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
+  card: { ...panelStyle(colors), padding: spacing.lg, gap: spacing.md },
+  heading: { gap: spacing.xs, marginBottom: spacing.xs },
+  title: { ...typography.screenTitle, color: colors.text },
+  description: { ...typography.body, color: colors.textMuted },
+  poppins: { fontFamily: 'Poppins_600SemiBold' },
+  inter: { fontFamily: 'Inter_400Regular' },
+  interMedium: { fontFamily: 'Inter_500Medium' },
+  formFields: { gap: spacing.md },
+  field: { gap: spacing.xs },
+  label: { ...typography.control, color: colors.text },
+  helperText: { ...typography.body, color: colors.textMuted },
+  roleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   roleOption: {
-    flex: 1,
-    minHeight: 46,
+    flexGrow: 1,
+    flexBasis: 112,
+    minHeight: dimensions.touchTarget,
     justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
     alignItems: 'center',
+    padding: spacing.sm,
     borderWidth: 1,
-    borderColor: brand.border,
-    borderRadius: 10,
-    backgroundColor: brand.white,
+    borderColor: colors.borderStrong,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
   },
-  selectedRoleOption: {
-    borderColor: brand.blue,
-    backgroundColor: '#FFF9E5',
-  },
-  roleLabel: {
-    color: brand.muted,
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  selectedRoleLabel: {
-    color: brand.blue,
-  },
-  divider: {
-    height: 2,
-    backgroundColor: '#0D21A1',
-    marginVertical: spacing.xs,
-  },
-  input: {
-    minHeight: 50,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderColor: brand.border,
-    borderRadius: 10,
-    backgroundColor: brand.white,
-    color: brand.ink,
-    fontSize: 15,
-  },
-  readOnlyInput: {
-    backgroundColor: '#F2F4F7',
-    color: brand.muted,
-  },
+  selectedRoleOption: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
+  roleLabel: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
+  selectedRoleLabel: { color: colors.primary, fontWeight: '700' },
+  divider: { height: 1, backgroundColor: colors.border },
+  input: fieldStyle(colors),
+  readOnlyInput: { backgroundColor: colors.disabledBg, color: colors.disabledText },
   error: {
-    color: brand.error,
-    backgroundColor: brand.errorBg,
-    borderRadius: 10,
+    ...typography.body,
+    color: colors.dangerText,
+    backgroundColor: colors.dangerBg,
+    borderRadius: radius.sm,
     padding: spacing.md,
-    fontSize: 14,
-    lineHeight: 20,
   },
   statusMessage: {
-    color: brand.ink,
-    backgroundColor: '#F5F7FD',
-    padding: spacing.lg,
-    borderRadius: 12,
-    fontSize: 15,
-  },
-  loader: {
-    marginVertical: spacing.md,
-  },
-  submitButton: {
-    minHeight: 52,
+    ...typography.body,
+    color: colors.infoText,
+    backgroundColor: colors.infoBg,
+    borderRadius: radius.sm,
     padding: spacing.md,
-    borderRadius: 12,
-    backgroundColor: brand.blue,
+  },
+  loader: { marginVertical: spacing.md },
+  submitButton: {
+    minHeight: dimensions.touchTarget,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
-    marginTop: spacing.xs,
   },
-  submitLabel: {
-    color: brand.white,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  pressed: {
-    opacity: 0.85,
-  },
+  submitLabel: { ...typography.control, color: colors.onPrimary, textAlign: 'center', flexShrink: 1 },
+  pressed: { opacity: 0.85 },
   backLink: {
-    color: brand.muted,
-    fontSize: 14,
-    fontWeight: '500',
+    ...typography.body,
+    minHeight: dimensions.touchTarget,
+    color: colors.textMuted,
     paddingVertical: spacing.sm,
     textAlign: 'center',
   },
-  backLinkHighlight: {
-    color: brand.blue,
-    fontWeight: '700',
-  },
-});
+  backLinkHighlight: { color: colors.primary, fontWeight: '700' },
+}));

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Picker } from '@expo/ui/community/picker';
 
 import {
@@ -8,7 +8,8 @@ import {
   subscribeLaboratories,
 } from '@/features/coordinator/coordinatorService';
 import type { CoordinatorClassDoc, LaboratoryDoc } from '@/features/coordinator/types';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle, fieldStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 import {
   buildClassRowsFromCsv,
@@ -20,6 +21,8 @@ import { BulkStagingLayout } from '../components/BulkStagingLayout';
 import type { BulkClassRowData, BulkStagedRow, RowDecision } from '../types';
 
 export default function BulkClassesScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
   const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
   const [existingClasses, setExistingClasses] = useState<CoordinatorClassDoc[]>([]);
@@ -188,7 +191,7 @@ export default function BulkClassesScreen() {
       }
       configSection={
         <View style={styles.configCard}>
-          <Text style={styles.configTitle}>Pengaturan Default Mata Kuliah & Kebijakan</Text>
+          <Text accessibilityRole="header" style={styles.configTitle}>Pengaturan Default Mata Kuliah & Kebijakan</Text>
           <Text style={styles.configHint}>
             Nilai ini otomatis mengisi kolom yang kosong saat impor CSV atau tambah baris manual.
           </Text>
@@ -209,7 +212,7 @@ export default function BulkClassesScreen() {
             <Switch
               value={enforceSingleCourse}
               onValueChange={setEnforceSingleCourse}
-              trackColor={{ false: '#CBD5E1', true: colors.primary }}
+              trackColor={{ false: colors.borderStrong, true: colors.primary }}
             />
           </View>
 
@@ -357,17 +360,9 @@ export default function BulkClassesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  configCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-    ...shadows.sm,
-  },
-  configTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+const useStyles = createThemedStyles((colors) => ({
+  configCard: { ...panelStyle(colors), gap: spacing.sm },
+  configTitle: { ...typography.sectionTitle, color: colors.text },
   configHint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   fieldGroup: { gap: 4 },
   rowFields: { gap: spacing.xs },
@@ -375,27 +370,17 @@ const styles = StyleSheet.create({
   half: { flex: 1 },
   label: { fontSize: 13, fontWeight: '600', color: colors.text },
   subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm + 4,
-    paddingVertical: spacing.xs + 2,
-    minHeight: 42,
-    fontSize: 14,
-    color: colors.text,
-  },
+  input: fieldStyle(colors),
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   switchLabel: { fontSize: 13, color: colors.text, flex: 1, paddingRight: spacing.sm },
   applyDefaultBtn: {
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   applyDefaultText: { fontSize: 13, fontWeight: '700', color: colors.primary },
-});
+}));

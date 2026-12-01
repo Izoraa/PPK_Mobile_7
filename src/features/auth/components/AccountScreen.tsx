@@ -4,29 +4,19 @@ import { useFonts } from 'expo-font';
 import { getPermissionsAsync } from 'expo-notifications';
 import { Link, Redirect, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { logout } from '@/features/auth/authService';
 import { allowsPushNotifications, supportsPushNotifications } from '@/features/notifications/tokenService';
 import { useApp } from '@/state/AppContext';
-import { spacing } from '@/theme';
-
-const brand = {
-  blue: '#0D21A1',
-  yellow: '#EEC643',
-  white: '#FFFFFF',
-  ink: '#101828',
-  muted: '#667085',
-  border: '#E3E8F2',
-  error: '#B42318',
-  errorBackground: '#FEF3F2',
-  danger: '#D92D20',
-  dangerBorder: '#FDA29B',
-};
+import { dimensions, radius, spacing, typography } from '@/theme';
+import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
 
 export default function AccountScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const { currentUser, clearAuthenticatedUser } = useApp();
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -93,7 +83,6 @@ export default function AccountScreen() {
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
 
         <View style={styles.profileCard}>
-          <View pointerEvents="none" style={styles.profileAccent} />
           <View style={styles.avatar}>
             <Text style={[styles.avatarText, fontsLoaded && styles.poppins]}>{initials || 'L'}</Text>
           </View>
@@ -106,9 +95,8 @@ export default function AccountScreen() {
         </View>
 
         <View style={styles.detailsCard}>
-          <Text style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Informasi pribadi</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Informasi pribadi</Text>
           <View style={styles.detailRow}>
-            <View style={styles.detailMarker} />
             <View style={styles.detailCopy}>
               <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>Nama lengkap</Text>
               <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{currentUser.name}</Text>
@@ -116,7 +104,6 @@ export default function AccountScreen() {
           </View>
           {currentUser.studentNumber ? (
             <View style={styles.detailRow}>
-              <View style={styles.detailMarker} />
               <View style={styles.detailCopy}>
                 <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>NIM</Text>
                 <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{currentUser.studentNumber}</Text>
@@ -124,7 +111,6 @@ export default function AccountScreen() {
             </View>
           ) : null}
           <View style={styles.detailRow}>
-            <View style={styles.detailMarker} />
             <View style={styles.detailCopy}>
               <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>Jenis akun</Text>
               <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{roleLabel}</Text>
@@ -134,11 +120,11 @@ export default function AccountScreen() {
 
         {notificationsDisabled ? (
           <View style={styles.detailsCard}>
-            <Text style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Notifikasi</Text>
+            <Text accessibilityRole="header" style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Notifikasi</Text>
             <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>
               Izinkan notifikasi LabCheckIn di pengaturan perangkat untuk menerima pembaruan praktikum.
             </Text>
-            <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => undefined); }}>
+            <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => undefined); }} style={styles.settingsAction}>
               <Text style={[styles.link, fontsLoaded && styles.interMedium]}>Buka pengaturan</Text>
             </Pressable>
           </View>
@@ -157,7 +143,7 @@ export default function AccountScreen() {
           onPress={handleLogout}
           style={({ pressed }) => [styles.logoutButton, pressed && !isSigningOut && styles.pressed]}
         >
-          {isSigningOut && <ActivityIndicator color={brand.white} />}
+          {isSigningOut && <ActivityIndicator color={colors.onDanger} />}
           <Text style={[styles.logoutLabel, fontsLoaded && styles.interMedium]}>
             {isSigningOut ? 'Sedang keluar...' : 'Keluar dari akun'}
           </Text>
@@ -173,87 +159,82 @@ export default function AccountScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: brand.white },
-  body: { flex: 1, backgroundColor: '#F5F7FD' },
+const useStyles = createThemedStyles((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.surface },
+  body: { flex: 1, backgroundColor: colors.background },
   topBar: {
-    height: 56,
+    minHeight: 56,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: brand.white,
+    padding: spacing.sm,
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E6EAF2',
+    borderBottomColor: colors.border,
   },
-  topBarTitle: { textAlign: 'center', color: brand.blue, fontSize: 18, fontWeight: '600' },
+  topBarTitle: { ...typography.sectionTitle, textAlign: 'center', color: colors.text },
   content: {
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 480,
-    padding: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: 40,
-    gap: spacing.sm,
+    maxWidth: dimensions.formWidth,
+    padding: spacing.md,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
   },
-  heading: { marginBottom: 0 },
-  description: { color: brand.muted, fontSize: 14, lineHeight: 21 },
   poppins: { fontFamily: 'Poppins_600SemiBold' },
   inter: { fontFamily: 'Inter_400Regular' },
   interMedium: { fontFamily: 'Inter_500Medium' },
   profileCard: {
-    minHeight: 154,
-    overflow: 'hidden',
+    ...panelStyle(colors),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     padding: spacing.lg,
-    borderRadius: 20,
-    backgroundColor: brand.blue,
-  },
-  profileAccent: {
-    position: 'absolute',
-    width: 124,
-    height: 124,
-    top: -72,
-    right: -30,
-    borderRadius: 62,
-    backgroundColor: brand.yellow,
   },
   avatar: {
-    width: 66,
-    height: 66,
+    minWidth: 56,
+    minHeight: 56,
+    padding: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 33,
-    backgroundColor: brand.yellow,
-    borderWidth: 3,
-    borderColor: '#FFFFFF80',
+    borderRadius: radius.lg,
+    backgroundColor: colors.primaryLight,
   },
-  avatarText: { color: brand.blue, fontSize: 23, fontWeight: '600' },
-  profileCopy: { flex: 1, gap: spacing.sm },
-  name: { color: brand.white, fontSize: 20, fontWeight: '600' },
-  roleBadge: { alignSelf: 'flex-start', paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20, backgroundColor: brand.yellow },
-  roleText: { color: brand.blue, fontSize: 12, fontWeight: '600' },
-  detailsCard: { gap: spacing.md, padding: spacing.lg, borderRadius: 20, backgroundColor: brand.white, borderWidth: 1, borderColor: brand.border },
-  sectionTitle: { marginBottom: spacing.xs, color: brand.ink, fontSize: 17, fontWeight: '600' },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: '#EEF1F6' },
-  detailMarker: { width: 4, height: 32, borderRadius: 2, backgroundColor: brand.yellow },
-  detailCopy: { flex: 1, gap: 4 },
-  detailLabel: { color: brand.muted, fontSize: 12 },
-  detailValue: { color: brand.ink, fontSize: 15 },
-  error: { color: brand.error, backgroundColor: brand.errorBackground, borderRadius: 10, padding: spacing.md, fontSize: 14, lineHeight: 20 },
-  logoutButton: {
-    minHeight: 52,
+  avatarText: { ...typography.sectionTitle, color: colors.primary },
+  profileCopy: { flex: 1, gap: spacing.xs },
+  name: { ...typography.sectionTitle, color: colors.text },
+  roleBadge: { alignSelf: 'flex-start' },
+  roleText: { ...typography.body, color: colors.textMuted },
+  detailsCard: { ...panelStyle(colors), gap: spacing.sm },
+  sectionTitle: { ...typography.sectionTitle, color: colors.text },
+  detailRow: { paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
+  detailCopy: { gap: spacing.xs },
+  detailLabel: { ...typography.body, color: colors.textMuted },
+  detailValue: { ...typography.control, color: colors.text },
+  error: {
+    ...typography.body,
+    color: colors.dangerText,
+    backgroundColor: colors.dangerBg,
+    borderRadius: radius.md,
     padding: spacing.md,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: brand.danger,
-    backgroundColor: brand.danger,
+  },
+  logoutButton: {
+    minHeight: dimensions.touchTarget,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.dangerAction,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  logoutLabel: { color: brand.white, fontSize: 15, fontWeight: '600' },
-  pressed: { opacity: 0.75 },
-  link: { color: brand.blue, fontSize: 14, fontWeight: '600', paddingVertical: spacing.sm, textAlign: 'center' },
-});
+  logoutLabel: { ...typography.control, color: colors.onDanger, textAlign: 'center', flexShrink: 1 },
+  pressed: { opacity: 0.8 },
+  settingsAction: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: {
+    ...typography.control,
+    minHeight: dimensions.touchTarget,
+    color: colors.primary,
+    paddingVertical: spacing.sm,
+    textAlign: 'center',
+  },
+}));

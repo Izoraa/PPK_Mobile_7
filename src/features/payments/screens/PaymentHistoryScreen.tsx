@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { useApp } from '@/state/AppContext';
-import { colors, radius, spacing } from '@/theme';
+import { spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, topBarStyle, panelStyle } from '@/theme/styles';
 import type { Result } from '@/types';
 
 import {
@@ -30,6 +31,7 @@ export default function PaymentHistoryScreen() {
 }
 
 function PaymentHistoryList({ studentId }: { studentId: string }) {
+  const styles = useStyles();
   const [attempt, setAttempt] = useState(0);
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [loadedCount, setLoadedCount] = useState(0);
@@ -121,6 +123,7 @@ function PaymentHistoryCard({ transaction, readFine, fromCache }: {
   readFine: ReturnType<typeof createHistoryFineReader>;
   fromCache: boolean;
 }) {
+  const styles = useStyles();
   const [fine, setFine] = useState<PaymentHistoryFine | null>();
   const { fineId } = transaction;
 
@@ -161,38 +164,21 @@ function PaymentHistoryCard({ transaction, readFine, fromCache }: {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    minHeight: 56,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  backButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  header: { ...topBarStyle(colors), flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  backButton: { minWidth: dimensions.touchTarget, minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center' },
   backArrow: { color: colors.primary, fontSize: 24 },
   pressed: { opacity: 0.7 },
-  title: { flex: 1, color: colors.primary, fontSize: 18, fontWeight: '700' },
-  list: { padding: spacing.md, paddingBottom: spacing.xl },
+  title: { ...typography.sectionTitle, flex: 1, color: colors.text },
+  list: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },
   separator: { height: spacing.sm },
-  loadMore: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
+  loadMore: { minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
   loadMoreText: { color: colors.primary, fontWeight: '600' },
-  card: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-  },
+  card: { ...panelStyle(colors), gap: spacing.sm },
   sessionTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  amount: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  amount: { ...typography.sectionTitle, color: colors.primary, fontVariant: ['tabular-nums'] },
   detail: { gap: spacing.xs },
   label: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
   value: { color: colors.text, fontSize: 14, lineHeight: 20 },
-});
+}));

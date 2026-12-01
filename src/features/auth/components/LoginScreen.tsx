@@ -5,12 +5,10 @@ import { Link, Redirect } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -21,19 +19,10 @@ import { login, restoreIdentity } from '@/features/auth/authService';
 import { validateCredentials } from '@/features/auth/validation';
 import { useAuthRestoration } from '@/providers/AuthProvider';
 import { useApp } from '@/state/AppContext';
-import { spacing } from '@/theme';
+import { dimensions, radius, spacing, typography } from '@/theme';
+import { createThemedStyles, fieldStyle, panelStyle, usePalette } from '@/theme/styles';
+import { AuthBrand } from './AuthBrand';
 import type { AppErrorCode } from '@/types';
-
-const brand = {
-  blue: '#0D21A1',
-  yellow: '#EEC643',
-  white: '#FFFFFF',
-  ink: '#101828',
-  muted: '#667085',
-  border: '#D9DEEA',
-  error: '#B42318',
-  errorBg: '#FEF3F2',
-};
 
 const loginErrorMessages: Partial<Record<AppErrorCode, string>> = {
   VALIDATION_ERROR: 'Masukkan email yang valid dan isi kata sandi.',
@@ -49,6 +38,8 @@ const profileNotices = {
 };
 
 export default function LoginScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const { currentUser, setAuthenticatedUser } = useApp();
   const { state: restoration } = useAuthRestoration();
   const [fontsLoaded] = useFonts({
@@ -130,8 +121,6 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <View pointerEvents="none" style={styles.yellowShape} />
-      <View pointerEvents="none" style={styles.blueShape} />
       <KeyboardAvoidingView
         style={styles.body}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -144,13 +133,7 @@ export default function LoginScreen() {
           bounces={false}
           showsVerticalScrollIndicator={false}
         >
-          {/* Logo LabCheckIn */}
-          <Image
-            accessibilityLabel="Logo LabCheckIn"
-            resizeMode="contain"
-            source={require('@/assets/logos/logo_LCI.png')}
-            style={styles.logo}
-          />
+          <AuthBrand />
 
           <View style={styles.card}>
             <View style={styles.intro}>
@@ -174,7 +157,7 @@ export default function LoginScreen() {
                 onChangeText={setEmail}
                 onFocus={() => scrollViewRef.current?.scrollTo({ y: 50, animated: true })}
                 placeholder="nama@email.com"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor={colors.textMuted}
                 style={[styles.input, fontsLoaded && styles.inter]}
                 value={email}
               />
@@ -192,7 +175,7 @@ export default function LoginScreen() {
                 onFocus={() => scrollViewRef.current?.scrollTo({ y: 130, animated: true })}
                 onSubmitEditing={submitLogin}
                 placeholder="Masukkan kata sandi"
-                placeholderTextColor="#98A2B3"
+                placeholderTextColor={colors.textMuted}
                 returnKeyType="go"
                 secureTextEntry
                 style={[styles.input, fontsLoaded && styles.inter]}
@@ -219,7 +202,7 @@ export default function LoginScreen() {
               onPress={submitLogin}
               style={({ pressed }) => [styles.submitButton, pressed && !isSubmitting && styles.pressed]}
             >
-              {isSubmitting && <ActivityIndicator color={brand.yellow} />}
+              {isSubmitting && <ActivityIndicator color={colors.onPrimary} />}
               <Text style={[styles.submitLabel, fontsLoaded && styles.interMedium]}>
                 {isSubmitting ? 'Memeriksa akun' : 'Masuk'}
               </Text>
@@ -243,151 +226,61 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#F5F7FD',
-  },
-  yellowShape: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: brand.yellow,
-    top: -160,
-    right: -160,
-  },
-  blueShape: {
-    position: 'absolute',
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    backgroundColor: brand.blue,
-    bottom: -120,
-    left: -120,
-  },
-  body: {
-    flex: 1,
-  },
+const useStyles = createThemedStyles((colors) => ({
+  screen: { flex: 1, backgroundColor: colors.background },
+  body: { flex: 1 },
   content: {
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 460,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.xl,
+    maxWidth: dimensions.formWidth,
+    padding: spacing.lg,
+    gap: spacing.lg,
     flexGrow: 1,
     justifyContent: 'center',
   },
-  logo: {
-    width: 200,
-    height: 200,
-    marginTop: -60,
-    alignSelf: 'center',
-  },
-  card: {
-    gap: spacing.md,
-    padding: spacing.lg,
-    borderRadius: 20,
-    backgroundColor: brand.white,
-    borderWidth: 1,
-    borderColor: '#E6EAF2',
-    shadowColor: brand.blue,
-    shadowOpacity: 0.08,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 3,
-  },
-  intro: {
-    gap: spacing.xs,
-    marginBottom: spacing.sm,
-    alignItems: 'center',
-  },
-  title: {
-    color: brand.ink,
-    fontSize: 24,
-    fontWeight: '600',
-    textAlign: 'center',
-    lineHeight: 32,
-  },
-  subtitle: {
-    color: brand.muted,
-    fontSize: 13,
-    lineHeight: 16,
-    textAlign: 'center',
-  },
-  poppins: {
-    fontFamily: 'Poppins_600SemiBold',
-  },
-  poppinsBold: {
-    fontFamily: 'Poppins_700Bold',
-  },
-  inter: {
-    fontFamily: 'Inter_400Regular',
-  },
-  interMedium: {
-    fontFamily: 'Inter_500Medium',
-  },
-  field: {
-    gap: spacing.sm,
-  },
-  label: {
-    color: brand.ink,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  input: {
-    minHeight: 52,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderColor: brand.border,
-    borderRadius: 10,
-    backgroundColor: brand.white,
-    color: brand.ink,
-    fontSize: 16,
-  },
+  card: { ...panelStyle(colors), gap: spacing.md, padding: spacing.lg },
+  intro: { gap: spacing.xs, marginBottom: spacing.xs },
+  title: { ...typography.screenTitle, color: colors.text },
+  subtitle: { ...typography.body, color: colors.textMuted },
+  poppins: { fontFamily: 'Poppins_600SemiBold' },
+  inter: { fontFamily: 'Inter_400Regular' },
+  interMedium: { fontFamily: 'Inter_500Medium' },
+  field: { gap: spacing.xs },
+  label: { ...typography.control, color: colors.text },
+  input: fieldStyle(colors),
   error: {
-    color: brand.error,
-    backgroundColor: brand.errorBg,
-    borderRadius: 8,
+    ...typography.body,
+    color: colors.dangerText,
+    backgroundColor: colors.dangerBg,
+    borderRadius: radius.sm,
     padding: spacing.md,
-    fontSize: 14,
-    lineHeight: 20,
   },
   submitButton: {
-    minHeight: 54,
-    padding: spacing.md,
-    borderRadius: 10,
-    backgroundColor: brand.blue,
+    minHeight: dimensions.touchTarget,
+    padding: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  submitLabel: {
-    color: brand.white,
-    fontSize: 16,
-    fontWeight: '700',
-  },
+  submitLabel: { ...typography.control, color: colors.onPrimary, textAlign: 'center', flexShrink: 1 },
   notice: {
-    color: brand.blue,
-    fontSize: 14,
-    lineHeight: 20,
+    ...typography.body,
+    color: colors.infoText,
+    backgroundColor: colors.infoBg,
+    borderRadius: radius.sm,
+    padding: spacing.md,
   },
-  pressed: {
-    opacity: 0.82,
-  },
+  pressed: { opacity: 0.82 },
   link: {
-    color: brand.blue,
-    fontSize: 15,
-    fontWeight: '600',
+    ...typography.control,
+    minHeight: dimensions.touchTarget,
+    color: colors.primary,
     paddingVertical: spacing.sm,
     textAlign: 'center',
+    justifyContent: 'center',
   },
-  linkLabel: {
-    color: brand.blue,
-    fontSize: 15,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-});
+  linkLabel: { ...typography.control, color: colors.primary, textAlign: 'center' },
+}));

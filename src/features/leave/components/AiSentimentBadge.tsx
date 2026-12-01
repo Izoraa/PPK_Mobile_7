@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, type Palette } from '@/theme';
+import { usePalette } from '@/theme/styles';
 import type { LeaveAiSentiment } from '../types';
 
 type Props = {
@@ -10,7 +11,7 @@ type Props = {
   compact?: boolean;
 };
 
-function getSentimentConfig(sentiment: LeaveAiSentiment | null | undefined) {
+function getSentimentConfig(sentiment: LeaveAiSentiment | null | undefined, colors: Palette) {
   switch (sentiment) {
     case 'positive':
       return {
@@ -23,7 +24,7 @@ function getSentimentConfig(sentiment: LeaveAiSentiment | null | undefined) {
       return {
         label: 'Sentimen Netral',
         bg: colors.primaryLight,
-        border: '#C7D7FE',
+        border: colors.infoBorder,
         text: colors.primary,
       };
     case 'negative':
@@ -44,7 +45,7 @@ function getSentimentConfig(sentiment: LeaveAiSentiment | null | undefined) {
 }
 
 export function AiSentimentBadge({ sentiment, score, sourceLabel, compact = false }: Props) {
-  const cfg = getSentimentConfig(sentiment);
+  const cfg = getSentimentConfig(sentiment, usePalette());
   const percent =
     typeof score === 'number' && Number.isFinite(score)
       ? ` (${Math.round(score * 100)}%)`
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: spacing.xs + 2,
-    borderRadius: radius.full,
+    borderRadius: radius.sm,
     borderWidth: 1,
   },
   compact: {

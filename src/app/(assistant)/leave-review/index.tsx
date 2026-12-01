@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   FlatList,
   Pressable,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
@@ -17,10 +16,12 @@ import {
   usePendingLeaveReviews,
 } from '@/features/leave-review/hooks';
 import type { LeaveReviewRecord } from '@/features/leave-review/types';
-import { colors, spacing } from '@/theme';
+import { spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn } from '@/theme/styles';
 import { useApp } from '@/state/AppContext';
 
 export default function LeaveReviewQueueScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { currentUser } = useApp();
   const isAssistant = currentUser?.role === 'assistant';
@@ -142,41 +143,41 @@ export default function LeaveReviewQueueScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: {
     flex: 1,
     backgroundColor: colors.background,
   },
   list: {
+    ...contentColumn,
     flexGrow: 1,
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.md,
   },
   header: {
+    ...contentColumn,
     gap: spacing.sm,
     padding: spacing.md,
     paddingBottom: spacing.sm,
   },
   backButton: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
     alignSelf: 'flex-start',
     padding: spacing.xs,
   },
   backArrow: {
-    color: '#2563EB',
+    color: colors.primary,
     fontSize: 28,
     lineHeight: 32,
   },
-  title: {
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: '700',
-  },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: {
     color: colors.textMuted,
     fontSize: 15,
   },
   notice: {
-    color: colors.success,
+    color: colors.successText,
     fontSize: 14,
   },
   separator: {
@@ -185,4 +186,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-});
+}));

@@ -1,6 +1,7 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, radius, spacing } from '@/theme';
+import { Text, View } from 'react-native';
+import { dimensions, radius, spacing, typography } from '@/theme';
+import { createThemedStyles, panelStyle } from '@/theme/styles';
 
 export interface EmptyStateProps {
   title: string;
@@ -8,28 +9,36 @@ export interface EmptyStateProps {
   icon?: string;
 }
 
-export function EmptyState({ title, message, icon = '📂' }: EmptyStateProps) {
+export function EmptyState({ title, message, icon }: EmptyStateProps) {
+  const styles = useStyles();
+
   return (
     <View style={styles.container}>
-      <View style={styles.iconCircle}>
-        <Text style={styles.icon}>{icon}</Text>
-      </View>
-      <Text style={styles.title}>{title}</Text>
+      {icon ? (
+        <View aria-hidden style={styles.iconTile}>
+          <Text style={styles.icon}>{icon}</Text>
+        </View>
+      ) : null}
+      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
       {message ? <Text style={styles.message}>{message}</Text> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
-    padding: spacing.xl,
+    ...panelStyle(colors),
+    width: '100%',
+    maxWidth: dimensions.panelWidth,
+    alignSelf: 'center',
+    padding: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.full,
+  iconTile: {
+    width: dimensions.touchTarget,
+    minHeight: dimensions.touchTarget,
+    borderRadius: radius.md,
     backgroundColor: colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
@@ -39,19 +48,17 @@ const styles = StyleSheet.create({
     fontSize: 24,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    ...typography.sectionTitle,
     color: colors.text,
     textAlign: 'center',
     marginBottom: spacing.xs,
   },
   message: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...typography.body,
     color: colors.textMuted,
     textAlign: 'center',
     maxWidth: 280,
   },
-});
+}));
 
 export default EmptyState;

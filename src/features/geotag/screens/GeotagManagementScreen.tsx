@@ -6,7 +6,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -15,9 +14,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { updateGeotagPoint, useGeotagPoints } from "@/features/geotag";
 import { useApp } from "@/state/AppContext";
-import { colors, radius, shadows, spacing } from "@/theme";
+import { radius, spacing, typography, dimensions } from "@/theme";
+import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle } from "@/theme/styles";
 
 export default function GeotagManagementScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { currentUser } = useApp();
   const geotags = useGeotagPoints();
@@ -116,7 +118,7 @@ export default function GeotagManagementScreen() {
             <Pressable onPress={() => router.back()} style={styles.backLink}>
               <Text style={styles.backText}>← Kembali ke Peta</Text>
             </Pressable>
-            <Text style={styles.title}>Pengaturan Titik Geotag Lab</Text>
+            <Text accessibilityRole="header" style={styles.title}>Pengaturan Titik Geotag Lab</Text>
             <Text style={styles.subtitle}>
               Ubah koordinat dan radius presensi. Perubahan langsung tersinkronisasi ke MapsScreen.
             </Text>
@@ -221,7 +223,7 @@ export default function GeotagManagementScreen() {
                 style={[styles.saveButton, (!fieldsValid || saving) && styles.disabledButton]}
               >
                 {saving ? (
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <Text style={styles.saveText}>Simpan Perubahan Geotag</Text>
                 )}
@@ -242,6 +244,8 @@ function Field({
   label,
   ...inputProps
 }: ComponentProps<typeof TextInput> & { label: string }) {
+  const styles = useStyles();
+  const colors = usePalette();
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -267,6 +271,8 @@ function StatePanel({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  const styles = useStyles();
+  const colors = usePalette();
   return (
     <SafeAreaView style={styles.statePanel}>
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
@@ -282,24 +288,16 @@ function StatePanel({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   keyboardView: { flex: 1 },
-  content: { padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xl },
+  content: { ...contentColumn, padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xl },
   header: { gap: spacing.xs, marginBottom: spacing.xs },
-  backLink: { alignSelf: "flex-start", paddingVertical: spacing.xs },
+  backLink: { minHeight: dimensions.touchTarget, justifyContent: "center", alignSelf: "flex-start", paddingVertical: spacing.xs },
   backText: { color: colors.primary, fontSize: 14, fontWeight: "600" },
-  title: { color: colors.text, fontSize: 22, fontWeight: "700" },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
-  card: {
-    padding: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    gap: spacing.sm,
-    ...shadows.sm,
-  },
+  card: { ...panelStyle(colors), gap: spacing.md },
   sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "700" },
   pointList: { gap: spacing.xs },
   pointButton: {
@@ -328,23 +326,14 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     lineHeight: 32,
   },
-  pointBadgeSelected: { color: "#FFFFFF", backgroundColor: colors.primary },
+  pointBadgeSelected: { color: colors.onPrimary, backgroundColor: colors.primary },
   pointTextWrap: { flex: 1 },
   pointName: { color: colors.text, fontSize: 14, fontWeight: "700" },
   pointMeta: { color: colors.textMuted, fontSize: 12 },
   helpText: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
   field: { gap: spacing.xs },
   label: { color: colors.text, fontSize: 14, fontWeight: "600" },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    color: colors.text,
-    backgroundColor: colors.surface,
-    fontSize: 15,
-  },
+  input: fieldStyle(colors),
   validationText: { color: colors.dangerText, fontSize: 12, lineHeight: 17 },
   noticeBox: {
     padding: spacing.sm,
@@ -359,7 +348,7 @@ const styles = StyleSheet.create({
   noticeText: { color: colors.text, fontSize: 13, lineHeight: 18 },
   retryText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
   saveButton: {
-    minHeight: 48,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     alignItems: "center",
@@ -367,7 +356,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   disabledButton: { opacity: 0.5 },
-  saveText: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+  saveText: { color: colors.onPrimary, fontSize: 15, fontWeight: "700" },
   statePanel: {
     flex: 1,
     alignItems: "center",
@@ -377,4 +366,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   stateText: { color: colors.text, fontSize: 15, textAlign: "center", lineHeight: 22 },
-});
+}));

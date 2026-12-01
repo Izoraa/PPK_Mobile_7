@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -28,7 +27,8 @@ import type {
 } from '@/features/coordinator/types';
 import type { MembershipDoc } from '@/features/practicum';
 import { useApp } from '@/state/AppContext';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 import {
   fetchActiveMembersForClass,
@@ -38,6 +38,8 @@ import {
 import type { TransferStudentSummary } from '../types';
 
 export default function TransferScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const { currentUser } = useApp();
@@ -265,7 +267,7 @@ export default function TransferScreen() {
               <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
                 <Text style={styles.backText}>← Kembali</Text>
               </TouchableOpacity>
-              <Text style={styles.title}>Pemindahan Antar Kelas / Lab</Text>
+              <Text accessibilityRole="header" style={styles.title}>Pemindahan Antar Kelas / Lab</Text>
               <Text style={styles.subtitle}>
                 Pindahkan praktikan atau rotasi penugasan Aslab/Asprak tanpa memindahkan jadwal sesi dan tanpa menghapus riwayat lama.
               </Text>
@@ -299,7 +301,7 @@ export default function TransferScreen() {
             {activeTab === 'students' ? (
               <View style={styles.section}>
                 <View style={styles.card}>
-                  <Text style={styles.cardTitle}>1. Pilih Kelas Asal & Kelas Tujuan</Text>
+                  <Text accessibilityRole="header" style={styles.cardTitle}>1. Pilih Kelas Asal & Kelas Tujuan</Text>
 
                   <View style={styles.fieldGroup}>
                     <Text style={styles.label}>Kelas / Grup Asal</Text>
@@ -334,7 +336,7 @@ export default function TransferScreen() {
 
                 <View style={styles.card}>
                   <View style={styles.rowBetween}>
-                    <Text style={styles.cardTitle}>
+                    <Text accessibilityRole="header" style={styles.cardTitle}>
                       2. Pilih Praktikan ({selectedStudentIds.size}/{members.length})
                     </Text>
                     {members.length > 0 ? (
@@ -405,7 +407,7 @@ export default function TransferScreen() {
                   disabled={!canSubmitStudent}
                 >
                   {studentSubmitting ? (
-                    <ActivityIndicator color="#FFFFFF" />
+                    <ActivityIndicator color={colors.onPrimary} />
                   ) : (
                     <Text style={styles.submitBtnText}>
                       Pindahkan {selectedStudentIds.size} Praktikan
@@ -415,7 +417,7 @@ export default function TransferScreen() {
 
                 {studentSummary ? (
                   <View style={styles.summaryCard}>
-                    <Text style={styles.cardTitle}>Ringkasan Pemindahan Praktikan</Text>
+                    <Text accessibilityRole="header" style={styles.cardTitle}>Ringkasan Pemindahan Praktikan</Text>
                     {studentSummary.error ? (
                       <Text style={styles.errorText}>{studentSummary.error.message}</Text>
                     ) : (
@@ -439,7 +441,7 @@ export default function TransferScreen() {
             ) : (
               <View style={styles.section}>
                 <View style={styles.card}>
-                  <Text style={styles.cardTitle}>1. Jenis Pengampu & Metode Rotasi</Text>
+                  <Text accessibilityRole="header" style={styles.cardTitle}>1. Jenis Pengampu & Metode Rotasi</Text>
 
                   <View style={styles.pillSwitchRow}>
                     <TouchableOpacity
@@ -515,7 +517,7 @@ export default function TransferScreen() {
                 </View>
 
                 <View style={styles.card}>
-                  <Text style={styles.cardTitle}>2. Detail Kelas & Pengampu</Text>
+                  <Text accessibilityRole="header" style={styles.cardTitle}>2. Detail Kelas & Pengampu</Text>
 
                   {(staffMode === 'swap' || roleScope === 'aslab') && (
                     <View style={styles.fieldGroup}>
@@ -622,7 +624,7 @@ export default function TransferScreen() {
                   disabled={!canSubmitStaff}
                 >
                   {staffSubmitting ? (
-                    <ActivityIndicator color="#FFFFFF" />
+                    <ActivityIndicator color={colors.onPrimary} />
                   ) : (
                     <Text style={styles.submitBtnText}>
                       {staffMode === 'swap'
@@ -668,14 +670,14 @@ export default function TransferScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   keyboardView: { flex: 1 },
-  scrollContent: { padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md },
+  scrollContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md },
   header: { gap: spacing.xs },
-  backButton: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
+  backButton: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignSelf: 'flex-start', paddingVertical: spacing.xs },
   backText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: { fontSize: 13, color: colors.textMuted, lineHeight: 19 },
   tabSwitch: {
     flexDirection: 'row',
@@ -687,17 +689,16 @@ const styles = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabBtnActive: {
     backgroundColor: colors.primary,
-    ...shadows.sm,
   },
   tabBtnText: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
-  tabBtnTextActive: { color: '#FFFFFF', fontWeight: '700' },
+  tabBtnTextActive: { color: colors.onPrimary, fontWeight: '700' },
   ruleNotice: {
     backgroundColor: colors.accentLight,
     borderWidth: 1,
@@ -705,29 +706,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: spacing.sm + 2,
   },
-  ruleNoticeText: { fontSize: 12, color: '#713F12', lineHeight: 18 },
+  ruleNoticeText: { fontSize: 12, color: colors.warningText, lineHeight: 18 },
   section: { gap: spacing.md },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-    ...shadows.sm,
-  },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  card: { ...panelStyle(colors), gap: spacing.sm },
+  cardTitle: { ...typography.sectionTitle, color: colors.text },
   fieldGroup: { gap: 4 },
   label: { fontSize: 13, fontWeight: '600', color: colors.text },
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm + 4,
-    minHeight: 44,
-    color: colors.text,
-  },
+  input: fieldStyle(colors),
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   linkText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   mutedText: { fontSize: 13, color: colors.textMuted, lineHeight: 18 },
@@ -761,14 +746,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
-  checkboxMark: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  checkboxMark: { color: colors.onPrimary, fontSize: 13, fontWeight: '800' },
   memberInfo: { flex: 1 },
   memberName: { fontSize: 14, fontWeight: '700', color: colors.text },
   memberNim: { fontSize: 12, color: colors.textMuted },
-  pillSwitchRow: { flexDirection: 'row', gap: spacing.xs },
+  pillSwitchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   choicePill: {
     flex: 1,
-    minHeight: 38,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -784,13 +769,13 @@ const styles = StyleSheet.create({
   submitBtn: {
     backgroundColor: colors.primary,
     borderRadius: radius.md,
-    minHeight: 48,
+    minHeight: dimensions.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
   },
   disabledBtn: { opacity: 0.5 },
-  submitBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  submitBtnText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
   summaryCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -824,4 +809,4 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   errorText: { fontSize: 13, color: colors.dangerText },
-});
+}));

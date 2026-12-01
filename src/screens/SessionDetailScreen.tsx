@@ -4,7 +4,6 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -20,12 +19,14 @@ import { StatusBadge } from "../components/common/StatusBadge";
 import { AttendanceList } from "../components/session/AttendanceList";
 import { SessionControl } from "../components/session/SessionControl";
 import { useApp } from "../state/AppContext";
-import { colors, radius, spacing, shadows } from "../theme";
+import { radius, spacing, typography, dimensions } from "@/theme";
+import { createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
 import { mapFirestoreReadError } from "../utils/errors";
 import { formatDate, timestampToDate } from "../utils/format";
 import { StudentSessionActions } from "./StudentSessionActions";
 
 export default function SessionDetailScreen() {
+  const styles = useStyles();
   const router = useRouter();
   const { currentUser } = useApp();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
@@ -344,16 +345,16 @@ export default function SessionDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, padding: spacing.md, gap: spacing.md },
+  content: { ...contentColumn, flexGrow: 1, padding: spacing.md, gap: spacing.md },
   actions: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
   button: {
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     justifyContent: "center",
     paddingVertical: spacing.xs + 2,
     paddingHorizontal: spacing.md,
@@ -364,24 +365,17 @@ const styles = StyleSheet.create({
   },
   buttonLabel: { color: colors.text, fontSize: 13, fontWeight: "600" },
   editButton: {
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     justifyContent: "center",
     paddingVertical: spacing.xs + 2,
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     backgroundColor: colors.primaryLight,
   },
   editButtonText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
-  details: {
-    padding: spacing.lg,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.sm,
-  },
+  details: { ...panelStyle(colors), padding: spacing.lg },
   detailsHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -391,8 +385,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: colors.text,
-    fontSize: 20,
-    fontWeight: "700",
+    ...typography.screenTitle,
     flex: 1,
     letterSpacing: -0.3,
   },
@@ -422,7 +415,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
-    ...shadows.sm,
   },
   attendanceBtn: {
     backgroundColor: colors.primary,
@@ -433,7 +425,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   actionBtnText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 15,
     fontWeight: "700",
   },
@@ -442,7 +434,7 @@ const styles = StyleSheet.create({
   },
   sheetBackdrop: {
     flex: 1,
-    backgroundColor: "rgba(16, 24, 40, 0.55)",
+    backgroundColor: colors.scrim,
     justifyContent: "flex-end",
   },
   sheetDismissArea: {
@@ -457,10 +449,8 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     height: "75%",
     maxHeight: "88%",
-    minHeight: 350,
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.lg,
-    ...shadows.lg,
   },
   handleBar: {
     width: 44,
@@ -486,6 +476,8 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   sheetCloseButton: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: "center",
     padding: spacing.xs,
   },
   sheetCloseText: {
@@ -497,4 +489,4 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
   },
-});
+}));

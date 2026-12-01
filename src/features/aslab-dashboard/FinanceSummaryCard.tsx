@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette } from '@/theme/styles';
 import { timestampToDate } from '@/utils/format';
 import type { DashboardFine, DashboardPaymentTransaction } from './types';
 
@@ -59,6 +60,7 @@ export function getVisibleFinanceFines(fines: DashboardFine[], visibleCount: num
 }
 
 function StatusTile({ label, value, tone }: { label: string; value: string | number; tone: 'success' | 'warning' | 'danger' | 'primary' }) {
+  const styles = useStyles();
   return (
     <View style={[styles.tile, styles[`tile${tone[0].toUpperCase()}${tone.slice(1)}` as 'tileSuccess' | 'tileWarning' | 'tileDanger' | 'tilePrimary']]}>
       <Text style={styles.value}>{value}</Text>
@@ -68,6 +70,7 @@ function StatusTile({ label, value, tone }: { label: string; value: string | num
 }
 
 function FineDetail({ fine, transactions }: { fine: DashboardFine; transactions: DashboardPaymentTransaction[] }) {
+  const styles = useStyles();
   const linkedTransactions = getLinkedPaymentTransactions(fine, transactions);
   return (
     <View style={styles.detailRow}>
@@ -94,6 +97,8 @@ export function FinanceSummaryCard({
   errorMessage,
   onRetry,
 }: FinanceSummaryCardProps) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [visibleFineCount, setVisibleFineCount] = useState(FINANCE_PAGE_SIZE);
   const paidFines = fines.filter((fine) => fine.status === 'paid');
   const unpaidFines = fines.filter((fine) => fine.status === 'unpaid');
@@ -143,9 +148,9 @@ export function FinanceSummaryCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.neutralBg, borderWidth: 1, borderColor: colors.border, gap: spacing.xs },
-  title: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  title: { ...typography.control, color: colors.text },
   messageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   message: { color: colors.textMuted, fontSize: 12, lineHeight: 17 },
   errorContent: { gap: spacing.xs },
@@ -155,13 +160,13 @@ const styles = StyleSheet.create({
   tileSuccess: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
   tileWarning: { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
   tileDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-  tilePrimary: { backgroundColor: colors.primaryLight, borderColor: '#C7D7FE' },
+  tilePrimary: { backgroundColor: colors.primaryLight, borderColor: colors.infoBorder },
   value: { color: colors.text, fontSize: 16, fontWeight: '800' },
   label: { color: colors.textMuted, fontSize: 10, fontWeight: '700', marginTop: 1 },
   detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingVertical: spacing.xs, borderTopWidth: 1, borderTopColor: colors.border },
   detailText: { flex: 1 },
   sessionTitle: { color: colors.text, fontSize: 12, fontWeight: '700' },
   transactionText: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
-  loadMoreButton: { alignItems: 'center', paddingVertical: spacing.xs },
+  loadMoreButton: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignItems: 'center', paddingVertical: spacing.xs },
   loadMoreText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-});
+}));
