@@ -205,6 +205,7 @@ test('counts attendance and each leave status separately', async () => {
   expect(user.uid).toBe(assistantUid);
   expect(summary).toEqual({
     attendanceCount: 1,
+    lateCount: null,
     pendingLeaveCount: 1,
     approvedLeaveCount: 1,
     rejectedLeaveCount: 1,
@@ -343,6 +344,7 @@ test('updates attendance count and leave status counts in realtime', async () =>
   });
   await expect(leaveUpdate).resolves.toMatchObject({
     attendanceCount: 2,
+    lateCount: null,
     pendingLeaveCount: 0,
     approvedLeaveCount: 2,
     rejectedLeaveCount: 1,
@@ -401,6 +403,7 @@ test('does not call the old session after unsubscribe and follows the new sessio
   expect(oldSessionCallbacks).toBe(callbackCountAfterUnsubscribe);
   await expect(nextSummary).resolves.toMatchObject({
     attendanceCount: 1,
+    lateCount: null,
     pendingLeaveCount: 0,
     approvedLeaveCount: 0,
     rejectedLeaveCount: 0,

@@ -18,12 +18,16 @@ type Props = {
 
 export function SessionLeaveReviewList({ sessionId }: Props) {
   const queue = useSessionPendingLeaveReviews(sessionId);
-  const metadata = useLeaveReviewMetadata(queue.records);
+  const records = !queue.fromCache && queue.status === "ready" ? queue.records : [];
+  const metadata = useLeaveReviewMetadata(records);
   const [selected, setSelected] = useState<LeaveReviewRecord | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const selectedRecord = selected && selected.sessionId === sessionId
+    ? records.find((record) => record.studentId === selected.studentId) ?? null
+    : null;
 
   const status =
-    queue.status === "ready" && queue.records.length === 0
+    queue.status === "ready" && records.length === 0
       ? "empty"
       : queue.status;
 
@@ -49,7 +53,7 @@ export function SessionLeaveReviewList({ sessionId }: Props) {
         emptyMessage="Semua pengajuan izin sesi ini akan muncul di sini, termasuk yang sudah diputuskan."
       >
         <View style={styles.list}>
-          {queue.records.map((record, index) => {
+          {records.map((record, index) => {
             const key = `${record.sessionId}:${record.classId}`;
 
             return (
@@ -68,7 +72,7 @@ export function SessionLeaveReviewList({ sessionId }: Props) {
       </AsyncState>
 
       <LeaveReviewDetail
-        record={selected}
+        record={selectedRecord}
         metadata={
           selected
             ? metadata[`${selected.sessionId}:${selected.classId}`]

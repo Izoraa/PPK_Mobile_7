@@ -1,10 +1,14 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { leaveAiStatusLabels, type LeaveReviewMetadata, type LeaveReviewRecord } from '../types';
 import { colors, radius, spacing, shadows } from '@/theme';
 import { LeaveReviewActions } from './LeaveReviewActions';
+import { AiSentimentBadge } from '@/features/leave/components/AiSentimentBadge';
 import { AiSupportNotice } from '@/features/leave/components/AiSupportNotice';
 import { ClassificationRetryButton } from '@/features/leave/components/ClassificationRetryButton';
+import { analyzeLocalSentiment } from '@/features/leave/sentiment/localSentiment';
+import { useApp } from '@/state/AppContext';
 
 export interface LeaveReviewDetailProps {
   record: LeaveReviewRecord | null;
@@ -30,12 +34,15 @@ function failureMessage(code: string | null) {
 }
 
 export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onError }: LeaveReviewDetailProps) {
+  const { currentUser } = useApp();
   if (!record) return null;
   const aiAvailable = record.ai.status === 'succeeded';
+  const isAssistant = currentUser?.role === 'assistant';
+  const canDecide = isAssistant && record.status === 'pending';
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <SafeAreaView style={styles.backdrop}>
         <Pressable style={styles.dismissArea} onPress={onClose} />
         <View style={styles.sheet}>
           <View style={styles.handleBar} />
@@ -89,22 +96,31 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
                   <Text style={styles.value}>{record.ai.confidence}</Text>
                 </View>
               ) : null}
+              <AiSentimentBadge
+                sentiment={record.ai.sentiment ?? analyzeLocalSentiment(record.reason).sentiment}
+                score={record.ai.sentiment ? record.ai.sentimentScore : null}
+                sourceLabel={record.ai.sentiment ? 'AI Sentimen' : 'Model Lokal'}
+              />
+              {record.ai.sentimentSummary ? (
+                <Text style={styles.meta}>{record.ai.sentimentSummary}</Text>
+              ) : null}
               {record.ai.status === 'failed' && record.ai.errorCode ? (
                 <Text style={styles.metaError}>{failureMessage(record.ai.errorCode)}</Text>
               ) : null}
               {record.ai.classifiedAt ? <Text style={styles.meta}>Diklasifikasikan: {formatDate(record.ai.classifiedAt)}</Text> : null}
-              <ClassificationRetryButton
+              {canDecide ? <ClassificationRetryButton
+                key={`${record.sessionId}:${record.studentId}`}
                 sessionId={record.sessionId}
                 studentId={record.studentId}
                 ai={record.ai}
-              />
+              /> : null}
               <AiSupportNotice />
             </View>
 
-            <LeaveReviewActions record={record} onError={onError} onSuccess={onSuccess} />
+            {canDecide ? <LeaveReviewActions record={record} onError={onError} onSuccess={onSuccess} /> : null}
           </ScrollView>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

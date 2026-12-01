@@ -13,6 +13,7 @@ import { AsyncState } from "@/components/common/AsyncState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { TabBarDivider } from "@/components/TabBarDivider";
 import CoordinatorDashboard from "@/features/coordinator/components/CoordinatorDashboard";
+import MapsScreen from "@/features/geotag/screens/MapsScreen";
 import {
   subscribeClasses,
   subscribeSessions,
@@ -20,28 +21,17 @@ import {
   type SessionDoc,
 } from "@/features/practicum";
 import { useApp } from "@/state/AppContext";
-import { colors, radius, spacing, shadows } from "@/theme";
+import { colors, radius, shadows, spacing } from "@/theme";
 import type { AppErrorCode } from "@/types";
+import { mapFirestoreReadError } from "@/utils/errors";
 
 type LoadStatus = "loading" | "ready" | "error";
 type DataMetadata = { fromCache: boolean; hasPendingWrites: boolean };
 
-function safeError(error: Error): { code: AppErrorCode; retryable: boolean } {
-  const code = "code" in error ? String(error.code) : "";
-  if (code === "permission-denied")
-    return { code: "FORBIDDEN", retryable: false };
-  if (code === "unauthenticated")
-    return { code: "UNAUTHENTICATED", retryable: false };
-  if (code === "unavailable" || code === "deadline-exceeded") {
-    return { code: "NETWORK_ERROR", retryable: true };
-  }
-  return { code: "SERVICE_UNAVAILABLE", retryable: true };
-}
-
-function formatSessionSchedule(startsAt: any, endsAt: any) {
-  if (!startsAt) return "";
-  const start = startsAt?.toDate ? startsAt.toDate() : new Date(startsAt);
-  const end = endsAt?.toDate ? endsAt.toDate() : new Date(endsAt);
+function formatSessionSchedule({ startsAt, endsAt }: SessionDoc) {
+  if (!startsAt || !endsAt) return "Jadwal belum tersedia";
+  const start = startsAt.toDate();
+  const end = endsAt.toDate();
   const dateStr = start.toLocaleDateString("id-ID", {
     weekday: "short",
     day: "numeric",
@@ -58,6 +48,17 @@ function formatSessionSchedule(startsAt: any, endsAt: any) {
     hour12: false,
   });
   return `${dateStr}, ${startTime} - ${endTime}`;
+}
+
+function compareSessionTimes(a: SessionDoc, b: SessionDoc, now: number | null) {
+  if (!a.startsAt || !a.endsAt) return b.startsAt && b.endsAt ? 1 : 0;
+  if (!b.startsAt || !b.endsAt) return -1;
+  const difference = a.startsAt.toMillis() - b.startsAt.toMillis();
+  if (now === null) return difference;
+  const aFuture = a.endsAt.toMillis() >= now;
+  const bFuture = b.endsAt.toMillis() >= now;
+  if (aFuture !== bFuture) return aFuture ? -1 : 1;
+  return aFuture ? difference : -difference;
 }
 
 export default function ScheduleScreen() {
@@ -92,7 +93,7 @@ export default function ScheduleScreen() {
     const onFailure = (loadError: Error) => {
       if (!active || failed) return;
       failed = true;
-      setError(safeError(loadError));
+      setError(mapFirestoreReadError(loadError));
       setStatus("error");
     };
 
@@ -127,7 +128,9 @@ export default function ScheduleScreen() {
                 if (!active || failed) return;
                 sessionLists.set(practicumClass.id, classSessions);
                 const allSessions = [...sessionLists.values()].flat();
-                const unique = Array.from(new Map(allSessions.map((s) => [s.id, s])).values());
+                const unique = Array.from(
+                  new Map(allSessions.map((s) => [s.id, s])).values(),
+                );
                 setSessions(unique);
               },
               onFailure,
@@ -183,7 +186,9 @@ export default function ScheduleScreen() {
               if (!active || failed) return;
               sessionLists.set(practicumClass.id, classSessions);
               const allSessions = [...sessionLists.values()].flat();
-              const unique = Array.from(new Map(allSessions.map((s) => [s.id, s])).values());
+              const unique = Array.from(
+                new Map(allSessions.map((s) => [s.id, s])).values(),
+              );
               setSessions(unique);
             },
             onFailure,
@@ -222,7 +227,7 @@ export default function ScheduleScreen() {
     ? "Belum ada kelas aktif"
     : "Belum terdaftar di kelas praktikum";
   const emptyMessage = isAssistant
-    ? "Buat kelas pertama Anda untuk memulai pengelolaan jadwal dan peserta praktikum."
+    ? "Kelas yang menjadi tanggung jawab Anda akan muncul di sini. Hubungi koordinator jika kelas belum tersedia."
     : "Anda belum terdaftar dalam kelas praktikum apa pun. Hubungi asisten praktikum Anda untuk mendaftarkan akun.";
 
   // Map classId -> ClassDoc untuk lookup nama kelas dan matkul
@@ -232,23 +237,11 @@ export default function ScheduleScreen() {
   const now = Date.now();
   const openSessions = sessions
     .filter((s) => s.status === "open" && !s.isArchived)
-    .sort((a, b) => a.startsAt.toMillis() - b.startsAt.toMillis());
+    .sort((a, b) => compareSessionTimes(a, b, null));
 
   const upcomingSessions = sessions
     .filter((s) => s.status === "not_open" && !s.isArchived)
-    .sort((a, b) => {
-      // Prioritaskan sesi yang waktu selesainya belum lewat
-      const aFuture = a.endsAt.toMillis() >= now;
-      const bFuture = b.endsAt.toMillis() >= now;
-      if (aFuture && !bFuture) return -1;
-      if (!aFuture && bFuture) return 1;
-      // Jika sama-sama masa depan: urutkan yang paling dekat (startsAt naik)
-      if (aFuture && bFuture) {
-        return a.startsAt.toMillis() - b.startsAt.toMillis();
-      }
-      // Jika sama-sama sudah lewat hari ini: urutkan yang paling mendekati waktu sekarang (startsAt turun)
-      return b.startsAt.toMillis() - a.startsAt.toMillis();
-    });
+    .sort((a, b) => compareSessionTimes(a, b, now));
 
   const MAX_SUMMARY_ITEMS = 3;
   // Sisakan slot untuk jadwal mendatang jika ada, agar tidak hanya sesi dibuka saja yang tampil
@@ -266,8 +259,12 @@ export default function ScheduleScreen() {
     const cls = classMap.get(session.classId);
     const classTitle = cls?.name || cls?.course;
     const hintText = isAssistant
-      ? (isOpen ? "Kelola presensi sesi ini →" : "Lihat detail sesi praktikum →")
-      : (isOpen ? "Masuk ke sesi presensi →" : "Lihat detail sesi praktikum →");
+      ? isOpen
+        ? "Kelola presensi sesi ini →"
+        : "Lihat detail sesi praktikum →"
+      : isOpen
+        ? "Masuk ke sesi presensi →"
+        : "Lihat detail sesi praktikum →";
 
     return (
       <TouchableOpacity
@@ -300,7 +297,7 @@ export default function ScheduleScreen() {
           <Text style={styles.sessionSummaryRoom}>Ruang: {session.room}</Text>
           <Text style={styles.sessionSummaryBullet}>•</Text>
           <Text style={styles.sessionSummaryTime}>
-            {formatSessionSchedule(session.startsAt, session.endsAt)}
+            {formatSessionSchedule(session)}
           </Text>
         </View>
 
@@ -311,7 +308,7 @@ export default function ScheduleScreen() {
     );
   };
 
-  if (currentUser.role === 'coordinator') {
+  if (currentUser.role === "coordinator") {
     return (
       <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
         <CoordinatorDashboard />
@@ -327,19 +324,10 @@ export default function ScheduleScreen() {
             <Text style={styles.brandBadgeText}>LABCHECKIN</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            Kelas Praktikum
+            {currentUser.name}
           </Text>
-          <Text style={styles.userName}>{currentUser.name}</Text>
+          <Text style={styles.userName}>{currentUser.studentNumber}</Text>
         </View>
-        {isAssistant ? null : (
-          <TouchableOpacity
-            style={styles.leaveButton}
-            onPress={() => router.push("/(student)/leaves" as never)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.leaveButtonText}>Izin Saya</Text>
-          </TouchableOpacity>
-        )}
       </View>
 
       <AsyncState
@@ -357,7 +345,10 @@ export default function ScheduleScreen() {
           contentContainerStyle={styles.content}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListHeaderComponent={
-            <Text style={styles.sectionHeader}>{sectionTitle}</Text>
+            <>
+              {!isAssistant && <MapsScreen embedded />}
+              <Text style={styles.sectionHeader}>{sectionTitle}</Text>
+            </>
           }
           renderItem={({ item }) => (
             <TouchableOpacity
@@ -399,7 +390,11 @@ export default function ScheduleScreen() {
                     <Text style={styles.subSectionLabel}>Sedang Dibuka</Text>
                   </View>
                   {displayedOpenSessions.map((session, index) =>
-                    renderSummarySessionCard(session, true, `open_${session.id}_${index}`),
+                    renderSummarySessionCard(
+                      session,
+                      true,
+                      `open_${session.id}_${index}`,
+                    ),
                   )}
                 </View>
               )}
@@ -413,7 +408,11 @@ export default function ScheduleScreen() {
                       : "Mendatang Terdekat"}
                   </Text>
                   {displayedUpcomingSessions.map((session, index) =>
-                    renderSummarySessionCard(session, false, `upcoming_${session.id}_${index}`),
+                    renderSummarySessionCard(
+                      session,
+                      false,
+                      `upcoming_${session.id}_${index}`,
+                    ),
                   )}
                 </View>
               )}
@@ -460,11 +459,16 @@ const styles = StyleSheet.create({
   },
   brandBadgeText: {
     color: colors.primary,
-    fontSize: 10,
+    fontSize: 26,
     fontWeight: "800",
     letterSpacing: 1.2,
   },
-  title: { color: colors.text, fontSize: 24, fontWeight: "700", letterSpacing: -0.3 },
+  title: {
+    color: colors.text,
+    fontSize: 24,
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
   userName: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   accountLink: {
     color: colors.primary,
@@ -481,19 +485,6 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontWeight: "600",
     fontSize: 14,
-  },
-  leaveButton: {
-    backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: '#C7D7FE',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.full,
-  },
-  leaveButtonText: {
-    color: colors.primary,
-    fontWeight: "700",
-    fontSize: 13,
   },
   content: {
     flexGrow: 1,
@@ -538,7 +529,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: "#C7D7FE",
   },
   codeText: {
     fontSize: 12,

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -18,25 +18,21 @@ import {
 } from '@/features/leave-review/hooks';
 import type { LeaveReviewRecord } from '@/features/leave-review/types';
 import { colors, spacing } from '@/theme';
+import { useApp } from '@/state/AppContext';
 
 export default function LeaveReviewQueueScreen() {
   const router = useRouter();
-  const queue = usePendingLeaveReviews(true);
+  const { currentUser } = useApp();
+  const isAssistant = currentUser?.role === 'assistant';
+  const queue = usePendingLeaveReviews(isAssistant ? currentUser.id : null);
   const metadata = useLeaveReviewMetadata(queue.records);
   const [selected, setSelected] = useState<LeaveReviewRecord | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const selectedRecord = useMemo(() => {
-    if (!selected) return null;
-    return queue.records.find((record) =>
-      record.sessionId === selected.sessionId && record.studentId === selected.studentId
-    ) ?? selected;
-  }, [queue.records, selected]);
-
-  useEffect(() => {
-    if (!selected || !selectedRecord) return;
-    if (selected !== selectedRecord) setSelected(selectedRecord);
-  }, [selected, selectedRecord]);
+  const selectedRecord = selected && queue.status === 'ready'
+    ? queue.records.find((record) =>
+      record.sessionId === selected.sessionId && record.studentId === selected.studentId) ?? null
+    : null;
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -45,6 +41,20 @@ export default function LeaveReviewQueueScreen() {
       router.replace('/');
     }
   };
+
+  if (!isAssistant) {
+    return (
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+        <View style={styles.header}>
+          <Text accessibilityRole="header" style={styles.title}>Akses dibatasi</Text>
+          <Text style={styles.subtitle}>Review izin hanya tersedia untuk Asprak.</Text>
+          <Pressable onPress={handleBack} accessibilityRole="button" style={styles.backButton}>
+            <Text style={styles.backArrow}>Kembali</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>

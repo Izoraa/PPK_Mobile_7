@@ -1,4 +1,14 @@
-# Kontrak integrasi klasifikasi AI — Sprint 2
+# Klasifikasi izin dan sentimen di LabCheckIn
+
+## Kontrak yang dipakai klien Expo
+
+Segera setelah Firestore mengonfirmasi penyimpanan pengajuan izin, klien mengirim `POST /classify-leave` ke Worker yang dikonfigurasi melalui `EXPO_PUBLIC_LEAVE_AI_API_URL`. Header berisi Firebase ID token sebagai bearer dan `Content-Type: application/json`. Isi permintaan adalah `{ sessionId, studentId }`. Klien memberi waktu 20 detik per permintaan dan mencoba ulang satu kali setelah dua detik jika terjadi kegagalan sementara dan sesi Firebase masih sama. Penyimpanan izin dan keputusan Asprak tetap berjalan saat layanan AI gagal. [Implementasi klien](../src/features/leave/aiService.ts)
+
+Worker menerima permintaan dari Praktikan pemilik pengajuan dengan keanggotaan kelas aktif atau Asprak yang saat ini ditugaskan pada kelas. Worker mengambil alasan yang sudah tersimpan untuk pengajuan berstatus `pending`. Respons HTTP memuat `aiStatus` dan dapat memuat `category`. Klien membaca hasil akhir, termasuk `sentiment`, `sentimentScore`, dan `sentimentSummary`, dari `sessions/{sessionId}/participations/{studentId}.ai`. Model lokal dapat mengisi pratinjau jika hasil server belum tersedia. Asprak memutuskan izin melalui API peninjauan.
+
+Adapter aktif di repositori ada di `cloudflare/leave-ai` dan memakai penyedia model yang dikonfigurasi di Cloudflare. Setiap pengajuan dapat diklaim untuk tiga percobaan, dengan masa pemrosesan 60 detik dan jeda minimal 30 detik sejak percobaan yang gagal dimulai. Praktikan dan Asprak yang berwenang dapat memulai atau mencoba ulang dari detail pengajuan. Jika aplikasi tertutup sebelum permintaan awal sampai ke Worker, pengajuan tetap tersimpan dan klasifikasi bisa dimulai dari detail. [Kontrak dan konfigurasi Worker](../cloudflare/leave-ai/README.md)
+
+## Rancangan Firebase Callable — Sprint 2
 
 Status: **implementasi lokal dengan mock; integrasi live belum diverifikasi**. Callable, validasi hasil, state AI Firestore, timeout, dan retry tersedia di source. Mode mock aktif secara default. Mode live tetap terkunci sampai ID model dan akun provider diverifikasi serta deployment/backend disetujui.
 
@@ -76,7 +86,7 @@ Nilai di atas adalah baseline usulan dari kesepakatan tim; PM perlu mengunci nil
 
 | Item | Status |
 |---|---|
-| Base URL yang diberikan PM | `https://aotianzz.xyz/v1` (belum diverifikasi dengan dokumentasi/request resmi) |
+| Base URL provider upstream | `<provider-base-url>` (dikonfigurasi melalui secret Cloudflare Worker, tidak dicatat di repositori) |
 | API key | **Tidak dicatat di repo atau dokumen.** Key yang dikirim di chat harus dicabut/diganti; simpan pengganti hanya di secret manager backend setelah host diputuskan. |
 | Endpoint path dan metode | Kandidat New API `POST /v1/chat/completions`; belum diuji ke akun pengajar |
 | Header/skema autentikasi | Kandidat `Authorization: Bearer`; belum diuji ke akun pengajar |

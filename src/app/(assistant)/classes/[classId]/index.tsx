@@ -16,15 +16,20 @@ import {
   type ClassDoc,
   type SessionDoc,
 } from '@/features/practicum';
+import { isAssistantOwner } from '@/features/practicum/assistantAccess';
 import { colors, radius, spacing } from '@/theme';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AsyncState } from '@/components/common/AsyncState';
 import EmptyState from '@/components/common/EmptyState';
+import { useApp } from '@/state/AppContext';
 import type { AppErrorCode } from '@/types';
+import { mapFirestoreReadError } from '@/utils/errors';
+import { formatSessionDateTime } from '@/utils/format';
 
 export default function AssistantClassDetailScreen() {
   const router = useRouter();
   const { classId } = useLocalSearchParams<{ classId: string }>();
+  const { currentUser } = useApp();
 
   const [classData, setClassData] = useState<ClassDoc | null>(null);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
@@ -43,6 +48,7 @@ export default function AssistantClassDetailScreen() {
     let active = true;
     let failed = false;
     let classLoaded = false;
+    let classOwned = false;
     let sessionsLoaded = false;
     setStatus('loading');
     setError(null);
@@ -50,15 +56,7 @@ export default function AssistantClassDetailScreen() {
     const fail = (loadError: Error) => {
       if (!active || failed) return;
       failed = true;
-      const code = 'code' in loadError ? String(loadError.code) : '';
-      const mapped = code === 'permission-denied'
-        ? { code: 'FORBIDDEN' as const, retryable: false }
-        : code === 'unauthenticated'
-          ? { code: 'UNAUTHENTICATED' as const, retryable: false }
-          : code === 'unavailable' || code === 'deadline-exceeded'
-            ? { code: 'NETWORK_ERROR' as const, retryable: true }
-            : { code: 'SERVICE_UNAVAILABLE' as const, retryable: true };
-      setError(mapped);
+      setError(mapFirestoreReadError(loadError));
       setStatus('error');
     };
     const fetchClass = async () => {
@@ -67,6 +65,14 @@ export default function AssistantClassDetailScreen() {
         if (!active || failed) return;
         if (snap.exists()) {
           const d = snap.data();
+          if (!isAssistantOwner(currentUser?.role, currentUser?.id, d.assistantId)) {
+            failed = true;
+            setClassData(null);
+            setSessions([]);
+            setError({ code: 'FORBIDDEN', retryable: false });
+            setStatus('error');
+            return;
+          }
           setClassData({
             id: snap.id,
             name: d.name ?? '',
@@ -80,7 +86,11 @@ export default function AssistantClassDetailScreen() {
           });
         } else {
           setClassData(null);
+          classLoaded = true;
+          setStatus('ready');
+          return;
         }
+        classOwned = true;
         setMetadata((previous) => ({
           fromCache: previous.fromCache || snap.metadata.fromCache,
           hasPendingWrites: previous.hasPendingWrites || snap.metadata.hasPendingWrites,
@@ -92,44 +102,37 @@ export default function AssistantClassDetailScreen() {
       }
     };
 
-    const unsubscribe = subscribeSessions(
-      classId,
-      (list) => {
-        if (!active || failed) return;
-        setSessions(list);
-        sessionsLoaded = true;
-        if (classLoaded) setStatus('ready');
-      },
-      fail,
-      (snapshotMetadata) => {
-        if (!active || failed) return;
-        setMetadata((previous) => ({
-          fromCache: previous.fromCache || snapshotMetadata.fromCache,
-          hasPendingWrites: previous.hasPendingWrites || snapshotMetadata.hasPendingWrites,
-        }));
-      },
-    );
-    void fetchClass();
-
-    return () => { active = false; unsubscribe(); };
-  }, [classId, attempt]);
-
-  const sortedSessions = useMemo(() => {
-    const getTime = (s: SessionDoc) => {
-      if (!s.startsAt) return 0;
-      if (typeof (s.startsAt as any).toMillis === 'function') {
-        return (s.startsAt as any).toMillis();
-      }
-      if (typeof (s.startsAt as any).toDate === 'function') {
-        return (s.startsAt as any).toDate().getTime();
-      }
-      if (s.startsAt instanceof Date) {
-        return s.startsAt.getTime();
-      }
-      const parsed = new Date(s.startsAt as any).getTime();
-      return Number.isNaN(parsed) ? 0 : parsed;
+    let unsubscribe = () => {};
+    const subscribeOwnedSessions = () => {
+      unsubscribe = subscribeSessions(
+        classId,
+        (list) => {
+          if (!active || failed) return;
+          setSessions(list);
+          sessionsLoaded = true;
+          if (classLoaded) setStatus('ready');
+        },
+        fail,
+        (snapshotMetadata) => {
+          if (!active || failed) return;
+          setMetadata((previous) => ({
+            fromCache: previous.fromCache || snapshotMetadata.fromCache,
+            hasPendingWrites: previous.hasPendingWrites || snapshotMetadata.hasPendingWrites,
+          }));
+        },
+      );
     };
 
+    const guardedFetchClass = async () => {
+      await fetchClass();
+      if (active && classLoaded && classOwned && !failed) subscribeOwnedSessions();
+    };
+    void guardedFetchClass();
+
+    return () => { active = false; unsubscribe(); };
+  }, [classId, attempt, currentUser?.id, currentUser?.role]);
+
+  const sortedSessions = useMemo(() => {
     return [...sessions].sort((a, b) => {
       const aClosed = a.status === 'closed';
       const bClosed = b.status === 'closed';
@@ -140,21 +143,17 @@ export default function AssistantClassDetailScreen() {
         return aClosed ? 1 : -1;
       }
 
-      const aTime = getTime(a);
-      const bTime = getTime(b);
-
-      // Jika keduanya belum ditutup (not_open atau open):
+      // Sesi yang sedang dibuka didahulukan sebelum pengurutan jadwal.
       if (!aClosed) {
-        // Sesi yang sedang dibuka ditaruh paling atas
         if (a.status === 'open' && b.status !== 'open') return -1;
         if (a.status !== 'open' && b.status === 'open') return 1;
-
-        // Untuk sesama not_open (atau sesama open), urutkan berdasarkan jadwal terdekat (startsAt menaik)
-        return aTime - bTime;
       }
 
       // Jika keduanya sudah ditutup: urutkan dari yang paling baru selesai/ditutup (startsAt menurun)
-      return bTime - aTime;
+      if (!a.startsAt) return b.startsAt ? 1 : 0;
+      if (!b.startsAt) return -1;
+      const difference = a.startsAt.toMillis() - b.startsAt.toMillis();
+      return aClosed ? -difference : difference;
     });
   }, [sessions]);
 
@@ -172,7 +171,7 @@ export default function AssistantClassDetailScreen() {
         >
           <View />
         </AsyncState>
-        <TouchableOpacity onPress={() => router.replace('/' as any)} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.replace('/')} style={styles.backButton}>
           <Text style={styles.backText}>← Kembali ke Jadwal</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -182,7 +181,7 @@ export default function AssistantClassDetailScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.replace('/' as any)} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.replace('/')} style={styles.backButton}>
           <Text style={styles.backText}>← Semua Kelas</Text>
         </TouchableOpacity>
         <View style={styles.titleRow}>
@@ -201,16 +200,8 @@ export default function AssistantClassDetailScreen() {
 
         <View style={styles.actionsRow}>
           <TouchableOpacity
-            style={styles.actionOutlineBtn}
-            onPress={() => router.push(`/(assistant)/classes/${classId}/members` as any)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionOutlineText}>Kelola Peserta</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
             style={styles.actionPrimaryBtn}
-            onPress={() => router.push(`/(assistant)/classes/${classId}/sessions/new` as any)}
+            onPress={() => router.push({ pathname: '/(assistant)/classes/[classId]/sessions/new', params: { classId } })}
             activeOpacity={0.8}
           >
             <Text style={styles.actionPrimaryText}>+ Sesi</Text>
@@ -228,7 +219,7 @@ export default function AssistantClassDetailScreen() {
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.sessionCard}
-            onPress={() => router.push(`/(assistant)/assistant/sessions/${item.id}` as any)}
+            onPress={() => router.push({ pathname: '/(assistant)/assistant/sessions/[sessionId]', params: { sessionId: item.id } })}
             activeOpacity={0.7}
           >
             <View style={styles.sessionCardHeader}>
@@ -237,13 +228,7 @@ export default function AssistantClassDetailScreen() {
             </View>
             <Text style={styles.sessionRoom}>Ruang: {item.room}</Text>
             <Text style={styles.sessionTime}>
-              {item.startsAt?.toDate ? item.startsAt.toDate().toLocaleDateString('id-ID', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-              }) : ''}
+              {formatSessionDateTime(item.startsAt)}
             </Text>
           </TouchableOpacity>
         )}
@@ -322,20 +307,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     marginTop: spacing.md,
-  },
-  actionOutlineBtn: {
-    flex: 1,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    backgroundColor: colors.card,
-  },
-  actionOutlineText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.text,
   },
   actionPrimaryBtn: {
     paddingHorizontal: spacing.md,

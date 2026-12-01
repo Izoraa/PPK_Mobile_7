@@ -6,12 +6,15 @@ import type { AppErrorCode } from '@/types';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-type ApiRequest = {
-  method: 'POST' | 'PATCH' | 'DELETE';
-  body: Record<string, string | null>;
-  successStatus: 200 | 204;
+type TransportRequest = {
   user: User;
-};
+  signal?: AbortSignal;
+} & (
+  | { method: 'GET'; body?: never }
+  | { method: 'POST' | 'PATCH' | 'DELETE'; body: Record<string, unknown> }
+);
+
+type ApiRequest = TransportRequest & { successStatus: 200 | 204 };
 
 const statusCodes = {
   400: 'VALIDATION_ERROR',
@@ -24,6 +27,7 @@ const statusCodes = {
 const serverCodes = [
   ...Object.values(statusCodes),
   'CLASS_ARCHIVED',
+  'LAB_UNAVAILABLE',
   'SESSION_ARCHIVED',
   'NOT_STARTED',
   'SERVICE_UNAVAILABLE',
@@ -40,6 +44,7 @@ type ApiFailure = {
 };
 
 type ApiResult = { ok: true; data: unknown } | ApiFailure;
+type TransportResult = { ok: true; data: { response: Response; body: unknown; requestedAt: number } } | ApiFailure;
 
 const httpErrorCodes: Partial<Record<number, ApiFailure['error']['code']>> = statusCodes;
 const unauthenticated: ApiFailure = {
@@ -47,12 +52,12 @@ const unauthenticated: ApiFailure = {
   error: { code: 'UNAUTHENTICATED', retryable: false },
 };
 
-export async function requestLabCheckInApi(
+export async function requestLabCheckInResponse(
   path: `/api/${string}`,
-  { method, body, successStatus, user }: ApiRequest,
-): Promise<ApiResult> {
-  const baseUrl = process.env.EXPO_PUBLIC_LABCHECKIN_API_URL?.trim().replace(/\/+$/, '');
-  if (!baseUrl || !(/^https:\/\//i.test(baseUrl) || (__DEV__ && /^http:\/\//i.test(baseUrl)))) {
+  { method, body, user, signal }: TransportRequest,
+): Promise<TransportResult> {
+  const baseUrl = getLabCheckInApiBaseUrl();
+  if (!baseUrl) {
     return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: false } };
   }
 
@@ -68,66 +73,51 @@ export async function requestLabCheckInApi(
     };
   }
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<ApiFailure>((resolve) => {
-    timer = setTimeout(() => {
+  if (signal?.aborted) return networkFailure();
+
+  let abortRequest: () => void = () => undefined;
+  const interrupted = new Promise<ApiFailure>((resolve) => {
+    abortRequest = () => {
       resolve(networkFailure());
       controller.abort();
-    }, REQUEST_TIMEOUT_MS);
+    };
   });
+  const timer = setTimeout(abortRequest, REQUEST_TIMEOUT_MS);
+  signal?.addEventListener('abort', abortRequest, { once: true });
 
-  async function send(): Promise<ApiResult> {
+  async function send(): Promise<TransportResult> {
     for (const forceRefresh of [false, true]) {
       if (auth.currentUser !== user) break;
       const idToken = await (forceRefresh ? user.getIdToken(true) : user.getIdToken());
       if (auth.currentUser !== user || controller.signal.aborted) break;
 
-      outcomeUnknown = true;
+      const requestedAt = performance.now();
+      outcomeUnknown = method !== 'GET';
       const response = await fetch(`${baseUrl}${path}`, {
         method,
         headers: {
           Authorization: `Bearer ${idToken}`,
-          'Content-Type': 'application/json',
+          ...(body !== undefined && { 'Content-Type': 'application/json' }),
         },
-        body: JSON.stringify(body),
+        ...(body !== undefined && { body: JSON.stringify(body) }),
         signal: controller.signal,
       });
       if (auth.currentUser !== user || controller.signal.aborted) break;
 
-      outcomeUnknown = response.ok || response.status === 408 || response.status >= 500;
+      const transientError = response.status === 408 || response.status >= 500;
+      outcomeUnknown = method !== 'GET' && (response.ok || transientError);
       // Authentication runs before the route can mutate Firestore.
       if (response.status === 401 && !forceRefresh) continue;
-      if (response.status !== successStatus) {
-        const payload: unknown = await response.json().catch(() => null);
-        if (auth.currentUser !== user || controller.signal.aborted) break;
-        const error = payload && typeof payload === 'object' && 'error' in payload ? payload.error : null;
-        const code = error && typeof error === 'object' && 'code' in error
-          ? serverCodes.find((candidate) => candidate === error.code)
-          : undefined;
-        const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
-          ? error.message
-          : undefined;
-        return {
-          ok: false,
-          error: {
-            code: code ?? httpErrorCodes[response.status] ?? 'SERVICE_UNAVAILABLE',
-            ...(message !== undefined && { message }),
-            retryable: outcomeUnknown || response.status === 429,
-            ...(outcomeUnknown && { outcomeUnknown }),
-          },
-        };
-      }
-
-      const data: unknown = successStatus === 204 ? undefined : await response.json().catch(() => null);
+      const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => null);
       if (auth.currentUser !== user || controller.signal.aborted) break;
-      return { ok: true, data };
+      return { ok: true, data: { response, body: payload, requestedAt } };
     }
 
     return unauthenticated;
   }
 
   try {
-    return await Promise.race([send(), timeout]);
+    return await Promise.race([send(), interrupted]);
   } catch (error) {
     if (error instanceof FirebaseError && [
       'auth/user-token-expired', 'auth/invalid-user-token', 'auth/user-disabled', 'auth/user-not-found',
@@ -137,5 +127,41 @@ export async function requestLabCheckInApi(
     return networkFailure();
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abortRequest);
   }
+}
+
+export async function requestLabCheckInApi(
+  path: `/api/${string}`,
+  { successStatus, ...request }: ApiRequest,
+): Promise<ApiResult> {
+  const result = await requestLabCheckInResponse(path, request);
+  if (!result.ok) return result;
+
+  const { response, body } = result.data;
+  if (response.status === successStatus) return { ok: true, data: body };
+
+  const transientError = response.status === 408 || response.status >= 500;
+  const outcomeUnknown = request.method !== 'GET' && (response.ok || transientError);
+  const error = body && typeof body === 'object' && 'error' in body ? body.error : null;
+  const code = error && typeof error === 'object' && 'code' in error
+    ? serverCodes.find((candidate) => candidate === error.code)
+    : undefined;
+  const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+    ? error.message
+    : undefined;
+  return {
+    ok: false,
+    error: {
+      code: code ?? httpErrorCodes[response.status] ?? 'SERVICE_UNAVAILABLE',
+      ...(message !== undefined && { message }),
+      retryable: outcomeUnknown || transientError || response.status === 429,
+      ...(outcomeUnknown && { outcomeUnknown }),
+    },
+  };
+}
+
+export function getLabCheckInApiBaseUrl(): string | null {
+  const baseUrl = process.env.EXPO_PUBLIC_LABCHECKIN_API_URL?.trim().replace(/\/+$/, '');
+  return baseUrl && (/^https:\/\//i.test(baseUrl) || (__DEV__ && /^http:\/\//i.test(baseUrl))) ? baseUrl : null;
 }

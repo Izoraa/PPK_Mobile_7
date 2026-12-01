@@ -1,0 +1,94 @@
+export type DashboardPeriod = 'day' | 'week' | 'month';
+export type DashboardSource = 'laboratories' | 'classes' | 'sessions' | 'memberships';
+export type DashboardSourceStatus = 'loading' | 'ready' | 'permission-denied' | 'error';
+
+export interface DashboardLaboratory {
+  id: string;
+  name: string;
+  description: string;
+  /** Display-only legacy field; course is resolved from classes by labId. */
+  course: string;
+  latitude: number | null;
+  longitude: number | null;
+  radiusMeters?: number | null;
+  geotagId?: string | null;
+  isActive: boolean;
+}
+
+export interface DashboardClass {
+  id: string;
+  name: string;
+  course: string;
+  labId: string | null;
+  isArchived: boolean;
+}
+
+export interface DashboardSession {
+  id: string;
+  classId: string;
+  labId: string | null;
+  title: string;
+  room: string;
+  status: 'not_open' | 'open' | 'closed' | string;
+  isArchived: boolean;
+  startsAt: unknown;
+  endsAt: unknown;
+}
+
+export interface DashboardMembership {
+  id: string;
+  studentId: string;
+  isActive: boolean;
+}
+
+export interface DashboardSnapshot {
+  laboratories: DashboardLaboratory[];
+  classes: DashboardClass[];
+  sessions: DashboardSession[];
+  memberships: DashboardMembership[];
+  sourceStatus: Record<DashboardSource, DashboardSourceStatus>;
+  sourceErrors: Partial<Record<DashboardSource, string>>;
+}
+
+export type DashboardFinanceSource = 'fines' | 'paymentTransactions';
+export type DashboardFinanceSourceStatus = 'loading' | 'ready' | 'permission-denied' | 'error';
+
+export interface DashboardFine {
+  id: string;
+  studentName: string;
+  sessionTitle: string;
+  labName: string;
+  sessionId: string;
+  labId: string;
+  amount: number;
+  lateMinutes: number;
+  status: 'unpaid' | 'pending' | 'paid' | 'failed' | string;
+  latestOrderId: string | null;
+  createdAt: unknown;
+  paidAt: unknown;
+}
+
+export interface DashboardPaymentTransaction {
+  id: string;
+  orderId: string;
+  fineId: string;
+  sessionId: string;
+  sessionTitle: string;
+  labId: string;
+  amount: number;
+  status: 'pending' | 'success' | 'failed' | string;
+  createdAt: unknown;
+  paidAt: unknown;
+}
+
+export interface DashboardFinanceSnapshot {
+  fines: DashboardFine[];
+  paymentTransactions: DashboardPaymentTransaction[];
+  sourceStatus: Record<DashboardFinanceSource, DashboardFinanceSourceStatus>;
+  sourceErrors: Partial<Record<DashboardFinanceSource, string>>;
+}
+
+export interface JakartaPeriodBounds {
+  start: Date;
+  end: Date;
+}

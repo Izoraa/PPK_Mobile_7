@@ -1,13 +1,15 @@
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 import { useFonts } from 'expo-font';
+import { getPermissionsAsync } from 'expo-notifications';
 import { Link, Redirect, usePreventRemove } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { logout } from '@/features/auth/authService';
+import { allowsPushNotifications, supportsPushNotifications } from '@/features/notifications/tokenService';
 import { useApp } from '@/state/AppContext';
 import { spacing } from '@/theme';
 
@@ -29,8 +31,24 @@ export default function AccountScreen() {
   const { currentUser, clearAuthenticatedUser } = useApp();
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
+  const [notificationsDisabled, setNotificationsDisabled] = useState(false);
   const logoutLocked = useRef(false);
   usePreventRemove(isSigningOut && currentUser !== null);
+
+  useEffect(() => {
+    if (!supportsPushNotifications()) return;
+    let active = true;
+    const readPermission = () => {
+      void getPermissionsAsync().then((settings) => {
+        if (active) setNotificationsDisabled(!allowsPushNotifications(settings));
+      }).catch(() => undefined);
+    };
+    readPermission();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') readPermission();
+    });
+    return () => { active = false; subscription.remove(); };
+  }, []);
 
   async function handleLogout(): Promise<void> {
     if (logoutLocked.current) return;
@@ -113,6 +131,18 @@ export default function AccountScreen() {
             </View>
           </View>
         </View>
+
+        {notificationsDisabled ? (
+          <View style={styles.detailsCard}>
+            <Text style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Notifikasi</Text>
+            <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>
+              Izinkan notifikasi LabCheckIn di pengaturan perangkat untuk menerima pembaruan praktikum.
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => undefined); }}>
+              <Text style={[styles.link, fontsLoaded && styles.interMedium]}>Buka pengaturan</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {logoutFailed && (
           <Text accessibilityRole="alert" style={[styles.error, fontsLoaded && styles.inter]}>

@@ -62,7 +62,7 @@ Sprint 3 melanjutkan aplikasi LabCheckIn yang sudah memiliki pekerjaan
 Sprint 2. Karena itu:
 
 -   Gunakan Firebase Project Sprint 2 yang sudah ditentukan tim:
-    `labcheckin-58c73`.
+    `<firebase-project-id>`.
 -   File `LabCheckIn_Firebase_Team.txt` dari Sprint 2 tetap menjadi
     referensi konfigurasi Firebase client yang sudah dibagikan.
 -   Jangan membuat Firebase Project baru tanpa persetujuan PM.
@@ -260,7 +260,7 @@ token aktif sebelumnya.
 ### 5.4 Firebase, FCM, dan Google Maps
 
 -   Firebase Project yang digunakan tetap project Sprint 2
-    `labcheckin-58c73`.
+    `<firebase-project-id>`.
 -   Firestore tetap menjadi sumber data utama untuk data yang disimpan
     pada Sprint 3.
 -   Push notification menggunakan **Firebase Cloud Messaging (FCM)**

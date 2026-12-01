@@ -8,6 +8,7 @@ export type PracticumErrorCode =
   | 'VALIDATION_ERROR'
   | 'NOT_FOUND'
   | 'CLASS_ARCHIVED'
+  | 'LAB_UNAVAILABLE'
   | 'SESSION_ARCHIVED'
   | 'NOT_STARTED'
   | 'SESSION_STATE_UNCONFIRMED'
@@ -52,8 +53,9 @@ export interface SessionDoc {
   assistantId: string;
   title: string;
   room: string;
-  startsAt: Timestamp;
-  endsAt: Timestamp;
+  labId?: string;
+  startsAt: Timestamp | null;
+  endsAt: Timestamp | null;
   timeZone: string;
   status: SessionStatus;
   isArchived: boolean;
@@ -63,19 +65,6 @@ export interface SessionDoc {
   updatedAt: Timestamp | null;
 }
 
-export interface CreateClassInput {
-  name: string;
-  code: string;
-  course: string;
-  timeZone?: string;
-}
-
-export interface UpdateClassInput {
-  name?: string;
-  code?: string;
-  course?: string;
-  timeZone?: string;
-}
 
 export interface UpsertMembershipInput {
   classId: string;
@@ -86,7 +75,7 @@ export interface UpsertMembershipInput {
 export interface CreateSessionInput {
   classId: string;
   title: string;
-  room: string;
+  labId: string;
   startsAt: Date;
   endsAt: Date;
   timeZone?: string;
@@ -94,7 +83,7 @@ export interface CreateSessionInput {
 
 export interface UpdateSessionInput {
   title?: string;
-  room?: string;
+  labId?: string;
   startsAt?: Date;
   endsAt?: Date;
   timeZone?: string;

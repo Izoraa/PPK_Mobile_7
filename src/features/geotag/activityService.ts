@@ -11,12 +11,14 @@ import {
 
 import type { Role } from '@/types';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { timestampToDate } from '@/utils/format';
 
 import type { GeotagError, GeotagPoint } from './geotagService';
 
 export interface LabSessionActivity {
   id: string;
   classId: string;
+  labId?: string;
   className: string;
   classCode: string;
   title: string;
@@ -35,7 +37,7 @@ export interface LabActivitySummary {
 function firestoreError(error: unknown): GeotagError {
   const code = (error as FirestoreError | undefined)?.code;
   if (code === 'permission-denied') {
-    return { code: 'FORBIDDEN', retryable: false, message: 'Akses aktivitas praktikum ditolak.' };
+    return { code: 'FORBIDDEN', retryable: false, message: 'Akses aktivitas praktikum ditolak oleh aturan Firestore.' };
   }
   if (code === 'unauthenticated') {
     return { code: 'UNAUTHENTICATED', retryable: false, message: 'Silakan masuk untuk melihat aktivitas praktikum.' };
@@ -46,33 +48,33 @@ function firestoreError(error: unknown): GeotagError {
   return { code: 'SERVICE_UNAVAILABLE', retryable: true, message: 'Aktivitas praktikum belum dapat dimuat.' };
 }
 
-type ClassInfo = { id: string; name: string; code: string };
+type ClassInfo = { id: string; name: string; code: string; labId?: string };
 
 function parseSession(
   id: string,
   data: Record<string, unknown>,
   classInfo: ClassInfo,
 ): LabSessionActivity | null {
-  const startsAt = data.startsAt && typeof data.startsAt === 'object' && 'toDate' in data.startsAt
-    ? (data.startsAt as { toDate: () => Date }).toDate()
-    : null;
-  const endsAt = data.endsAt && typeof data.endsAt === 'object' && 'toDate' in data.endsAt
-    ? (data.endsAt as { toDate: () => Date }).toDate()
-    : null;
+  const startsAt = timestampToDate(data.startsAt);
+  const endsAt = timestampToDate(data.endsAt);
 
   if (
     typeof data.classId !== 'string'
     || typeof data.title !== 'string'
     || typeof data.room !== 'string'
     || !startsAt || !endsAt
-    || !Number.isFinite(startsAt.getTime())
-    || !Number.isFinite(endsAt.getTime())
     || (data.status !== 'not_open' && data.status !== 'open' && data.status !== 'closed')
   ) return null;
+
+  const labId =
+    typeof data.labId === 'string' && data.labId.trim()
+      ? data.labId.trim()
+      : classInfo.labId;
 
   return {
     id,
     classId: data.classId,
+    ...(labId ? { labId } : {}),
     className: classInfo.name,
     classCode: classInfo.code,
     title: data.title,
@@ -85,8 +87,7 @@ function parseSession(
 }
 
 /**
- * Subscribes only to sessions in classes visible to this account. The current
- * repository Rules do not grant coordinators read access to sessions.
+ * Subscribes to sessions in classes/labs visible to this account.
  */
 export function subscribeAccessibleLabSessions(
   uid: string,
@@ -102,17 +103,6 @@ export function subscribeAccessibleLabSessions(
     childUnsubscribers.forEach((unsubscribe) => unsubscribe());
     childUnsubscribers = [];
   };
-
-  if (role === 'coordinator') {
-    queueMicrotask(() => {
-      if (!disposed) onError({
-        code: 'FORBIDDEN',
-        retryable: false,
-        message: 'Rules saat ini tidak memberi koordinator akses baca ke sesi praktikum.',
-      });
-    });
-    return () => { disposed = true; };
-  }
 
   let parentGeneration = 0;
 
@@ -140,13 +130,13 @@ export function subscribeAccessibleLabSessions(
       ),
       (snapshot) => {
         const sessions: LabSessionActivity[] = [];
-        for (const doc of snapshot.docs) {
-          const session = parseSession(doc.id, doc.data(), classInfo);
+        for (const sessionDoc of snapshot.docs) {
+          const session = parseSession(sessionDoc.id, sessionDoc.data(), classInfo);
           if (!session) {
             onError({
               code: 'VALIDATION_ERROR',
               retryable: false,
-              message: `Data sesi "${doc.id}" tidak lengkap atau tidak valid.`,
+              message: `Data sesi "${sessionDoc.id}" tidak lengkap atau tidak valid.`,
             });
             return;
           }
@@ -165,11 +155,16 @@ export function subscribeAccessibleLabSessions(
       collection(db, 'memberships'),
       where('studentId', '==', uid),
     )
-    : query(
-      collection(db, 'classes'),
-      where('assistantId', '==', uid),
-      where('isArchived', '==', false),
-    );
+    : role === 'coordinator'
+      ? query(
+        collection(db, 'classes'),
+        where('isArchived', '==', false),
+      )
+      : query(
+        collection(db, 'classes'),
+        where('assistantId', '==', uid),
+        where('isArchived', '==', false),
+      );
 
   const unsubscribeParent = onSnapshot(
     parentQuery,
@@ -177,14 +172,18 @@ export function subscribeAccessibleLabSessions(
       const generation = ++parentGeneration;
       stopChildren();
       onChange([]);
-      if (role === 'assistant') {
+      if (role === 'assistant' || role === 'coordinator') {
         listenToClasses(snapshot.docs
           .filter((document) => document.data().isArchived !== true)
-          .map((document) => ({
-            id: document.id,
-            name: typeof document.data().name === 'string' ? document.data().name : 'Kelas',
-            code: typeof document.data().code === 'string' ? document.data().code : '',
-          })));
+          .map((document) => {
+            const d = document.data();
+            return {
+              id: document.id,
+              name: typeof d.name === 'string' ? d.name : 'Kelas',
+              code: typeof d.code === 'string' ? d.code : '',
+              labId: typeof d.labId === 'string' ? d.labId : undefined,
+            };
+          }));
         return;
       }
 
@@ -203,6 +202,7 @@ export function subscribeAccessibleLabSessions(
               id: classSnapshot.id,
               name: typeof data.name === 'string' ? data.name : 'Kelas',
               code: typeof data.code === 'string' ? data.code : '',
+              labId: typeof data.labId === 'string' ? data.labId : undefined,
             };
           });
         listenToClasses(classes);
@@ -228,7 +228,9 @@ export function getLabActivitySummary(
   sessions: LabSessionActivity[],
   now = new Date(),
 ): LabActivitySummary {
-  const matching = sessions.filter((session) => session.room.trim() === point.name.trim());
+  const matching = sessions.filter((session) =>
+    session.labId ? session.labId === point.id : session.room.trim() === point.name.trim(),
+  );
   const current = matching
     .filter((session) => session.status === 'open'
       && session.startsAt.getTime() <= now.getTime()

@@ -1,8 +1,10 @@
 import { getFirebaseAuth } from "@/lib/firebase/client";
+import { requestLabCheckInResponse } from "@/lib/labCheckInApi";
 import type { AppErrorCode, Result } from "@/types";
 import { getErrorMessage } from "@/utils/errors";
 import { CHECK_IN_ERROR_MESSAGES } from "@/utils/messages";
 
+import type { AttendanceLocationFix } from "./location";
 import { checkSessionQrPayload } from "./qrPayload";
 
 const QR_VALIDITY_MS = 15 * 60 * 1000;
@@ -18,7 +20,7 @@ type SessionAttendanceQr = {
 type AttendanceCheckInRequest = {
   sessionId: string;
   qrPayload: string;
-  location: { latitude: number; longitude: number; accuracyMeters: number };
+  location: AttendanceLocationFix;
 };
 
 type AttendanceApiRequest =
@@ -26,17 +28,16 @@ type AttendanceApiRequest =
   | { path: "qr/validate"; body: { sessionId: string; qrPayload: string } }
   | { path: "check-in"; body: AttendanceCheckInRequest };
 
-type AttendanceApiResponse = { response: Response; body: unknown; requestedAt: number };
-
 type AttendanceApiErrorCode = AppErrorCode
   | "QR_INVALID"
   | "QR_SESSION_MISMATCH"
   | "QR_EXPIRED"
   | "SESSION_NOT_OPEN"
   | "LOCATION_UNAVAILABLE"
+  | "OUTSIDE_GEOFENCE"
   | "RATE_LIMITED";
 
-type AttendanceApiError = { code: AttendanceApiErrorCode; retryable: boolean };
+type AttendanceApiError = { code: AttendanceApiErrorCode; retryable: boolean; outcomeUnknown?: boolean };
 type AttendanceApiFailure = { ok: false; error: AttendanceApiError };
 
 type AttendanceCheckInResult =
@@ -63,7 +64,9 @@ export function getAttendanceApiErrorMessage(code: AttendanceApiErrorCode): stri
     case "NOT_FOUND":
       return "Sesi atau kelas praktikum tidak ditemukan.";
     case "LOCATION_UNAVAILABLE":
-      return "Lokasi perangkat belum tersedia. Aktifkan layanan lokasi dan coba lagi.";
+      return "Ambil lokasi terbaru dengan lokasi presisi aktif, lalu coba lagi.";
+    case "OUTSIDE_GEOFENCE":
+      return "Kamu berada di luar radius presensi laboratorium. Dekati lokasi laboratorium lalu coba lagi.";
     case "RATE_LIMITED":
       return "Terlalu banyak percobaan. Tunggu sebentar sebelum mencoba lagi.";
     default:
@@ -115,6 +118,7 @@ function studentAttendanceError(status: number, body: unknown): AttendanceApiFai
     case "PARTICIPATION_CONFLICT":
       return { ok: false, error: { code, retryable: false } };
     case "LOCATION_UNAVAILABLE":
+    case "OUTSIDE_GEOFENCE":
       return { ok: false, error: { code, retryable: true } };
   }
   if (status === 429) {
@@ -129,46 +133,15 @@ function studentAttendanceError(status: number, body: unknown): AttendanceApiFai
 async function postAttendanceRequest(
   request: AttendanceApiRequest,
   signal?: AbortSignal,
-): Promise<Result<AttendanceApiResponse>> {
-  const baseUrl = process.env.EXPO_PUBLIC_LABCHECKIN_API_URL?.trim().replace(/\/+$/, "");
-  if (!baseUrl || !(/^https:\/\//i.test(baseUrl) || (__DEV__ && /^http:\/\//i.test(baseUrl)))) {
-    return { ok: false, error: { code: "SERVICE_UNAVAILABLE", retryable: false } };
-  }
-
+) {
   try {
-    const auth = getFirebaseAuth();
-    const user = auth.currentUser;
-    if (!user) {
-      return { ok: false, error: { code: "UNAUTHENTICATED", retryable: false } };
-    }
-
-    const idToken = await user.getIdToken();
-    if (auth.currentUser !== user) {
-      return { ok: false, error: { code: "UNAUTHENTICATED", retryable: false } };
-    }
-
-    const requestedAt = performance.now();
-    const response = await fetch(`${baseUrl}/api/v1/attendance/${request.path}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${idToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request.body),
-      signal,
+    const user = getFirebaseAuth().currentUser;
+    if (!user) return { ok: false, error: { code: "UNAUTHENTICATED", retryable: false } } as const;
+    return await requestLabCheckInResponse(`/api/v1/attendance/${request.path}`, {
+      method: "POST", body: request.body, user, signal,
     });
-    const body: unknown = await response.json().catch(() => null);
-
-    if (auth.currentUser !== user) {
-      return { ok: false, error: { code: "UNAUTHENTICATED", retryable: false } };
-    }
-    return { ok: true, data: { response, body, requestedAt } };
-  } catch (error) {
-    const code = typeof error === "object" && error !== null && "code" in error ? error.code : null;
-    if (code === "auth/user-token-expired" || code === "auth/invalid-user-token" || code === "auth/user-disabled") {
-      return { ok: false, error: { code: "UNAUTHENTICATED", retryable: false } };
-    }
-    return { ok: false, error: { code: "NETWORK_ERROR", retryable: true } };
+  } catch {
+    return { ok: false, error: { code: "SERVICE_UNAVAILABLE", retryable: true } } as const;
   }
 }
 
@@ -183,7 +156,7 @@ export async function requestSessionAttendanceQr(
   if (!response.ok) return qrRequestError(response.status, body);
 
   if (
-    typeof body !== "object" || body === null ||
+    response.status !== 200 || typeof body !== "object" || body === null ||
     !("sessionId" in body) || body.sessionId !== sessionId ||
     !("qrPayload" in body) || typeof body.qrPayload !== "string" ||
     checkSessionQrPayload(body.qrPayload, sessionId) !== "matching" ||
@@ -237,26 +210,37 @@ export async function requestSessionAttendanceCheckIn(
 ): Promise<AttendanceCheckInResult> {
   const failure = (error: AttendanceApiError): AttendanceCheckInResult => ({
     ok: false,
-    error: { ...error, message: getAttendanceApiErrorMessage(error.code) },
+    error: {
+      ...error,
+      message: error.outcomeUnknown
+        ? "Status presensi belum dapat dikonfirmasi. Periksa riwayat presensi sebelum mencoba kembali."
+        : getAttendanceApiErrorMessage(error.code),
+    },
   });
 
-  const { latitude, longitude, accuracyMeters } = location;
+  const { latitude, longitude, accuracyMeters, capturedAt } = location;
   if (
     !Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
     !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
-    !Number.isFinite(accuracyMeters) || accuracyMeters < 0
+    !Number.isFinite(accuracyMeters) || accuracyMeters < 0 ||
+    !Number.isSafeInteger(capturedAt) || capturedAt <= 0
   ) {
     return failure({ code: "LOCATION_UNAVAILABLE", retryable: true });
   }
 
   const result = await postAttendanceRequest({
     path: "check-in",
-    body: { sessionId, qrPayload, location: { latitude, longitude, accuracyMeters } },
+    body: { sessionId, qrPayload, location: { latitude, longitude, accuracyMeters, capturedAt } },
   }, signal);
   if (!result.ok) return failure(result.error);
 
   const { response, body } = result.data;
-  if (!response.ok) return failure(studentAttendanceError(response.status, body).error);
+  if (!response.ok) {
+    const { error } = studentAttendanceError(response.status, body);
+    return failure(response.status === 408 || response.status >= 500
+      ? { ...error, outcomeUnknown: true, retryable: true }
+      : error);
+  }
 
   if (
     response.status !== 200 ||
@@ -266,13 +250,13 @@ export async function requestSessionAttendanceCheckIn(
     !("status" in body.data) || body.data.status !== "present" ||
     !("checkedInAt" in body.data) || typeof body.data.checkedInAt !== "string"
   ) {
-    return failure({ code: "SERVICE_UNAVAILABLE", retryable: true });
+    return failure({ code: "SERVICE_UNAVAILABLE", retryable: true, outcomeUnknown: true });
   }
 
   const checkedInAt = body.data.checkedInAt;
   const timestamp = Date.parse(checkedInAt);
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== checkedInAt) {
-    return failure({ code: "SERVICE_UNAVAILABLE", retryable: true });
+    return failure({ code: "SERVICE_UNAVAILABLE", retryable: true, outcomeUnknown: true });
   }
 
   return { ok: true, data: { sessionId, status: "present", checkedInAt } };

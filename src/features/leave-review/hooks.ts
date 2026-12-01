@@ -15,10 +15,11 @@ function deferStateUpdate(update: () => void): void {
   void Promise.resolve().then(update);
 }
 
-export function usePendingLeaveReviews(enabled = true): LeaveReviewQueueState {
+export function usePendingLeaveReviews(assistantId: string | null): LeaveReviewQueueState {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<LeaveReviewQueueState, "retry">>({
-    status: enabled ? "loading" : "ready",
+  const [state, setState] = useState<Omit<LeaveReviewQueueState, "retry"> & { assistantId: string | null }>({
+    assistantId,
+    status: assistantId ? "loading" : "ready",
     records: [],
     error: null,
     fromCache: false,
@@ -28,11 +29,12 @@ export function usePendingLeaveReviews(enabled = true): LeaveReviewQueueState {
   useEffect(() => {
     let active = true;
 
-    if (!enabled) {
+    if (!assistantId) {
       deferStateUpdate(() => {
         if (!active) return;
 
         setState({
+          assistantId: null,
           status: "ready",
           records: [],
           error: null,
@@ -48,11 +50,11 @@ export function usePendingLeaveReviews(enabled = true): LeaveReviewQueueState {
     const unsubscribe = subscribePendingLeaveReviews(
       (records, metadata) => {
         if (active)
-          setState({ status: "ready", records, error: null, ...metadata });
+          setState({ assistantId, status: "ready", records, error: null, ...metadata });
       },
       (error) => {
         if (active)
-          setState((previous) => ({ ...previous, status: "error", error }));
+          setState({ assistantId, status: "error", records: [], error, fromCache: false, hasPendingWrites: false });
       },
     );
 
@@ -60,13 +62,23 @@ export function usePendingLeaveReviews(enabled = true): LeaveReviewQueueState {
       active = false;
       unsubscribe();
     };
-  }, [enabled, attempt]);
+  }, [assistantId, attempt]);
 
   const retry = useCallback(() => {
     setState((previous) => ({ ...previous, status: "loading", error: null }));
     setAttempt((value) => value + 1);
   }, []);
 
+  if (state.assistantId !== assistantId) {
+    return {
+      status: assistantId ? "loading" : "ready",
+      records: [],
+      error: null,
+      fromCache: false,
+      hasPendingWrites: false,
+      retry,
+    };
+  }
   return { ...state, retry };
 }
 

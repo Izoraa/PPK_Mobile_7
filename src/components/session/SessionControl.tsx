@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -7,61 +7,95 @@ import { colors, radius, spacing, shadows } from '@/theme';
 import {
   openSession as openSessionService,
   closeSession as closeSessionService,
-  subscribeSession,
   type SessionDoc,
-  type SessionStatus,
 } from '@/features/practicum';
+import {
+  getSessionControlState,
+  type SessionListenerStatus,
+} from './sessionControlState';
 
 export interface SessionControlProps {
   sessionId: string;
-  initialSession?: SessionDoc | null;
-  onStatusChanged?: (status: SessionStatus) => void;
+  session: SessionDoc | null;
+  listenerStatus: SessionListenerStatus;
+  listenerError?: string | null;
+  onRetry?: () => void;
 }
 
 type ModalAction = 'open' | 'close' | null;
 
-export function SessionControl({ sessionId, initialSession, onStatusChanged }: SessionControlProps) {
-  const [session, setSession] = useState<SessionDoc | null>(initialSession ?? null);
+export function SessionControl({
+  session,
+  sessionId,
+  listenerStatus,
+  listenerError,
+  onRetry,
+}: SessionControlProps) {
   const [pendingAction, setPendingAction] = useState<ModalAction>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (initialSession) {
-      setSession(initialSession);
-    }
-  }, [initialSession]);
-
-  useEffect(() => {
-    if (!sessionId) return;
-
-    const unsubscribe = subscribeSession(
-      sessionId,
-      (doc) => {
-        if (doc) {
-          setSession(doc);
-          if (onStatusChanged) onStatusChanged(doc.status);
-        }
-      },
-      (err) => console.error('Error listening to session:', err)
-    );
-
-    return () => unsubscribe();
-  }, [sessionId, onStatusChanged]);
-
   if (!session) {
-    return null;
+    if (listenerStatus === 'error') {
+      return (
+        <View style={styles.container}>
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{listenerError}</Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={onRetry}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.retryButtonText}>Coba lagi</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.container}>
+        <View style={styles.loadingBox}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.loadingText}>Memuat status sesi...</Text>
+        </View>
+      </View>
+    );
   }
+
+  const controlState = getSessionControlState(session, listenerStatus);
+  const { listenerReady, canOpen } = controlState;
+  const hasSchedule = Boolean(session.startsAt && session.endsAt);
+  const scheduledStart = session.startsAt?.toDate().toLocaleString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const openError = hasSchedule
+    ? `Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${scheduledStart}).`
+    : 'Jadwal belum tersedia. Periksa jadwal sesi sebelum membuka sesi.';
+  const openedTime = session.openedAt?.toDate().toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
   const handleConfirm = async () => {
     const action = pendingAction;
     setPendingAction(null);
     setErrorMsg(null);
+
+    if (listenerStatus !== 'ready') {
+      setErrorMsg('Status sesi belum terbaru. Tunggu sampai data sesi berhasil dimuat lalu coba lagi.');
+      return;
+    }
+
     setSubmitting(true);
 
     if (action === 'open') {
-      if (!isStarted()) {
-        setErrorMsg(`Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${formatDateTime(session.startsAt)}).`);
+      if (!canOpen) {
+        setErrorMsg(openError);
         setSubmitting(false);
         return;
       }
@@ -78,34 +112,6 @@ export function SessionControl({ sessionId, initialSession, onStatusChanged }: S
     setSubmitting(false);
   };
 
-  const formatTimestamp = (ts: any) => {
-    if (!ts) return '';
-    const date = typeof ts?.toDate === 'function' ? ts.toDate() : new Date(ts);
-    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  };
-
-  const formatDateTime = (ts: any) => {
-    if (!ts) return '';
-    const date = typeof ts?.toDate === 'function' ? ts.toDate() : new Date(ts);
-    return date.toLocaleDateString('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
-  const isStarted = () => {
-    if (!session?.startsAt) return true;
-    const startTime = typeof (session.startsAt as any)?.toDate === 'function'
-      ? (session.startsAt as any).toDate().getTime()
-      : new Date(session.startsAt as any).getTime();
-    return Date.now() >= startTime;
-  };
-
-  const canOpen = isStarted();
-
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
@@ -121,16 +127,29 @@ export function SessionControl({ sessionId, initialSession, onStatusChanged }: S
         </View>
       ) : null}
 
+      {listenerStatus === 'error' ? (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>{listenerError}</Text>
+          <TouchableOpacity
+            style={styles.retryButton}
+            onPress={onRetry}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.retryButtonText}>Coba lagi</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       {/* S2-SRS-20: Sesi not_open -> Buka Sesi */}
       {session.status === 'not_open' && (
         <View style={styles.content}>
           <Text style={styles.description}>
             Sesi praktikum belum dibuka. Buka sesi agar praktikan dapat mulai memindai kode QR atau mengajukan izin.
           </Text>
-          {!canOpen && (
+          {listenerReady && !canOpen && (
             <View style={styles.notStartedNotice}>
               <Text style={styles.notStartedText}>
-                ⚠️ Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai ({formatDateTime(session.startsAt)}).
+                ⚠️ {openError}
               </Text>
             </View>
           )}
@@ -138,23 +157,17 @@ export function SessionControl({ sessionId, initialSession, onStatusChanged }: S
             style={[
               styles.button,
               styles.openButton,
-              (!canOpen || submitting) && styles.disabledButton,
+              (!canOpen || submitting || !listenerReady) && styles.disabledButton,
             ]}
-            onPress={() => {
-              if (!canOpen) {
-                setErrorMsg(`Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${formatDateTime(session.startsAt)}).`);
-                return;
-              }
-              setPendingAction('open');
-            }}
-            disabled={submitting || !canOpen}
+            onPress={() => setPendingAction('open')}
+            disabled={submitting || !canOpen || !listenerReady}
             activeOpacity={0.8}
           >
             {submitting ? (
               <ActivityIndicator color="#FFFFFF" size="small" />
             ) : (
               <Text style={styles.buttonText}>
-                {canOpen ? 'Buka Sesi' : 'Belum Memasuki Jam Mulai'}
+                {canOpen ? 'Buka Sesi' : hasSchedule ? 'Belum Memasuki Jam Mulai' : 'Jadwal Belum Tersedia'}
               </Text>
             )}
           </TouchableOpacity>
@@ -168,16 +181,16 @@ export function SessionControl({ sessionId, initialSession, onStatusChanged }: S
             <View style={styles.liveDot} />
             <Text style={styles.liveBannerText}>
               Sesi sedang berlangsung
-              {session.openedAt ? ` (sejak ${formatTimestamp(session.openedAt)})` : ''}
+              {openedTime ? ` (sejak ${openedTime})` : ''}
             </Text>
           </View>
           <Text style={styles.description}>
             Tutup sesi setelah seluruh rangkaian praktikum dan presensi selesai dilakukan.
           </Text>
           <TouchableOpacity
-            style={[styles.button, styles.closeButton, submitting && styles.disabledButton]}
+            style={[styles.button, styles.closeButton, (submitting || !listenerReady) && styles.disabledButton]}
             onPress={() => setPendingAction('close')}
-            disabled={submitting}
+            disabled={submitting || !listenerReady}
             activeOpacity={0.8}
           >
             {submitting ? (
@@ -323,6 +336,28 @@ const styles = StyleSheet.create({
     color: colors.dangerText,
     fontSize: 13,
     fontWeight: '500',
+  },
+  loadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  loadingText: {
+    color: colors.textMuted,
+    fontSize: 13,
+  },
+  retryButton: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.sm,
+    backgroundColor: colors.primary,
+  },
+  retryButtonText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   closedInfoBox: {
     backgroundColor: colors.neutralBg,

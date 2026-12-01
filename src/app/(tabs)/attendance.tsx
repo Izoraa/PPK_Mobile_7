@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Redirect } from 'expo-router';
 import {
   FlatList,
   Modal,
@@ -9,7 +10,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AttendanceList } from '@/components/session/AttendanceList';
-import { CheckInPanel } from '@/components/session/CheckInPanel';
 import { useSessionParticipationSummaries } from '@/features/attendance/subscriptions';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -33,6 +33,8 @@ export default function AttendanceScreen() {
     sessionIds,
     currentUser?.role === 'assistant',
   );
+
+  if (currentUser?.role === 'student') return <Redirect href="/quick-scan" />;
 
   return (
     <ThemedView style={styles.container}>
@@ -117,7 +119,7 @@ export default function AttendanceScreen() {
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedSession(null)}>
-        <View style={styles.modalBackdrop}>
+        <SafeAreaView style={styles.modalBackdrop}>
           <View style={styles.bottomSheet}>
             {selectedSession && (
               <>
@@ -138,8 +140,6 @@ export default function AttendanceScreen() {
                   </Pressable>
                 </View>
                 <View style={styles.sheetContent}>
-                  <CheckInPanel sessionId={selectedSession.id} />
-
                   <ThemedText type="subtitle" style={styles.sheetListTitle}>
                     Mahasiswa yang hadir
                   </ThemedText>
@@ -152,7 +152,7 @@ export default function AttendanceScreen() {
               </>
             )}
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </ThemedView>
   );

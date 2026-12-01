@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -17,7 +17,10 @@ import { Picker } from '@expo/ui/community/picker';
 import {
   createClassByCoordinator,
   subscribeActiveAssistants,
+  subscribeCoordinators,
+  subscribeLaboratories,
 } from '@/features/coordinator/coordinatorService';
+import type { CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
 import { colors, radius, spacing } from '@/theme';
 
 export default function CoordinatorNewClassScreen() {
@@ -25,27 +28,47 @@ export default function CoordinatorNewClassScreen() {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [course, setCourse] = useState('');
+  const [labId, setLabId] = useState('');
   const [assistantId, setAssistantId] = useState('');
-  const [timeZone, setTimeZone] = useState('Asia/Jakarta');
+  const [aslabId, setAslabId] = useState('');
+  const [timeZone] = useState('Asia/Jakarta');
+  const [gracePeriodMinutes, setGracePeriodMinutes] = useState('15');
+  const [fineAmount, setFineAmount] = useState('10000');
 
+  const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
   const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
+  const [loadingLabs, setLoadingLabs] = useState(true);
   const [loadingAssistants, setLoadingAssistants] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    const unsubscribe = subscribeActiveAssistants((list) => {
+    const unsubAssistants = subscribeActiveAssistants((list) => {
       if (!active) return;
       setAssistants(list);
       setLoadingAssistants(false);
     });
+    const unsubLabs = subscribeLaboratories((list) => {
+      if (!active) return;
+      setLabs(list);
+      setLoadingLabs(false);
+    });
+    const unsubCoordinators = subscribeCoordinators((list) => {
+      if (!active) return;
+      setCoordinators(list);
+    });
 
     return () => {
       active = false;
-      unsubscribe();
+      unsubAssistants();
+      unsubLabs();
+      unsubCoordinators();
     };
   }, []);
+
+  const activeLabs = useMemo(() => labs.filter((l) => l.isActive), [labs]);
 
   const handleSubmit = async () => {
     setErrorMsg(null);
@@ -58,8 +81,13 @@ export default function CoordinatorNewClassScreen() {
       return;
     }
 
+    if (!labId) {
+      setErrorMsg('Silakan pilih ruang laboratorium fisik default untuk kelas ini.');
+      return;
+    }
+
     if (!assistantId) {
-      setErrorMsg('Silakan pilih asisten pengampu untuk kelas ini.');
+      setErrorMsg('Silakan pilih Asprak pengampu untuk kelas ini.');
       return;
     }
 
@@ -68,32 +96,36 @@ export default function CoordinatorNewClassScreen() {
       name: trimmedName,
       code: trimmedCode,
       course: trimmedCourse,
+      labId,
       timeZone,
       assistantId,
+      aslabId: aslabId || null,
+      gracePeriodMinutes: Number(gracePeriodMinutes.trim() || NaN),
+      fineAmount: Number(fineAmount.trim() || NaN),
     });
     setSubmitting(false);
 
     if (res.ok) {
       router.back();
     } else {
-      setErrorMsg('Gagal membuka kelas baru. Periksa kembali koneksi Anda.');
+      setErrorMsg(res.error.message ?? 'Gagal membuka kelas baru. Periksa kembali koneksi Anda.');
     }
   };
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
               <Text style={styles.backText}>← Batal</Text>
             </TouchableOpacity>
             <Text style={styles.title}>Buka Kelas Praktikum Baru</Text>
             <Text style={styles.subtitle}>
-              Sebagai koordinator, tentukan kelas dan asisten yang bertugas mengampu.
+              Tautkan ruang lab fisik, Asprak pengampu, toleransi keterlambatan, dan nominal denda tetap.
             </Text>
           </View>
 
@@ -103,7 +135,6 @@ export default function CoordinatorNewClassScreen() {
             </View>
           ) : null}
 
-          {/* Nama Kelas */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Nama Kelas</Text>
             <TextInput
@@ -115,7 +146,6 @@ export default function CoordinatorNewClassScreen() {
             />
           </View>
 
-          {/* Mata Kuliah */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Mata Kuliah</Text>
             <TextInput
@@ -127,7 +157,6 @@ export default function CoordinatorNewClassScreen() {
             />
           </View>
 
-          {/* Kode Kelas */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Kode Kelas</Text>
             <TextInput
@@ -139,13 +168,70 @@ export default function CoordinatorNewClassScreen() {
             />
           </View>
 
-          {/* Asisten Pengampu Picker */}
           <View style={styles.formGroup}>
-            <Text style={styles.label}>Asisten Pengampu</Text>
+            <Text style={styles.label}>Ruang Laboratorium Default</Text>
+            {loadingLabs ? (
+              <View style={[styles.input, styles.loadingRow]}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={styles.loadingText}>Memuat ruang laboratorium...</Text>
+              </View>
+            ) : (
+              <Picker
+                selectedValue={labId}
+                onValueChange={(val) => setLabId(String(val))}
+                style={styles.input}
+              >
+                <Picker.Item label="Pilih Ruang Lab Fisik..." value="" />
+                {activeLabs.map((lab) => (
+                  <Picker.Item
+                    key={lab.id}
+                    label={`${lab.geotagId ? `[${lab.geotagId}] ` : ''}${lab.name}${lab.radiusMeters ? ` (${lab.radiusMeters} m)` : ''}`}
+                    value={lab.id}
+                  />
+                ))}
+              </Picker>
+            )}
+            {activeLabs.length === 0 && !loadingLabs ? (
+              <Text style={styles.hintWarning}>
+                ⚠️ Belum ada ruang lab aktif. Tambahkan ruang lab terlebih dahulu di tab Ruang Lab.
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={styles.rowTwo}>
+            <View style={[styles.formGroup, styles.halfCol]}>
+              <Text style={styles.label}>Toleransi (menit)</Text>
+              <TextInput
+                style={styles.input}
+                accessibilityLabel="Toleransi keterlambatan dalam menit"
+                inputMode="numeric"
+                placeholder="15"
+                placeholderTextColor={colors.textMuted}
+                value={gracePeriodMinutes}
+                onChangeText={setGracePeriodMinutes}
+              />
+            </View>
+
+            <View style={[styles.formGroup, styles.halfCol]}>
+              <Text style={styles.label}>Denda Tetap (Rp)</Text>
+              <TextInput
+                style={styles.input}
+                accessibilityLabel="Denda keterlambatan dalam rupiah"
+                inputMode="numeric"
+                placeholder="10000"
+                placeholderTextColor={colors.textMuted}
+                value={fineAmount}
+                onChangeText={setFineAmount}
+              />
+            </View>
+          </View>
+
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Asprak Pengampu</Text>
             {loadingAssistants ? (
               <View style={[styles.input, styles.loadingRow]}>
                 <ActivityIndicator size="small" color={colors.primary} />
-                <Text style={styles.loadingText}>Memuat daftar asisten...</Text>
+                <Text style={styles.loadingText}>Memuat daftar Asprak...</Text>
               </View>
             ) : (
               <Picker
@@ -153,20 +239,33 @@ export default function CoordinatorNewClassScreen() {
                 onValueChange={(val) => setAssistantId(String(val))}
                 style={styles.input}
               >
-                <Picker.Item label="Pilih Asisten Pengampu..." value="" />
-                {assistants.map((ast, index) => (
-                  <Picker.Item key={`${ast.id}_${index}`} label={`${ast.name} (${ast.email})`} value={ast.id} />
+                <Picker.Item label="Pilih Asprak Pengampu..." value="" />
+                {assistants.map((ast) => (
+                  <Picker.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
                 ))}
               </Picker>
             )}
             {assistants.length === 0 && !loadingAssistants ? (
               <Text style={styles.hintWarning}>
-                ⚠️ Belum ada asisten aktif. Pastikan Anda telah meng-ACC pendaftaran asisten terlebih dahulu.
+                ⚠️ Belum ada Asprak aktif. Pastikan Anda telah meng-ACC pendaftaran Asprak terlebih dahulu.
               </Text>
             ) : null}
           </View>
 
-          {/* Zona Waktu */}
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Aslab Penanggung Jawab (Opsional)</Text>
+            <Picker
+              selectedValue={aslabId}
+              onValueChange={(val) => setAslabId(String(val))}
+              style={styles.input}
+            >
+              <Picker.Item label="Tidak ditentukan" value="" />
+              {coordinators.map((coord) => (
+                <Picker.Item key={coord.id} label={`${coord.name} (${coord.email})`} value={coord.id} />
+              ))}
+            </Picker>
+          </View>
+
           <View style={styles.formGroup}>
             <Text style={styles.label}>Zona Waktu</Text>
             <TextInput
@@ -176,7 +275,6 @@ export default function CoordinatorNewClassScreen() {
             />
           </View>
 
-          {/* Submit Button */}
           <TouchableOpacity
             style={[styles.submitButton, submitting && styles.disabledButton]}
             onPress={handleSubmit}
@@ -198,44 +296,49 @@ export default function CoordinatorNewClassScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   keyboardView: { flex: 1 },
-  scrollContent: { padding: spacing.md },
+  scrollContent: { padding: spacing.md, paddingBottom: spacing.xl },
   header: { marginBottom: spacing.lg },
-  backButton: { marginBottom: spacing.xs },
-  backText: { color: colors.primary, fontSize: 14, fontWeight: '500' },
+  backButton: { alignSelf: 'flex-start', paddingVertical: spacing.xs, marginBottom: spacing.xs },
+  backText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   title: { fontSize: 22, fontWeight: '700', color: colors.text },
-  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 19 },
   errorBox: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: '#F87171',
-    borderRadius: radius.sm,
-    padding: spacing.sm,
+    borderColor: colors.dangerBorder,
+    borderRadius: radius.md,
+    padding: spacing.md,
     marginBottom: spacing.md,
   },
-  errorText: { color: colors.danger, fontSize: 14 },
+  errorText: { color: colors.dangerText, fontSize: 13 },
   formGroup: { marginBottom: spacing.md },
+  rowTwo: { flexDirection: 'row', gap: spacing.sm },
+  halfCol: { flex: 1 },
   label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
   input: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+    minHeight: 46,
     fontSize: 15,
     color: colors.text,
   },
-  disabledInput: { backgroundColor: '#F1F5F9', color: colors.textMuted },
+  disabledInput: { backgroundColor: colors.neutralBg, color: colors.textMuted },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   loadingText: { fontSize: 14, color: colors.textMuted },
-  hintWarning: { fontSize: 12, color: '#D97706', marginTop: 4 },
+  hintWarning: { fontSize: 12, color: colors.warningText, marginTop: 4 },
   submitButton: {
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
+    minHeight: 48,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: spacing.md,
   },
   disabledButton: { opacity: 0.6 },
-  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });

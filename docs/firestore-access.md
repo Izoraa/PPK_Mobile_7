@@ -1,6 +1,24 @@
-# Kontrak akses Firestore Sprint 2
+# Kontrak Akses Firestore (Sprint 2 – Sprint 4)
 
-`firebase.json` menunjuk ke rules dan indeks Firestore dalam repositori. Akses klien dibatasi oleh UID, peran dari profil, dan relasi kelas. Profil dengan permintaan asisten yang belum disetujui belum dapat mengakses koleksi domain sebagai praktikan atau asisten.
+`firebase.json` menunjuk ke `firestore.rules` dan `firestore.indexes.json` dalam repositori. Akses klien dibatasi oleh UID, peran dari profil (`coordinator`, `assistant`, `student`), dan relasi kelas aktif. Profil dengan permintaan asisten yang belum disetujui (`role == 'student'` & `requestedRole == 'assistant'`) belum dapat mengakses koleksi domain sebagai praktikan atau asisten.
+
+## Ringkasan Aturan Aktif (Sprint 4 — Sesuai `firestore.rules`)
+
+| Koleksi | Praktikan (`student`) | Asprak (`assistant`) | Koordinator / Aslab (`coordinator`) | Penulis Tepercaya (Backend Admin SDK) |
+| :--- | :--- | :--- | :--- | :--- |
+| `users/{uid}` | Baca & buat profil awal milik sendiri | Baca profil milik sendiri (`allow list` ditutup) | Baca semua user & setujui/ubah peran (`student`/`assistant`) | Provisioning & verifikasi akun |
+| `laboratories/{labId}` | Baca ruang lab aktif (untuk Peta & info ruang) | Baca ruang lab aktif | CRUD penuh ruang lab, `geotagId`, `geoPoint`, & `radiusMeters` | Validasi geofence saat check-in |
+| `classes/{classId}` | Baca kelas yang diikuti aktif (`isActiveMember`) | Baca kelas yang ditugaskan (`assistantId == uid`); **tidak bisa create/update** | CRUD kelas, kebijakan `gracePeriodMinutes`, `fineAmount`, `labId`, & `aslabId` | Validasi sesi & kebijakan denda |
+| `memberships/{classId}_{uid}` | Baca keanggotaan milik sendiri | Baca roster kelas yang ditugaskan (`ownsMembershipClass`) | Create & update keanggotaan (bulk insert & perpindahan praktikan) | Verifikasi keanggotaan |
+| `sessions/{sessionId}` | Baca sesi kelas aktif atau sesi yang memiliki partisipasinya | Baca, buat (`not_open`), & tutup/arsip sesi pada kelas yang ditugaskan (`isAssignedAssistant`) | Baca seluruh sesi untuk Dashboard | Buka sesi, ubah jadwal, & terbitkan QR |
+| `sessions/*/participations/{uid}` | Baca partisipasi sendiri & buat pengajuan `leave` (`pending`) | Baca & list partisipasi pada kelas yang ditugaskan (`isAssignedAssistant`) | Baca & list seluruh partisipasi untuk Dashboard | Tulis `attendance`, keputusan `leave`, & hasil `ai` |
+| `fines/{sessionId}_{uid}` | Baca tagihan milik sendiri (`read-only`) | Baca denda pada kelas yang ditugaskan (`read-only`) | Baca seluruh denda untuk Dashboard Keuangan (`read-only`) | Satu-satunya penulis (`allow write: if false`) |
+| `paymentTransactions/{orderId}` | Baca riwayat transaksi milik sendiri (`read-only`) | Ditolak | Baca seluruh transaksi untuk Dashboard Keuangan (`read-only`) | Satu-satunya penulis (`allow write: if false`) |
+| `deviceTokens`, `deviceTokenLocks`, `notificationJobs` | Ditolak | Ditolak | Ditolak | Dikelola penuh oleh Express API & Push Worker |
+
+---
+
+## Catatan Baseline Query & Batas Metadata (Sejak Sprint 2)
 
 | Pembacaan | Batas query |
 |---|---|

@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { onIdTokenChanged, type User as FirebaseUser } from 'firebase/auth';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
-import { restoreIdentity, type AccountIdentity } from '@/features/auth/authService';
+import { restoreIdentity } from '@/features/auth/authService';
+import { getProfileNotice, subscribeActiveProfileAccount, type ProfileNotice } from '@/features/auth/profileService';
+import { getFirebaseAuth } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
 import type { AppErrorCode } from '@/types';
-
-type ProfileNotice = Exclude<AccountIdentity['status'], 'ready'>;
 
 type RestorationState =
   | { status: 'initializing' }
@@ -21,9 +22,15 @@ interface AuthRestoration {
 const AuthRestorationContext = createContext<AuthRestoration | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { setAuthenticatedUser } = useApp();
+  const { currentUser, setAuthenticatedUser, clearAuthenticatedUser } = useApp();
+  const activeUid = currentUser?.id;
   const [state, setState] = useState<RestorationState>({ status: 'initializing' });
   const [attempt, setAttempt] = useState(0);
+
+  const retry = useCallback(() => {
+    setState({ status: 'initializing' });
+    setAttempt((previous) => previous + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -51,10 +58,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [attempt, setAuthenticatedUser]);
 
-  function retry() {
-    setState({ status: 'initializing' });
-    setAttempt((previous) => previous + 1);
-  }
+  useEffect(() => {
+    // A registration can temporarily sign in before its profile has been saved.
+    // Observe changes to activated sessions without turning that flow into a login.
+    if (!activeUid) return;
+
+    const auth = getFirebaseAuth();
+    let active = true;
+    let observedUser: FirebaseUser | null = null;
+    let stopProfile: (() => void) | undefined;
+
+    function failProfile(code: AppErrorCode) {
+      clearAuthenticatedUser();
+      setState({ status: 'error', code });
+    }
+
+    const stopAuth = onIdTokenChanged(auth, (user) => {
+      if (!active || auth.currentUser !== user) return;
+      if (!user || user.uid !== activeUid) {
+        stopProfile?.();
+        clearAuthenticatedUser();
+        if (user) retry();
+        else setState({ status: 'complete' });
+        return;
+      }
+
+      if (user === observedUser) return;
+      observedUser = user;
+      stopProfile?.();
+      try {
+        stopProfile = subscribeActiveProfileAccount(user, (result) => {
+          if (!active || auth.currentUser !== user) return;
+          if (!result.ok) {
+            failProfile(result.error.code);
+            return;
+          }
+          if (result.data.applicationUser) {
+            setAuthenticatedUser(result.data.applicationUser);
+          } else {
+            clearAuthenticatedUser();
+            setState({ status: 'profileIncomplete', notice: getProfileNotice(result.data) });
+          }
+        });
+      } catch {
+        failProfile('SERVICE_UNAVAILABLE');
+      }
+    });
+
+    return () => {
+      active = false;
+      stopAuth();
+      stopProfile?.();
+    };
+  }, [activeUid, clearAuthenticatedUser, retry, setAuthenticatedUser]);
 
   function continueToLogin() {
     setState({ status: 'complete' });

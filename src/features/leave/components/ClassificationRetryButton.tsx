@@ -1,22 +1,39 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { LeaveAiClassification } from '../types';
 import { requestClassification } from '../aiService';
 import { getErrorMessage } from '@/utils/errors';
+import { timestampToDate } from '@/utils/format';
 import { colors, radius, spacing } from '@/theme';
 
 type Props = {
   sessionId: string;
   studentId: string;
-  ai: Pick<LeaveAiClassification, 'status' | 'attemptCount' | 'errorCode'>;
+  ai: Pick<LeaveAiClassification, 'status' | 'attemptCount'>
+    & { startedAt: LeaveAiClassification['startedAt'] | string };
 };
+
+const MAX_ATTEMPTS = 3;
+const PROCESSING_LEASE_MS = 60_000;
+const RETRY_COOLDOWN_MS = 30_000;
 
 export function ClassificationRetryButton({ sessionId, studentId, ai }: Props) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const autoStarted = useRef(false);
-  const canTry = ai.status !== 'succeeded' && ai.status !== 'processing';
+  const [checkedAt, setCheckedAt] = useState(Date.now);
+  const startedAt = timestampToDate(ai.startedAt);
+  const canTry = ai.attemptCount < MAX_ATTEMPTS;
+  const waitMs = ai.status === 'processing' ? PROCESSING_LEASE_MS : RETRY_COOLDOWN_MS;
+  const waiting = ai.status === 'processing' || (ai.status === 'failed' && canTry);
+  const retryAt = waiting && startedAt ? startedAt.getTime() + waitMs : null;
+  const coolingDown = retryAt !== null && retryAt > checkedAt;
+
+  useEffect(() => {
+    if (retryAt === null || retryAt <= checkedAt) return;
+    const timer = setTimeout(() => setCheckedAt(Date.now()), Math.max(0, retryAt - Date.now()) + 1);
+    return () => clearTimeout(timer);
+  }, [checkedAt, retryAt]);
 
   async function retry() {
     if (busy) return;
@@ -40,33 +57,29 @@ export function ClassificationRetryButton({ sessionId, studentId, ai }: Props) {
     }
   }
 
-  useEffect(() => {
-    if (ai.status !== 'pending' || autoStarted.current) return;
-    autoStarted.current = true;
-    void retry();
-  }, [ai.status, sessionId, studentId]);
-
   if (ai.status === 'succeeded') return null;
+  const retryLabel = ai.status === 'pending' ? 'Mulai klasifikasi AI' : 'Coba klasifikasi AI lagi';
 
   return (
     <View style={styles.container}>
-      {ai.status === 'pending' || ai.status === 'processing' || busy ? (
+      {busy || (ai.status === 'processing' && coolingDown) ? (
         <View accessibilityRole="progressbar" style={styles.progress}>
           <ActivityIndicator color={colors.primary} />
           <Text style={styles.message}>Klasifikasi AI sedang diproses…</Text>
         </View>
-      ) : canTry ? (
+      ) : coolingDown ? (
+        <Text style={styles.message}>Tunggu sebentar sebelum mencoba klasifikasi lagi.</Text>
+      ) : canTry || ai.status === 'processing' ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
           onPress={() => void retry()}
-          style={[styles.button, busy && styles.disabled]}
+          style={styles.button}
         >
-          {busy ? <ActivityIndicator color={colors.primary} /> : null}
-          <Text style={styles.label}>{busy ? 'Meminta klasifikasi…' : 'Coba klasifikasi AI lagi'}</Text>
+          <Text style={styles.label}>{canTry ? retryLabel : 'Periksa status klasifikasi'}</Text>
         </Pressable>
-      ) : null}
+      ) : (
+        <Text style={styles.message}>Batas percobaan klasifikasi tercapai. Asisten tetap dapat memeriksa.</Text>
+      )}
       {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
     </View>
   );
@@ -87,7 +100,6 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     borderRadius: radius.sm,
   },
-  disabled: { opacity: 0.65 },
   label: { color: colors.primary, fontWeight: '600' },
   message: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
 });

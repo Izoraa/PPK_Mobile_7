@@ -9,6 +9,7 @@ import {
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import type { AppErrorCode, Result } from '@/types';
 
+import { requestInitialClassification } from './aiService';
 import { validateLeaveReason } from './validation';
 
 export interface LeaveSubmissionRef {
@@ -128,11 +129,11 @@ export async function submitLeave(
       const membership = readDocument(membershipSnapshot);
       if (!classData) throw new LeaveSubmitError('NOT_FOUND');
       if (classData.isArchived === true) throw new LeaveSubmitError('CLASS_ARCHIVED');
-      if (classData.isArchived !== false || classData.assistantId !== assistantId) {
+      if (classData.isArchived !== false) {
         throw new LeaveSubmitError('SERVICE_UNAVAILABLE');
       }
       if (!membership || membership.classId !== classId || membership.studentId !== uid
-        || membership.isActive !== true || membership.assistantId !== assistantId) {
+        || membership.isActive !== true) {
         throw new LeaveSubmitError('NOT_ENROLLED');
       }
       if (membership.studentName !== userData.name
@@ -184,8 +185,9 @@ export async function submitLeave(
       });
     });
 
-    // Classification is initiated by the assigned assistant from the review screen.
-    return { ok: true, data: { sessionId, studentId: uid } };
+    const reference = { sessionId, studentId: uid };
+    void requestInitialClassification(reference, user);
+    return { ok: true, data: reference };
   } catch (error) {
     return { ok: false, error: mapFailure(error) };
   }
