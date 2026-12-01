@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "my-app",
+    "name": "Lab Check-In",
     "slug": "my-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -31,7 +31,7 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
+          "image": "./assets/logos/logo_LCI.png",
           "imageWidth": 76
         }
       ],
