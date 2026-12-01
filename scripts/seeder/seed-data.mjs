@@ -237,6 +237,7 @@ export function buildSeedDataset(now = new Date()) {
       id: 'seed-session-ppk-closed',
       data: {
         classId: 'seed-class-ppk-a',
+        labId: 'seed-lab-a',
         assistantId: 'seed-assistant-1',
         title: 'Pertemuan 3 - Navigasi & State Management',
         room: 'Lab A - Rekayasa Perangkat Lunak',
@@ -257,6 +258,7 @@ export function buildSeedDataset(now = new Date()) {
       id: 'seed-session-ppk-open',
       data: {
         classId: 'seed-class-ppk-a',
+        labId: 'seed-lab-a',
         assistantId: 'seed-assistant-1',
         title: 'Pertemuan 4 - Integrasi Firebase & QR Check-In',
         room: 'Lab A - Rekayasa Perangkat Lunak',
@@ -277,6 +279,7 @@ export function buildSeedDataset(now = new Date()) {
       id: 'seed-session-ppk-upcoming',
       data: {
         classId: 'seed-class-ppk-a',
+        labId: 'seed-lab-a',
         assistantId: 'seed-assistant-1',
         title: 'Pertemuan 5 - Pengujian & Deployment',
         room: 'Lab A - Rekayasa Perangkat Lunak',
@@ -297,6 +300,7 @@ export function buildSeedDataset(now = new Date()) {
       id: 'seed-session-jarkom-closed',
       data: {
         classId: 'seed-class-jarkom-b',
+        labId: 'seed-lab-b',
         assistantId: 'seed-assistant-2',
         title: 'Pertemuan 2 - Routing Statis & VLAN',
         room: 'Lab B - Jaringan Komputer',
@@ -317,6 +321,7 @@ export function buildSeedDataset(now = new Date()) {
       id: 'seed-session-jarkom-upcoming',
       data: {
         classId: 'seed-class-jarkom-b',
+        labId: 'seed-lab-b',
         assistantId: 'seed-assistant-2',
         title: 'Pertemuan 3 - Konfigurasi Firewall & NAT',
         room: 'Lab B - Jaringan Komputer',

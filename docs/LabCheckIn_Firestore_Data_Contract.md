@@ -3,7 +3,7 @@
 **Status:** DRAFT — for team review; **not** an approved or deployed schema  
 **Version:** 0.2  
 **Source of requirements:** `LabCheckIn_Team_Agreement_Sprint_3.md`, especially Sections 3, 5, 7–10  
-**Firebase project:** `labcheckin-58c73` (existing Sprint 2 project)  
+**Firebase project:** `<firebase-project-id>` (sesuai konfigurasi `.env.local` & `google-services.json`)  
 **Owners:** Maulana (QR/attendance), Hasta (locations/maps), Jordan (FCM), Izzatu (permissions/error UX); PM Hanif coordinates cross-feature approval.
 
 > **Important:** The Sprint 3 Agreement establishes minimum entities and invariants but explicitly does **not** finalize Firestore collection names, field names, document paths, or types. Everything in the **Proposed schema** sections below is a design proposal, pending read-only inspection of the actual deployed Sprint 2 repository, Firestore data, and Security Rules. The Sprint 2 agreement has now been cross-checked. Preserve existing collections and fields wherever possible. No migration or rules deployment is authorized by this document.

@@ -86,7 +86,7 @@ Nilai di atas adalah baseline usulan dari kesepakatan tim; PM perlu mengunci nil
 
 | Item | Status |
 |---|---|
-| Base URL yang diberikan PM | `https://aotianzz.xyz/v1` (belum diverifikasi dengan dokumentasi/request resmi) |
+| Base URL provider upstream | `<provider-base-url>` (dikonfigurasi melalui secret Cloudflare Worker, tidak dicatat di repositori) |
 | API key | **Tidak dicatat di repo atau dokumen.** Key yang dikirim di chat harus dicabut/diganti; simpan pengganti hanya di secret manager backend setelah host diputuskan. |
 | Endpoint path dan metode | Kandidat New API `POST /v1/chat/completions`; belum diuji ke akun pengajar |
 | Header/skema autentikasi | Kandidat `Authorization: Bearer`; belum diuji ke akun pengajar |

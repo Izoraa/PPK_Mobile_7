@@ -13,11 +13,11 @@ Direktori ini menyimpan seluruh artefak perencanaan, *user story*, daftar SRS, k
 | **Sprint 1** | Antarmuka & Alur Praktikum (Data Lokal/Dummy) | — | • [User Story & SRS (`SRS-01` – `SRS-17`)](sprint-1/user-story-and-srs.md)<br>• [Team Agreement Sprint 1](sprint-1/team-agreement.md) | ✅ Selesai |
 | **Sprint 2** | Data Dinamis dengan Firebase Auth, Firestore & AI Izin | Hasta Putra Wildantara | • [User Story & SRS (`S2-SRS-01` – `S2-SRS-40`)](sprint-2/user-story-and-srs.md)<br>• [Team Agreement Sprint 2](sprint-2/team-agreement.md) | ✅ Selesai |
 | **Sprint 3** | Presensi QR + Lokasi GPS, Maps Laboratorium & Push Notification | Hanif Ihsanul Huda | • [User Story & SRS (`S3-SRS-01` – `S3-SRS-36`)](sprint-3/user-story-and-srs.md)<br>• [Team Agreement Sprint 3](sprint-3/team-agreement.md) | ✅ Selesai |
-| **Sprint 4** | Manajemen Lab Aslab, Dashboard Keuangan, Denda, Midtrans Sandbox, AI Sentimen & Finalisasi UI | Jordan Tenggara | • [User Story, Pembagian Kerja & SRS (`S4-SRS-01` – `S4-SRS-40`)](sprint-4/user-story-and-srs.md)<br>• [Team Agreement & Master Business Rules (S1–S4)](sprint-4/team-agreement.md) | 🚧 Sedang Berjalan |
+| **Sprint 4** | Manajemen Lab Aslab, Dashboard Keuangan, Denda, Midtrans Sandbox, AI Sentimen & Finalisasi UI | Jordan Tenggara | • [User Story, Pembagian Kerja & SRS (`S4-SRS-01` – `S4-SRS-40`)](sprint-4/user-story-and-srs.md)<br>• [Team Agreement & Master Business Rules (S1–S4)](sprint-4/team-agreement.md) | ✅ Selesai |
 
 ---
 
-## Kontrak Teknis Aktif (`docs/`)
+## Kontrak Teknis Aktif (`docs/`) & Seeder
 
 Dokumen kontrak implementasi teknis lintas sprint berada pada direktori induk [`docs/`](../):
 * [Kontrak REST API LabCheckIn](../labcheckin-api.md)
@@ -26,3 +26,4 @@ Dokumen kontrak implementasi teknis lintas sprint berada pada direktori induk [`
 * [Kontrak Akses Firestore](../firestore-access.md)
 * [Rancangan Kontrak Data Firestore](../LabCheckIn_Firestore_Data_Contract.md)
 * [Panduan Provisioning Akun Asisten](../assistant-provisioning.md)
+* [Panduan Database Seeder & Akun Demo](../../scripts/seeder/README.md)
