@@ -29,7 +29,7 @@ export default function SessionDetailScreen() {
   const styles = useStyles();
   const router = useRouter();
   const { currentUser } = useApp();
-  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { sessionId, classId: routeClassId } = useLocalSearchParams<{ sessionId: string; classId?: string }>();
 
   const [liveSession, setLiveSession] = useState<SessionDoc | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -147,6 +147,11 @@ export default function SessionDetailScreen() {
   // A server-backed assistant session read is scoped to the current class assignment.
   const canManageSession = currentUser.role === "assistant" && Boolean(session)
     && status === "ready" && !liveSession?.isArchived && !metadata.hasPendingWrites;
+  const classId = liveSession && liveSession.id === sessionId ? liveSession.classId : routeClassId;
+  const studentClassHref =
+    currentUser.role === "student" && typeof classId === "string" && classId && !classId.includes("/")
+      ? { pathname: "/(student)/classes/[classId]" as const, params: { classId } }
+      : null;
 
   return (
     <SafeAreaView
@@ -155,11 +160,24 @@ export default function SessionDetailScreen() {
     >
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.actions}>
-          <Link href="/" dismissTo asChild>
-            <Pressable style={styles.button}>
-              <Text style={styles.buttonLabel}>← Kembali ke jadwal</Text>
+          {currentUser.role === "student" && !studentClassHref ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.button}
+              onPress={() => {
+                if (router.canGoBack()) router.back();
+                else router.replace("/");
+              }}
+            >
+              <Text style={styles.buttonLabel}>← Kembali</Text>
             </Pressable>
-          </Link>
+          ) : (
+            <Link href={studentClassHref ?? "/"} dismissTo asChild>
+              <Pressable accessibilityRole="button" style={styles.button}>
+                <Text style={styles.buttonLabel}>← Kembali ke jadwal</Text>
+              </Pressable>
+            </Link>
+          )}
 
           {canManageSession && session && (
             <TouchableOpacity

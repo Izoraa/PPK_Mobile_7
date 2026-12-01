@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Picker } from '@expo/ui/community/picker';
+import { Dropdown } from '@/components/common/Dropdown';
 
 import {
   createClassByCoordinator,
@@ -178,20 +178,20 @@ export default function CoordinatorNewClassScreen() {
                 <Text style={styles.loadingText}>Memuat ruang laboratorium...</Text>
               </View>
             ) : (
-              <Picker
+              <Dropdown
+                label="Ruang laboratorium"
                 selectedValue={labId}
                 onValueChange={(val) => setLabId(String(val))}
-                style={styles.input}
               >
-                <Picker.Item label="Pilih Ruang Lab Fisik..." value="" />
+                <Dropdown.Item label="Pilih Ruang Lab Fisik..." value="" />
                 {activeLabs.map((lab) => (
-                  <Picker.Item
+                  <Dropdown.Item
                     key={lab.id}
                     label={`${lab.geotagId ? `[${lab.geotagId}] ` : ''}${lab.name}${lab.radiusMeters ? ` (${lab.radiusMeters} m)` : ''}`}
                     value={lab.id}
                   />
                 ))}
-              </Picker>
+              </Dropdown>
             )}
             {activeLabs.length === 0 && !loadingLabs ? (
               <Text style={styles.hintWarning}>
@@ -236,16 +236,16 @@ export default function CoordinatorNewClassScreen() {
                 <Text style={styles.loadingText}>Memuat daftar Asprak...</Text>
               </View>
             ) : (
-              <Picker
+              <Dropdown
+                label="Asisten pengampu"
                 selectedValue={assistantId}
                 onValueChange={(val) => setAssistantId(String(val))}
-                style={styles.input}
               >
-                <Picker.Item label="Pilih Asprak Pengampu..." value="" />
+                <Dropdown.Item label="Pilih Asprak Pengampu..." value="" />
                 {assistants.map((ast) => (
-                  <Picker.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
+                  <Dropdown.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
                 ))}
-              </Picker>
+              </Dropdown>
             )}
             {assistants.length === 0 && !loadingAssistants ? (
               <Text style={styles.hintWarning}>
@@ -256,16 +256,16 @@ export default function CoordinatorNewClassScreen() {
 
           <View style={styles.formGroup}>
             <Text style={styles.label}>Aslab Penanggung Jawab (Opsional)</Text>
-            <Picker
+            <Dropdown
+              label="Aslab penanggung jawab"
               selectedValue={aslabId}
               onValueChange={(val) => setAslabId(String(val))}
-              style={styles.input}
             >
-              <Picker.Item label="Tidak ditentukan" value="" />
+              <Dropdown.Item label="Tidak ditentukan" value="" />
               {coordinators.map((coord) => (
-                <Picker.Item key={coord.id} label={`${coord.name} (${coord.email})`} value={coord.id} />
+                <Dropdown.Item key={coord.id} label={`${coord.name} (${coord.email})`} value={coord.id} />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.formGroup}>

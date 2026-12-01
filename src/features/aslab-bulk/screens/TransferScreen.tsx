@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Picker } from '@expo/ui/community/picker';
+import { Dropdown } from '@/components/common/Dropdown';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -28,7 +28,7 @@ import type {
 import type { MembershipDoc } from '@/features/practicum';
 import { useApp } from '@/state/AppContext';
 import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle } from '@/theme/styles';
+import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 import {
   fetchActiveMembersForClass,
@@ -305,32 +305,32 @@ export default function TransferScreen() {
 
                   <View style={styles.fieldGroup}>
                     <Text style={styles.label}>Kelas / Grup Asal</Text>
-                    <Picker
+                    <Dropdown
+                      label="Kelas atau grup asal"
                       selectedValue={fromStudentClassId}
                       onValueChange={(val) => setFromStudentClassId(String(val))}
-                      style={styles.input}
                     >
-                      <Picker.Item label="Pilih Kelas Asal..." value="" />
+                      <Dropdown.Item label="Pilih Kelas Asal..." value="" />
                       {activeClasses.map((cls) => (
-                        <Picker.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
+                        <Dropdown.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
                       ))}
-                    </Picker>
+                    </Dropdown>
                   </View>
 
                   <View style={styles.fieldGroup}>
                     <Text style={styles.label}>Kelas / Grup Tujuan</Text>
-                    <Picker
+                    <Dropdown
+                      label="Kelas atau grup tujuan"
                       selectedValue={toStudentClassId}
                       onValueChange={(val) => setToStudentClassId(String(val))}
-                      style={styles.input}
                     >
-                      <Picker.Item label="Pilih Kelas Tujuan..." value="" />
+                      <Dropdown.Item label="Pilih Kelas Tujuan..." value="" />
                       {activeClasses
                         .filter((cls) => cls.id !== fromStudentClassId)
                         .map((cls) => (
-                          <Picker.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
+                          <Dropdown.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
                         ))}
-                    </Picker>
+                    </Dropdown>
                   </View>
                 </View>
 
@@ -524,16 +524,16 @@ export default function TransferScreen() {
                       <Text style={styles.label}>
                         {staffMode === 'swap' ? 'Kelas Pertama (Asal)' : 'Kelas Asal (Opsional, lepas Aslab lama)'}
                       </Text>
-                      <Picker
+                      <Dropdown
+                        label="Kelas asal"
                         selectedValue={staffSourceClassId}
                         onValueChange={(val) => setStaffSourceClassId(String(val))}
-                        style={styles.input}
                       >
-                        <Picker.Item label="Pilih Kelas..." value="" />
+                        <Dropdown.Item label="Pilih Kelas..." value="" />
                         {activeClasses.map((cls) => (
-                          <Picker.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
+                          <Dropdown.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
                         ))}
-                      </Picker>
+                      </Dropdown>
                       {staffSourceClass ? (
                         <Text style={styles.currentStaffHint}>
                           Pengampu saat ini:{' '}
@@ -551,18 +551,18 @@ export default function TransferScreen() {
                     <Text style={styles.label}>
                       {staffMode === 'swap' ? 'Kelas Kedua (Tujuan)' : 'Kelas Tujuan'}
                     </Text>
-                    <Picker
+                    <Dropdown
+                      label="Kelas tujuan"
                       selectedValue={staffTargetClassId}
                       onValueChange={(val) => setStaffTargetClassId(String(val))}
-                      style={styles.input}
                     >
-                      <Picker.Item label="Pilih Kelas Tujuan..." value="" />
+                      <Dropdown.Item label="Pilih Kelas Tujuan..." value="" />
                       {activeClasses
                         .filter((cls) => staffMode !== 'swap' || cls.id !== staffSourceClassId)
                         .map((cls) => (
-                          <Picker.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
+                          <Dropdown.Item key={cls.id} label={classLabel(cls)} value={cls.id} />
                         ))}
-                    </Picker>
+                    </Dropdown>
                     {staffTargetClass ? (
                       <Text style={styles.currentStaffHint}>
                         Pengampu saat ini:{' '}
@@ -580,23 +580,23 @@ export default function TransferScreen() {
                       <Text style={styles.label}>
                         Pilih {roleScope === 'assistant' ? 'Asprak' : 'Aslab'} Baru untuk Kelas Tujuan
                       </Text>
-                      <Picker
+                      <Dropdown
+                        label="Pengampu baru"
                         selectedValue={selectedStaffId}
                         onValueChange={(val) => setSelectedStaffId(String(val))}
-                        style={styles.input}
                       >
-                        <Picker.Item
+                        <Dropdown.Item
                           label={`Pilih ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'}...`}
                           value=""
                         />
                         {(roleScope === 'assistant' ? assistants : coordinators).map((person) => (
-                          <Picker.Item
+                          <Dropdown.Item
                             key={person.id}
                             label={`${person.name} (${person.email})`}
                             value={person.id}
                           />
                         ))}
-                      </Picker>
+                      </Dropdown>
                     </View>
                   ) : null}
                 </View>
@@ -712,7 +712,6 @@ const useStyles = createThemedStyles((colors) => ({
   cardTitle: { ...typography.sectionTitle, color: colors.text },
   fieldGroup: { gap: 4 },
   label: { fontSize: 13, fontWeight: '600', color: colors.text },
-  input: fieldStyle(colors),
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   linkText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   mutedText: { fontSize: 13, color: colors.textMuted, lineHeight: 18 },

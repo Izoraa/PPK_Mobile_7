@@ -1,24 +1,41 @@
-import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
-import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
-import { useFonts } from 'expo-font';
-import { getPermissionsAsync } from 'expo-notifications';
-import { Link, Redirect, usePreventRemove } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Inter_400Regular, Inter_500Medium } from "@expo-google-fonts/inter";
+import { Poppins_600SemiBold } from "@expo-google-fonts/poppins";
+import { useFonts } from "expo-font";
+import { getPermissionsAsync } from "expo-notifications";
+import { Redirect, usePreventRemove } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { TabBarDivider } from '@/components/TabBarDivider';
-import { logout } from '@/features/auth/authService';
-import { allowsPushNotifications, supportsPushNotifications } from '@/features/notifications/tokenService';
-import { useApp } from '@/state/AppContext';
-import { dimensions, radius, spacing, typography } from '@/theme';
-import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
+import { ConfirmModal } from "@/components/common/ConfirmModal";
+import { TabBarDivider } from "@/components/TabBarDivider";
+import { logout } from "@/features/auth/authService";
+import {
+  allowsPushNotifications,
+  supportsPushNotifications,
+} from "@/features/notifications/tokenService";
+import { useApp } from "@/state/AppContext";
+import { dimensions, radius, spacing, typography } from "@/theme";
+import { createThemedStyles, panelStyle, usePalette } from "@/theme/styles";
 
 export default function AccountScreen() {
   const styles = useStyles();
   const colors = usePalette();
-  const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
+  const [fontsLoaded] = useFonts({
+    Poppins_600SemiBold,
+    Inter_400Regular,
+    Inter_500Medium,
+  });
   const { currentUser, clearAuthenticatedUser } = useApp();
+  const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [notificationsDisabled, setNotificationsDisabled] = useState(false);
@@ -29,21 +46,28 @@ export default function AccountScreen() {
     if (!supportsPushNotifications()) return;
     let active = true;
     const readPermission = () => {
-      void getPermissionsAsync().then((settings) => {
-        if (active) setNotificationsDisabled(!allowsPushNotifications(settings));
-      }).catch(() => undefined);
+      void getPermissionsAsync()
+        .then((settings) => {
+          if (active)
+            setNotificationsDisabled(!allowsPushNotifications(settings));
+        })
+        .catch(() => undefined);
     };
     readPermission();
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') readPermission();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") readPermission();
     });
-    return () => { active = false; subscription.remove(); };
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, []);
 
   async function handleLogout(): Promise<void> {
     if (logoutLocked.current) return;
 
     logoutLocked.current = true;
+    setShowLogoutConfirmation(false);
     setIsSigningOut(true);
     setLogoutFailed(false);
 
@@ -65,73 +89,128 @@ export default function AccountScreen() {
     .trim()
     .split(/\s+/u)
     .slice(0, 2)
-    .map((part) => part[0]?.toLocaleUpperCase() ?? '')
-    .join('');
-  const roleLabel = currentUser.role === 'coordinator'
-    ? 'Koordinator Laboratorium'
-    : currentUser.role === 'assistant'
-      ? 'Asisten praktikum'
-      : 'Praktikan';
+    .map((part) => part[0]?.toLocaleUpperCase() ?? "")
+    .join("");
+  const roleLabel =
+    currentUser.role === "coordinator"
+      ? "Koordinator Laboratorium"
+      : currentUser.role === "assistant"
+        ? "Asisten Praktikum"
+        : "Praktikan";
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
+    <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
       <View style={styles.topBar}>
-        <Text accessibilityRole="header" style={[styles.topBarTitle, fontsLoaded && styles.poppins]}>
+        <Text
+          accessibilityRole="header"
+          style={[styles.topBarTitle, fontsLoaded && styles.poppins]}
+        >
           Profil akun
         </Text>
       </View>
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
-
         <View style={styles.profileCard}>
+          <View aria-hidden pointerEvents="none" style={styles.profileAccent} />
           <View style={styles.avatar}>
-            <Text style={[styles.avatarText, fontsLoaded && styles.poppins]}>{initials || 'L'}</Text>
+            <Text style={[styles.avatarText, fontsLoaded && styles.poppins]}>
+              {initials || "L"}
+            </Text>
           </View>
           <View style={styles.profileCopy}>
-            <Text style={[styles.name, fontsLoaded && styles.poppins]}>{currentUser.name}</Text>
+            <Text style={[styles.name, fontsLoaded && styles.poppins]}>
+              {currentUser.name}
+            </Text>
             <View style={styles.roleBadge}>
-              <Text style={[styles.roleText, fontsLoaded && styles.interMedium]}>{roleLabel}</Text>
+              <Text
+                style={[styles.roleText, fontsLoaded && styles.interMedium]}
+              >
+                {roleLabel}
+              </Text>
             </View>
           </View>
         </View>
 
         <View style={styles.detailsCard}>
-          <Text accessibilityRole="header" style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Informasi pribadi</Text>
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionTitle, fontsLoaded && styles.poppins]}
+          >
+            Informasi pribadi
+          </Text>
           <View style={styles.detailRow}>
             <View style={styles.detailCopy}>
-              <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>Nama lengkap</Text>
-              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{currentUser.name}</Text>
+              <Text
+                style={[styles.detailLabel, fontsLoaded && styles.interMedium]}
+              >
+                Nama lengkap
+              </Text>
+              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>
+                {currentUser.name}
+              </Text>
             </View>
           </View>
           {currentUser.studentNumber ? (
             <View style={styles.detailRow}>
               <View style={styles.detailCopy}>
-                <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>NIM</Text>
-                <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{currentUser.studentNumber}</Text>
+                <Text
+                  style={[
+                    styles.detailLabel,
+                    fontsLoaded && styles.interMedium,
+                  ]}
+                >
+                  NIM
+                </Text>
+                <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>
+                  {currentUser.studentNumber}
+                </Text>
               </View>
             </View>
           ) : null}
           <View style={styles.detailRow}>
             <View style={styles.detailCopy}>
-              <Text style={[styles.detailLabel, fontsLoaded && styles.interMedium]}>Jenis akun</Text>
-              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>{roleLabel}</Text>
+              <Text
+                style={[styles.detailLabel, fontsLoaded && styles.interMedium]}
+              >
+                Jenis akun
+              </Text>
+              <Text style={[styles.detailValue, fontsLoaded && styles.inter]}>
+                {roleLabel}
+              </Text>
             </View>
           </View>
         </View>
 
         {notificationsDisabled ? (
           <View style={styles.detailsCard}>
-            <Text accessibilityRole="header" style={[styles.sectionTitle, fontsLoaded && styles.poppins]}>Notifikasi</Text>
-            <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>
-              Izinkan notifikasi LabCheckIn di pengaturan perangkat untuk menerima pembaruan praktikum.
+            <Text
+              accessibilityRole="header"
+              style={[styles.sectionTitle, fontsLoaded && styles.poppins]}
+            >
+              Notifikasi
             </Text>
-            <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => undefined); }} style={styles.settingsAction}>
-              <Text style={[styles.link, fontsLoaded && styles.interMedium]}>Buka pengaturan</Text>
+            <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>
+              Izinkan notifikasi LabCheckIn di pengaturan perangkat untuk
+              menerima pembaruan praktikum.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                void Linking.openSettings().catch(() => undefined);
+              }}
+              style={styles.settingsAction}
+            >
+              <Text style={[styles.link, fontsLoaded && styles.interMedium]}>
+                Buka pengaturan
+              </Text>
             </Pressable>
           </View>
         ) : null}
 
         {logoutFailed && (
-          <Text accessibilityRole="alert" style={[styles.error, fontsLoaded && styles.inter]}>
+          <Text
+            accessibilityRole="alert"
+            style={[styles.error, fontsLoaded && styles.inter]}
+          >
             Gagal keluar dari akun. Coba lagi.
           </Text>
         )}
@@ -140,21 +219,29 @@ export default function AccountScreen() {
           accessibilityRole="button"
           accessibilityState={{ busy: isSigningOut, disabled: isSigningOut }}
           disabled={isSigningOut}
-          onPress={handleLogout}
-          style={({ pressed }) => [styles.logoutButton, pressed && !isSigningOut && styles.pressed]}
+          onPress={() => setShowLogoutConfirmation(true)}
+          style={({ pressed }) => [
+            styles.logoutButton,
+            pressed && !isSigningOut && styles.pressed,
+          ]}
         >
-          {isSigningOut && <ActivityIndicator color={colors.onDanger} />}
+          {isSigningOut && <ActivityIndicator color={colors.dangerText} />}
           <Text style={[styles.logoutLabel, fontsLoaded && styles.interMedium]}>
-            {isSigningOut ? 'Sedang keluar...' : 'Keluar dari akun'}
+            {isSigningOut ? "Sedang keluar..." : "Keluar dari akun"}
           </Text>
         </Pressable>
-        {!isSigningOut && (
-          <Link href="/" dismissTo style={[styles.link, fontsLoaded && styles.interMedium]}>
-            Kembali ke beranda
-          </Link>
-        )}
       </ScrollView>
       <TabBarDivider />
+      <ConfirmModal
+        visible={showLogoutConfirmation}
+        title="Yakin ingin keluar dari akun?"
+        message="Anda perlu masuk kembali untuk menggunakan LabCheckIn."
+        confirmLabel="Keluar"
+        cancelLabel="Batal"
+        isDestructive
+        onConfirm={() => void handleLogout()}
+        onCancel={() => setShowLogoutConfirmation(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -164,50 +251,82 @@ const useStyles = createThemedStyles((colors) => ({
   body: { flex: 1, backgroundColor: colors.background },
   topBar: {
     minHeight: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     padding: spacing.sm,
     backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomWidth: 2,
+    borderBottomColor: colors.accent,
   },
-  topBarTitle: { ...typography.sectionTitle, textAlign: 'center', color: colors.text },
+  topBarTitle: {
+    ...typography.sectionTitle,
+    textAlign: "center",
+    color: colors.text,
+  },
   content: {
-    alignSelf: 'center',
-    width: '100%',
+    alignSelf: "center",
+    width: "100%",
     maxWidth: dimensions.formWidth,
     padding: spacing.md,
     paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
-  poppins: { fontFamily: 'Poppins_600SemiBold' },
-  inter: { fontFamily: 'Inter_400Regular' },
-  interMedium: { fontFamily: 'Inter_500Medium' },
+  poppins: { fontFamily: "Poppins_600SemiBold" },
+  inter: { fontFamily: "Inter_400Regular" },
+  interMedium: { fontFamily: "Inter_500Medium" },
   profileCard: {
     ...panelStyle(colors),
-    flexDirection: 'row',
-    alignItems: 'center',
+    backgroundColor: colors.brandSurface,
+    borderColor: colors.brandSurface,
+    minHeight: 154,
+    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.md,
     padding: spacing.lg,
   },
-  avatar: {
-    minWidth: 56,
-    minHeight: 56,
-    padding: spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.lg,
-    backgroundColor: colors.primaryLight,
+  profileAccent: {
+    position: "absolute",
+    width: 124,
+    height: 124,
+    right: -30,
+    top: -88,
+    borderRadius: radius.full,
+    backgroundColor: colors.accent,
   },
-  avatarText: { ...typography.sectionTitle, color: colors.primary },
+  avatar: {
+    minWidth: 66,
+    minHeight: 66,
+    padding: spacing.sm,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.full,
+    backgroundColor: colors.accent,
+  },
+  avatarText: { ...typography.sectionTitle, color: colors.onAccent },
   profileCopy: { flex: 1, gap: spacing.xs },
-  name: { ...typography.sectionTitle, color: colors.text },
-  roleBadge: { alignSelf: 'flex-start' },
-  roleText: { ...typography.body, color: colors.textMuted },
+  name: { ...typography.sectionTitle, color: colors.onBrand },
+  roleBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: colors.accent,
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  roleText: { ...typography.caption, color: colors.onAccent, fontWeight: "600" },
   detailsCard: { ...panelStyle(colors), gap: spacing.sm },
   sectionTitle: { ...typography.sectionTitle, color: colors.text },
-  detailRow: { paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border },
-  detailCopy: { gap: spacing.xs },
+  detailRow: {
+    paddingTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  detailCopy: {
+    gap: spacing.xs,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
+    paddingLeft: spacing.sm,
+  },
   detailLabel: { ...typography.body, color: colors.textMuted },
   detailValue: { ...typography.control, color: colors.text },
   error: {
@@ -221,20 +340,31 @@ const useStyles = createThemedStyles((colors) => ({
     minHeight: dimensions.touchTarget,
     padding: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: colors.dangerAction,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.dangerBorder,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: spacing.sm,
   },
-  logoutLabel: { ...typography.control, color: colors.onDanger, textAlign: 'center', flexShrink: 1 },
+  logoutLabel: {
+    ...typography.control,
+    color: colors.dangerText,
+    textAlign: "center",
+    flexShrink: 1,
+  },
   pressed: { opacity: 0.8 },
-  settingsAction: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignSelf: 'flex-start' },
+  settingsAction: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: "center",
+    alignSelf: "flex-start",
+  },
   link: {
     ...typography.control,
     minHeight: dimensions.touchTarget,
     color: colors.primary,
     paddingVertical: spacing.sm,
-    textAlign: 'center',
+    textAlign: "center",
   },
 }));

@@ -180,7 +180,7 @@ const useStyles = createThemedStyles((colors) => ({
   header: { ...topBarStyle(colors), paddingHorizontal: spacing.md },
   dataNotice: { paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   errorNotice: { gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
-  appName: { ...typography.control, color: colors.primary },
+  appName: { ...typography.control, color: colors.text },
   pageTitle: { ...typography.screenTitle, marginBottom: spacing.xs },
   pageDescription: {
     marginTop: spacing.xs,

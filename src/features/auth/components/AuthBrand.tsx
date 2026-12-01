@@ -1,7 +1,7 @@
 import { Image, Text, View } from 'react-native';
 
 import { colors as lightColors, radius, spacing, typography } from '@/theme';
-import { createThemedStyles } from '@/theme/styles';
+import { brandHeaderStyle, createThemedStyles } from '@/theme/styles';
 
 export function AuthBrand() {
   const styles = useStyles();
@@ -17,8 +17,15 @@ export function AuthBrand() {
 }
 
 const useStyles = createThemedStyles((colors) => ({
-  brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
-  logoTile: { padding: spacing.sm, backgroundColor: lightColors.primaryLight, borderRadius: radius.md },
+  brand: {
+    ...brandHeaderStyle(colors),
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+    borderRadius: radius.lg,
+  },
+  logoTile: { padding: spacing.sm, backgroundColor: lightColors.accentLight, borderRadius: radius.md },
   logo: { width: 30, height: 30 },
   name: { ...typography.sectionTitle, color: colors.text, flexShrink: 1 },
 }));

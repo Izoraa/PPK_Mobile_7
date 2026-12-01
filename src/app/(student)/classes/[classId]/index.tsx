@@ -1,28 +1,23 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  FlatList,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { doc, getDoc } from 'firebase/firestore';
+import React, { useEffect, useMemo, useState } from "react";
+import { FlatList, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { doc, getDoc } from "firebase/firestore";
 
-import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { getFirebaseFirestore } from "@/lib/firebase/client";
 import {
   subscribeSessions,
   type ClassDoc,
   type SessionDoc,
-} from '@/features/practicum';
-import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
-import { StatusBadge } from '@/components/common/StatusBadge';
-import { AsyncState } from '@/components/common/AsyncState';
-import EmptyState from '@/components/common/EmptyState';
-import type { AppErrorCode } from '@/types';
-import { mapFirestoreReadError } from '@/utils/errors';
-import { formatSessionDateTime } from '@/utils/format';
+} from "@/features/practicum";
+import { radius, spacing, typography, dimensions } from "@/theme";
+import { createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
+import { StatusBadge } from "@/components/common/StatusBadge";
+import { AsyncState } from "@/components/common/AsyncState";
+import EmptyState from "@/components/common/EmptyState";
+import type { AppErrorCode } from "@/types";
+import { mapFirestoreReadError } from "@/utils/errors";
+import { formatSessionDateTime } from "@/utils/format";
 
 export default function StudentClassDetailScreen() {
   const styles = useStyles();
@@ -32,14 +27,22 @@ export default function StudentClassDetailScreen() {
   const [classData, setClassData] = useState<ClassDoc | null>(null);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
   const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [error, setError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
-  const [metadata, setMetadata] = useState({ fromCache: false, hasPendingWrites: false });
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+  const [error, setError] = useState<{
+    code: AppErrorCode;
+    retryable: boolean;
+  } | null>(null);
+  const [metadata, setMetadata] = useState({
+    fromCache: false,
+    hasPendingWrites: false,
+  });
 
   useEffect(() => {
-    if (!classId || typeof classId !== 'string') {
+    if (!classId || typeof classId !== "string") {
       setClassData(null);
-      setStatus('ready');
+      setStatus("ready");
       return;
     }
 
@@ -47,7 +50,7 @@ export default function StudentClassDetailScreen() {
     let failed = false;
     let classLoaded = false;
     let sessionsLoaded = false;
-    setStatus('loading');
+    setStatus("loading");
     setError(null);
     const db = getFirebaseFirestore();
 
@@ -55,22 +58,22 @@ export default function StudentClassDetailScreen() {
       if (!active || failed) return;
       failed = true;
       setError(mapFirestoreReadError(loadError));
-      setStatus('error');
+      setStatus("error");
     };
 
     const fetchClass = async () => {
       try {
-        const snap = await getDoc(doc(db, 'classes', classId));
+        const snap = await getDoc(doc(db, "classes", classId));
         if (!active || failed) return;
         if (snap.exists()) {
           const d = snap.data();
           setClassData({
             id: snap.id,
-            name: d.name ?? '',
-            code: d.code ?? '',
-            course: d.course ?? '',
-            timeZone: d.timeZone ?? 'Asia/Jakarta',
-            assistantId: d.assistantId ?? '',
+            name: d.name ?? "",
+            code: d.code ?? "",
+            course: d.course ?? "",
+            timeZone: d.timeZone ?? "Asia/Jakarta",
+            assistantId: d.assistantId ?? "",
             isArchived: Boolean(d.isArchived),
             createdAt: d.createdAt ?? null,
             updatedAt: d.updatedAt ?? null,
@@ -80,12 +83,17 @@ export default function StudentClassDetailScreen() {
         }
         setMetadata((previous) => ({
           fromCache: previous.fromCache || snap.metadata.fromCache,
-          hasPendingWrites: previous.hasPendingWrites || snap.metadata.hasPendingWrites,
+          hasPendingWrites:
+            previous.hasPendingWrites || snap.metadata.hasPendingWrites,
         }));
         classLoaded = true;
-        if (sessionsLoaded) setStatus('ready');
+        if (sessionsLoaded) setStatus("ready");
       } catch (loadError) {
-        fail(loadError instanceof Error ? loadError : new Error('SERVICE_UNAVAILABLE'));
+        fail(
+          loadError instanceof Error
+            ? loadError
+            : new Error("SERVICE_UNAVAILABLE"),
+        );
       }
     };
 
@@ -95,26 +103,30 @@ export default function StudentClassDetailScreen() {
         if (!active || failed) return;
         setSessions(list);
         sessionsLoaded = true;
-        if (classLoaded) setStatus('ready');
+        if (classLoaded) setStatus("ready");
       },
       fail,
       (snapshotMetadata) => {
         if (!active || failed) return;
         setMetadata((previous) => ({
           fromCache: previous.fromCache || snapshotMetadata.fromCache,
-          hasPendingWrites: previous.hasPendingWrites || snapshotMetadata.hasPendingWrites,
+          hasPendingWrites:
+            previous.hasPendingWrites || snapshotMetadata.hasPendingWrites,
         }));
       },
     );
     void fetchClass();
 
-    return () => { active = false; unsubscribe(); };
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [classId, attempt]);
 
   const sortedSessions = useMemo(() => {
     return [...sessions].sort((a, b) => {
-      const aClosed = a.status === 'closed';
-      const bClosed = b.status === 'closed';
+      const aClosed = a.status === "closed";
+      const bClosed = b.status === "closed";
 
       // ATURAN UTAMA: Sesi yang belum ditutup (open atau not_open) MUTLAK berada di atas sesi yang sudah ditutup,
       // meskipun jadwalnya secara waktu sudah lewat.
@@ -124,8 +136,8 @@ export default function StudentClassDetailScreen() {
 
       // Sesi yang sedang dibuka didahulukan sebelum pengurutan jadwal.
       if (!aClosed) {
-        if (a.status === 'open' && b.status !== 'open') return -1;
-        if (a.status !== 'open' && b.status === 'open') return 1;
+        if (a.status === "open" && b.status !== "open") return -1;
+        if (a.status !== "open" && b.status === "open") return 1;
       }
 
       // Jika keduanya sudah ditutup: urutkan dari yang paling baru selesai/ditutup (startsAt menurun)
@@ -136,11 +148,23 @@ export default function StudentClassDetailScreen() {
     });
   }, [sessions]);
 
-  if (status !== 'ready' || !classData) {
+  const backButton = (
+    <Link href="/" dismissTo asChild>
+      <TouchableOpacity accessibilityRole="button" style={styles.backButton}>
+        <Text style={styles.backText}>← Kembali ke Beranda</Text>
+      </TouchableOpacity>
+    </Link>
+  );
+
+  if (status !== "ready" || !classData) {
     return (
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.centerContainer}>
+      <SafeAreaView
+        edges={["top", "left", "right", "bottom"]}
+        style={styles.centerContainer}
+      >
+        {backButton}
         <AsyncState
-          status={status === 'ready' ? 'empty' : status}
+          status={status === "ready" ? "empty" : status}
           error={error}
           fromCache={metadata.fromCache}
           hasPendingWrites={metadata.hasPendingWrites}
@@ -150,31 +174,35 @@ export default function StudentClassDetailScreen() {
         >
           <View />
         </AsyncState>
-        <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backText}>← Kembali ke Beranda</Text>
-        </TouchableOpacity>
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
+    <SafeAreaView
+      edges={["top", "left", "right", "bottom"]}
+      style={styles.container}
+    >
       <View style={styles.header}>
-        <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <Text style={styles.backText}>← Kembali ke Beranda</Text>
-        </TouchableOpacity>
+        {backButton}
         <View style={styles.titleRow}>
-          <Text accessibilityRole="header" style={styles.title}>{classData.name}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {classData.name}
+          </Text>
           <View style={styles.codeBadge}>
             <Text style={styles.codeText}>{classData.code}</Text>
           </View>
         </View>
         <Text style={styles.courseSubtitle}>{classData.course}</Text>
         {metadata.fromCache ? (
-          <Text style={styles.metadataNotice}>Menampilkan data tersimpan; belum terverifikasi dari server.</Text>
+          <Text style={styles.metadataNotice}>
+            Menampilkan data tersimpan; belum terverifikasi dari server.
+          </Text>
         ) : null}
         {metadata.hasPendingWrites ? (
-          <Text style={styles.metadataNotice}>Perubahan sedang disinkronkan.</Text>
+          <Text style={styles.metadataNotice}>
+            Perubahan sedang disinkronkan.
+          </Text>
         ) : null}
       </View>
 
@@ -183,12 +211,20 @@ export default function StudentClassDetailScreen() {
         keyExtractor={(item, index) => `${item.id}_${index}`}
         contentContainerStyle={styles.listContent}
         ListHeaderComponent={
-          <Text accessibilityRole="header" style={styles.sectionHeader}>Daftar Sesi Praktikum ({sessions.length})</Text>
+          <Text accessibilityRole="header" style={styles.sectionHeader}>
+            Daftar Sesi Praktikum ({sessions.length})
+          </Text>
         }
         renderItem={({ item }) => (
-          <TouchableOpacity accessibilityRole="button"
+          <TouchableOpacity
+            accessibilityRole="button"
             style={styles.sessionCard}
-            onPress={() => router.push({ pathname: '/(student)/sessions/[sessionId]', params: { sessionId: item.id } })}
+            onPress={() =>
+              router.push({
+                pathname: "/(student)/sessions/[sessionId]",
+                params: { sessionId: item.id, classId: classData.id },
+              })
+            }
             activeOpacity={0.7}
           >
             <View style={styles.sessionCardHeader}>
@@ -201,7 +237,9 @@ export default function StudentClassDetailScreen() {
             </Text>
             <View style={styles.sessionCardFooter}>
               <Text style={styles.sessionHint}>
-                {item.status === 'open' ? 'Buka sesi untuk presensi →' : 'Lihat detail sesi →'}
+                {item.status === "open"
+                  ? "Buka sesi untuk presensi →"
+                  : "Lihat detail sesi →"}
               </Text>
             </View>
           </TouchableOpacity>
@@ -224,8 +262,8 @@ const useStyles = createThemedStyles((colors) => ({
   },
   centerContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
     padding: spacing.md,
   },
   header: {
@@ -236,20 +274,20 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.border,
   },
   backButton: {
-    alignSelf: 'flex-start',
+    alignSelf: "flex-start",
     minHeight: dimensions.touchTarget,
-    justifyContent: 'center',
+    justifyContent: "center",
     marginBottom: spacing.xs,
   },
   backText: {
     color: colors.primary,
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginTop: spacing.xs,
   },
   title: {
@@ -267,7 +305,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   codeText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: "600",
     color: colors.text,
   },
   courseSubtitle: {
@@ -292,14 +330,14 @@ const useStyles = createThemedStyles((colors) => ({
   },
   sessionCard: { ...panelStyle(colors), marginBottom: spacing.sm },
   sessionCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: spacing.xs,
   },
   sessionTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: "600",
     color: colors.text,
     flex: 1,
     marginRight: spacing.sm,
@@ -322,6 +360,6 @@ const useStyles = createThemedStyles((colors) => ({
   sessionHint: {
     fontSize: 12,
     color: colors.primary,
-    fontWeight: '500',
+    fontWeight: "500",
   },
 }));

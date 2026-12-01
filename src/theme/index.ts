@@ -1,21 +1,29 @@
+const navy = '#132B48';
+const gold = '#F2C94C';
+
 export const colors = {
-  primary: '#0D21A1', // Brand Royal Cobalt Blue
-  primaryDark: '#09166E',
-  primaryLight: '#EEF2FF',
+  primary: navy,
+  primaryDark: '#0A1D34',
+  primaryLight: '#EAF0F7',
   onPrimary: '#FFFFFF',
-  accent: '#EEC643', // Brand Amber Gold
-  accentLight: '#FEFBE8',
-  background: '#F5F7FD', // Brand Canvas
+  brandSurface: navy,
+  onBrand: '#FFFFFF',
+  onBrandMuted: '#D3DFED',
+  accent: gold,
+  onAccent: navy,
+  accentLight: '#FFF4D1',
+  accentText: '#634600',
+  background: '#FFFFFF',
   surface: '#FFFFFF',
-  surfaceSubtle: '#F8FAFF',
+  surfaceSubtle: '#F8FAFC',
   card: '#FFFFFF',
   text: '#101828', // Brand Ink
   textMuted: '#667085', // Brand Slate Muted
   border: '#E6EAF2', // Subtle Card Border
-  borderStrong: '#D9DEEA',
-  infoBg: '#EEF2FF',
-  infoBorder: '#C7D7FE',
-  infoText: '#0D21A1',
+  borderStrong: '#C6D1DE',
+  infoBg: '#EAF0F7',
+  infoBorder: '#C3D4E7',
+  infoText: navy,
   disabledBg: '#E6EAF2',
   disabledText: '#475467',
   scrim: 'rgba(16, 24, 40, 0.55)',
@@ -43,22 +51,24 @@ export type Palette = typeof colors;
 
 export const darkColors: Palette = {
   ...colors,
-  primary: '#C4CDFF',
-  primaryDark: '#E1E6FF',
-  primaryLight: '#263263',
-  onPrimary: '#141F52',
-  accentLight: '#392F16',
-  background: '#101625',
-  surface: '#192234',
-  surfaceSubtle: '#151D2D',
-  card: '#192234',
+  primary: '#BBD9F4',
+  primaryDark: '#E0EDF9',
+  primaryLight: '#233B56',
+  onPrimary: '#10253D',
+  brandSurface: '#10253D',
+  accentLight: '#403418',
+  accentText: '#FFE39A',
+  background: '#0D1826',
+  surface: '#17283B',
+  surfaceSubtle: '#132236',
+  card: '#17283B',
   text: '#F2F5FC',
   textMuted: '#B5C0D4',
   border: '#2C3950',
   borderStrong: '#52617B',
-  infoBg: '#263263',
-  infoBorder: '#485994',
-  infoText: '#C4CDFF',
+  infoBg: '#233B56',
+  infoBorder: '#476680',
+  infoText: '#BBD9F4',
   disabledBg: '#2A364B',
   disabledText: '#ACB8CA',
   scrim: 'rgba(0, 0, 0, 0.68)',
@@ -117,21 +127,21 @@ export const dimensions = {
 
 export const shadows = {
   sm: {
-    shadowColor: '#0D21A1',
+    shadowColor: navy,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 3,
     elevation: 1,
   },
   md: {
-    shadowColor: '#0D21A1',
+    shadowColor: navy,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 14,
     elevation: 3,
   },
   lg: {
-    shadowColor: '#0D21A1',
+    shadowColor: navy,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.12,
     shadowRadius: 24,

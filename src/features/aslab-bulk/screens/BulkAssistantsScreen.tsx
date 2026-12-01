@@ -1,36 +1,53 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
-import { Picker } from '@expo/ui/community/picker';
+import { Dropdown } from "@/components/common/Dropdown";
+import { useEffect, useMemo, useState } from "react";
+import { Text, TextInput, View } from "react-native";
 
 import {
   subscribeActiveAssistants,
   subscribeAllClasses,
   subscribeCoordinators,
-} from '@/features/coordinator/coordinatorService';
-import type { CoordinatorClassDoc, CoordinatorUserItem } from '@/features/coordinator/types';
-import { spacing, typography } from '@/theme';
-import { createThemedStyles, usePalette, panelStyle, fieldStyle } from '@/theme/styles';
-import type { AppErrorCode } from '@/types';
+} from "@/features/coordinator/coordinatorService";
+import type {
+  CoordinatorClassDoc,
+  CoordinatorUserItem,
+} from "@/features/coordinator/types";
+import { spacing, typography } from "@/theme";
+import {
+  createThemedStyles,
+  fieldStyle,
+  panelStyle,
+  usePalette,
+} from "@/theme/styles";
+import type { AppErrorCode } from "@/types";
 import {
   buildAssistantRowsFromCsv,
   commitBulkAssistants,
   createEmptyAssistantStageRow,
   revalidateAssistantRows,
-} from '../bulkService';
-import { BulkStagingLayout } from '../components/BulkStagingLayout';
-import type { BulkAssistantRowData, BulkStagedRow, RowDecision } from '../types';
+} from "../bulkService";
+import { BulkStagingLayout } from "../components/BulkStagingLayout";
+import type {
+  BulkAssistantRowData,
+  BulkStagedRow,
+  RowDecision,
+} from "../types";
 
 export default function BulkAssistantsScreen() {
   const styles = useStyles();
   const colors = usePalette();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [assistants, setAssistants] = useState<
+    Array<{ id: string; name: string; email: string }>
+  >([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
+  const [loadError, setLoadError] = useState<{
+    code: AppErrorCode;
+    retryable: boolean;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const [defaultClassId, setDefaultClassId] = useState('');
+  const [defaultClassId, setDefaultClassId] = useState("");
   const [rows, setRows] = useState<BulkStagedRow<BulkAssistantRowData>[]>([]);
 
   useEffect(() => {
@@ -69,7 +86,10 @@ export default function BulkAssistantsScreen() {
     };
   }, [attempt]);
 
-  const activeClasses = useMemo(() => classes.filter((c) => !c.isArchived), [classes]);
+  const activeClasses = useMemo(
+    () => classes.filter((c) => !c.isArchived),
+    [classes],
+  );
 
   const refs = useMemo(
     () => ({
@@ -82,15 +102,20 @@ export default function BulkAssistantsScreen() {
   );
 
   useEffect(() => {
-    setRows((prev) => (prev.length > 0 ? revalidateAssistantRows(prev, refs) : prev));
+    setRows((prev) =>
+      prev.length > 0 ? revalidateAssistantRows(prev, refs) : prev,
+    );
   }, [refs]);
 
-  const updateRowData = (rowKey: string, patch: Partial<BulkAssistantRowData>) => {
+  const updateRowData = (
+    rowKey: string,
+    patch: Partial<BulkAssistantRowData>,
+  ) => {
     setRows((prev) =>
       revalidateAssistantRows(
         prev.map((row) =>
           row.rowKey === rowKey
-            ? { ...row, data: { ...row.data, ...patch }, commitStatus: 'idle' }
+            ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
             : row,
         ),
         refs,
@@ -107,14 +132,21 @@ export default function BulkAssistantsScreen() {
       loadError={loadError}
       onRetryLoad={() => setAttempt((prev) => prev + 1)}
       rows={rows}
-      onLoadCsvText={(csvText) => setRows(buildAssistantRowsFromCsv(csvText, refs))}
+      onLoadCsvText={(csvText) =>
+        setRows(buildAssistantRowsFromCsv(csvText, refs))
+      }
       onAddManualRow={() =>
-        setRows((prev) => [...prev, createEmptyAssistantStageRow(prev.length + 1, refs)])
+        setRows((prev) => [
+          ...prev,
+          createEmptyAssistantStageRow(prev.length + 1, refs),
+        ])
       }
       onToggleDecision={(rowKey, decision: RowDecision) =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.map((row) => (row.rowKey === rowKey ? { ...row, decision } : row)),
+            prev.map((row) =>
+              row.rowKey === rowKey ? { ...row, decision } : row,
+            ),
             refs,
           ),
         )
@@ -123,7 +155,9 @@ export default function BulkAssistantsScreen() {
         setRows((prev) =>
           revalidateAssistantRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate ? { ...row, decision: 'accepted' } : row,
+              row.errors.length === 0 && !row.isDuplicate
+                ? { ...row, decision: "accepted" }
+                : row,
             ),
             refs,
           ),
@@ -132,7 +166,7 @@ export default function BulkAssistantsScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.map((row) => ({ ...row, decision: 'denied' })),
+            prev.map((row) => ({ ...row, decision: "denied" })),
             refs,
           ),
         )
@@ -152,48 +186,65 @@ export default function BulkAssistantsScreen() {
         return result.summary;
       }}
       rowLabel={(row) =>
-        `${row.data.resolvedClassLabel || row.data.classInput || 'Kelas?'} → ${row.data.resolvedAssistantName || row.data.assistantEmail || row.data.assistantUid || 'Asprak?'}`
+        `${row.data.resolvedClassLabel || row.data.classInput || "Kelas?"} → ${row.data.resolvedAssistantName || row.data.assistantEmail || row.data.assistantUid || "Asprak?"}`
       }
       configSection={
         <View style={styles.configCard}>
-          <Text accessibilityRole="header" style={styles.configTitle}>Kelas Tujuan Default</Text>
-          <Text style={styles.configHint}>
-            Digunakan bila baris CSV tidak mengisi kode kelas atau saat menambah baris manual.
+          <Text accessibilityRole="header" style={styles.configTitle}>
+            Kelas Tujuan Default
           </Text>
-          <Picker
+          <Text style={styles.configHint}>
+            Digunakan bila baris CSV tidak mengisi kode kelas atau saat menambah
+            baris manual.
+          </Text>
+          <Dropdown
+            label="Kelas default"
             selectedValue={defaultClassId}
             onValueChange={(val) => setDefaultClassId(String(val))}
-            style={styles.input}
           >
-            <Picker.Item label="Pilih Kelas Default (Opsional)..." value="" />
+            <Dropdown.Item label="Pilih Kelas Default (Opsional)..." value="" />
             {activeClasses.map((cls) => (
-              <Picker.Item key={cls.id} label={`${cls.code} · ${cls.name}`} value={cls.id} />
+              <Dropdown.Item
+                key={cls.id}
+                label={`${cls.code} · ${cls.name}`}
+                value={cls.id}
+              />
             ))}
-          </Picker>
+          </Dropdown>
         </View>
       }
       renderRowFields={(row) => (
         <View style={styles.rowFields}>
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>
-              Kelas Tujuan {row.data.resolvedClassLabel ? `(${row.data.resolvedClassLabel})` : ''}
+              Kelas Tujuan{" "}
+              {row.data.resolvedClassLabel
+                ? `(${row.data.resolvedClassLabel})`
+                : ""}
             </Text>
-            <Picker
-              selectedValue={row.data.resolvedClassId ?? ''}
-              onValueChange={(val) => updateRowData(row.rowKey, { classInput: String(val) })}
-              style={styles.input}
+            <Dropdown
+              label="Kelas tujuan"
+              selectedValue={row.data.resolvedClassId ?? ""}
+              onValueChange={(val) =>
+                updateRowData(row.rowKey, { classInput: String(val) })
+              }
             >
-              <Picker.Item label="Pilih Kelas..." value="" />
+              <Dropdown.Item label="Pilih Kelas..." value="" />
               {activeClasses.map((cls) => (
-                <Picker.Item key={cls.id} label={`${cls.code} · ${cls.name}`} value={cls.id} />
+                <Dropdown.Item
+                  key={cls.id}
+                  label={`${cls.code} · ${cls.name}`}
+                  value={cls.id}
+                />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Asprak Aktif</Text>
-            <Picker
-              selectedValue={row.data.resolvedAssistantId ?? ''}
+            <Dropdown
+              label="Asisten Praktikum"
+              selectedValue={row.data.resolvedAssistantId ?? ""}
               onValueChange={(val) => {
                 const picked = assistants.find((a) => a.id === String(val));
                 if (picked) {
@@ -202,16 +253,19 @@ export default function BulkAssistantsScreen() {
                     assistantEmail: picked.email,
                   });
                 } else {
-                  updateRowData(row.rowKey, { assistantUid: '' });
+                  updateRowData(row.rowKey, { assistantUid: "" });
                 }
               }}
-              style={styles.input}
             >
-              <Picker.Item label="Pilih Asprak..." value="" />
+              <Dropdown.Item label="Pilih Asprak..." value="" />
               {assistants.map((ast) => (
-                <Picker.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
+                <Dropdown.Item
+                  key={ast.id}
+                  label={`${ast.name} (${ast.email})`}
+                  value={ast.id}
+                />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.rowTwo}>
@@ -223,7 +277,9 @@ export default function BulkAssistantsScreen() {
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 value={row.data.assistantEmail}
-                onChangeText={(val) => updateRowData(row.rowKey, { assistantEmail: val })}
+                onChangeText={(val) =>
+                  updateRowData(row.rowKey, { assistantEmail: val })
+                }
               />
             </View>
             <View style={[styles.fieldGroup, styles.half]}>
@@ -234,23 +290,33 @@ export default function BulkAssistantsScreen() {
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
                 value={row.data.assistantUid}
-                onChangeText={(val) => updateRowData(row.rowKey, { assistantUid: val })}
+                onChangeText={(val) =>
+                  updateRowData(row.rowKey, { assistantUid: val })
+                }
               />
             </View>
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.subLabel}>Aslab Penanggung Jawab (Opsional)</Text>
-            <Picker
-              selectedValue={row.data.resolvedAslabId ?? ''}
-              onValueChange={(val) => updateRowData(row.rowKey, { aslabInput: String(val) })}
-              style={styles.input}
+            <Text style={styles.subLabel}>
+              Aslab Penanggung Jawab (Opsional)
+            </Text>
+            <Dropdown
+              label="Aslab penanggung jawab"
+              selectedValue={row.data.resolvedAslabId ?? ""}
+              onValueChange={(val) =>
+                updateRowData(row.rowKey, { aslabInput: String(val) })
+              }
             >
-              <Picker.Item label="Biarkan seperti saat ini" value="" />
+              <Dropdown.Item label="Biarkan seperti saat ini" value="" />
               {coordinators.map((coord) => (
-                <Picker.Item key={coord.id} label={`${coord.name} (${coord.email})`} value={coord.id} />
+                <Dropdown.Item
+                  key={coord.id}
+                  label={`${coord.name} (${coord.email})`}
+                  value={coord.id}
+                />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
         </View>
       )}
@@ -264,8 +330,8 @@ const useStyles = createThemedStyles((colors) => ({
   configHint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   rowFields: { gap: spacing.xs },
   fieldGroup: { gap: 4 },
-  rowTwo: { flexDirection: 'row', gap: spacing.sm },
+  rowTwo: { flexDirection: "row", gap: spacing.sm },
   half: { flex: 1 },
-  subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
+  subLabel: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
   input: fieldStyle(colors),
 }));

@@ -34,7 +34,7 @@ import { useApp } from "@/state/AppContext";
 import { radius, spacing, typography, dimensions } from "@/theme";
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from "@/theme/styles";
 import DateTimePicker from "@expo/ui/community/datetime-picker";
-import { Picker } from "@expo/ui/community/picker";
+import { Dropdown } from "@/components/common/Dropdown";
 
 function formatLocalDate(date: Date) {
   const year = date.getFullYear();
@@ -402,17 +402,17 @@ export default function EditSessionScreen() {
 
           <View style={styles.formGroup}>
             <Text style={styles.label}>Ruangan / Laboratorium</Text>
-            <Picker
+            <Dropdown
+              label="Ruang laboratorium"
               selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
               onValueChange={(value) => setLabId(String(value))}
               enabled={!isLocked}
-              style={[styles.input, isLocked && styles.disabledInput]}
             >
-              <Picker.Item label="Pilih laboratorium" value="" />
+              <Dropdown.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
-                <Picker.Item key={lab.id} label={lab.name} value={lab.id} />
+                <Dropdown.Item key={lab.id} label={lab.name} value={lab.id} />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.formGroup}>

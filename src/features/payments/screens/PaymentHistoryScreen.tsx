@@ -168,7 +168,7 @@ const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   header: { ...topBarStyle(colors), flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   backButton: { minWidth: dimensions.touchTarget, minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center' },
-  backArrow: { color: colors.primary, fontSize: 24 },
+  backArrow: { color: colors.text, fontSize: 24 },
   pressed: { opacity: 0.7 },
   title: { ...typography.sectionTitle, flex: 1, color: colors.text },
   list: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },

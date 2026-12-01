@@ -8,7 +8,7 @@ import { approveAssistant, subscribeAssistants } from '@/features/coordinator/co
 import type { AssistantUser } from '@/features/coordinator/types';
 import { useApp } from '@/state/AppContext';
 import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
+import { brandHeaderStyle, createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
 
 export default function CoordinatorDashboard() {
   const styles = useStyles();
@@ -135,20 +135,19 @@ export default function CoordinatorDashboard() {
 const useStyles = createThemedStyles((colors) => ({
   container: { flex: 1, backgroundColor: colors.background },
   headerRow: {
-    ...contentColumn, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.sm,
-    backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border,
+    ...contentColumn, ...brandHeaderStyle(colors), flexDirection: 'row', flexWrap: 'wrap',
+    gap: spacing.sm, justifyContent: 'space-between', alignItems: 'center',
   },
   headerLeft: { flex: 1, marginRight: spacing.sm },
   brandBadge: { marginBottom: spacing.xs },
-  brandBadgeText: { ...typography.caption, color: colors.primary, fontWeight: '700' },
+  brandBadgeText: { ...typography.caption, color: colors.accentText, fontWeight: '700' },
   title: { ...typography.screenTitle, color: colors.text },
   userName: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   addButton: {
-    minHeight: dimensions.touchTarget, backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
+    minHeight: dimensions.touchTarget, backgroundColor: colors.accent, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
     borderRadius: radius.md, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
   },
-  addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
+  addButtonText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
   loadingText: { marginTop: spacing.sm, color: colors.textMuted, fontSize: 14 },
   content: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },

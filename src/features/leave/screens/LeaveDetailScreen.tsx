@@ -258,7 +258,7 @@ const useStyles = createThemedStyles((colors) => ({
   title: { ...typography.sectionTitle, flex: 1, textAlign: 'center', color: colors.text },
   poppins: { fontFamily: 'Poppins_600SemiBold' },
   backButton: { width: dimensions.touchTarget, minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center' },
-  backText: { color: colors.primary, fontSize: 24, fontWeight: '600' },
+  backText: { color: colors.text, fontSize: 24, fontWeight: '600' },
   headerSpacer: { width: dimensions.touchTarget },
   card: { ...panelStyle(colors), gap: spacing.sm },
   cardHeaderRow: {

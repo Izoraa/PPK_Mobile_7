@@ -21,7 +21,7 @@ import {
 } from "@/features/practicum";
 import { useApp } from "@/state/AppContext";
 import { radius, spacing, typography } from "@/theme";
-import { createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
+import { brandHeaderStyle, createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
 import type { AppErrorCode } from "@/types";
 import { mapFirestoreReadError } from "@/utils/errors";
 
@@ -218,9 +218,6 @@ export default function ScheduleScreen() {
   if (!currentUser) return null;
 
   const isAssistant = currentUser.role === "assistant";
-  const detailPath = isAssistant
-    ? "/(assistant)/assistant/sessions/[sessionId]"
-    : "/(student)/sessions/[sessionId]";
   const sectionTitle = isAssistant
     ? "Daftar Kelas yang Diampu"
     : "Daftar Kelas yang Diikuti";
@@ -275,9 +272,19 @@ export default function ScheduleScreen() {
           styles.sessionSummaryCard,
           isOpen && styles.sessionSummaryCardOpen,
         ]}
-        onPress={() =>
-          router.push(detailPath.replace("[sessionId]", session.id) as never)
-        }
+        onPress={() => {
+          if (isAssistant) {
+            router.push({
+              pathname: "/(assistant)/assistant/sessions/[sessionId]",
+              params: { sessionId: session.id },
+            });
+          } else {
+            router.push({
+              pathname: "/(student)/sessions/[sessionId]",
+              params: { sessionId: session.id, classId: session.classId },
+            });
+          }
+        }}
         activeOpacity={0.75}
       >
         <View style={styles.sessionSummaryHeader}>
@@ -442,18 +449,16 @@ const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   headerRow: {
     ...contentColumn,
+    ...brandHeaderStyle(colors),
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
   },
   headerLeft: {
     flex: 1,
   },
   brandBadge: { marginBottom: spacing.xs },
-  brandBadgeText: { ...typography.caption, color: colors.primary, fontWeight: "700" },
+  brandBadgeText: { ...typography.caption, color: colors.accentText, fontWeight: "700" },
   title: { ...typography.screenTitle, color: colors.text },
   userName: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   content: {

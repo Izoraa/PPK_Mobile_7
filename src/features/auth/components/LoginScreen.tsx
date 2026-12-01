@@ -5,6 +5,7 @@ import { Link, Redirect } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -19,9 +20,8 @@ import { login, restoreIdentity } from '@/features/auth/authService';
 import { validateCredentials } from '@/features/auth/validation';
 import { useAuthRestoration } from '@/providers/AuthProvider';
 import { useApp } from '@/state/AppContext';
-import { dimensions, radius, spacing, typography } from '@/theme';
+import { colors as lightColors, dimensions, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, fieldStyle, panelStyle, usePalette } from '@/theme/styles';
-import { AuthBrand } from './AuthBrand';
 import type { AppErrorCode } from '@/types';
 
 const loginErrorMessages: Partial<Record<AppErrorCode, string>> = {
@@ -121,6 +121,8 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
+      <View aria-hidden pointerEvents="none" style={styles.yellowShape} />
+      <View aria-hidden pointerEvents="none" style={styles.blueShape} />
       <KeyboardAvoidingView
         style={styles.body}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -133,7 +135,14 @@ export default function LoginScreen() {
           bounces={false}
           showsVerticalScrollIndicator={false}
         >
-          <AuthBrand />
+          <View style={styles.logoFrame}>
+            <Image
+              accessibilityLabel="Logo LabCheckIn"
+              source={require('@/assets/logos/logo_LCI.png')}
+              resizeMode="contain"
+              style={styles.logo}
+            />
+          </View>
 
           <View style={styles.card}>
             <View style={styles.intro}>
@@ -202,7 +211,7 @@ export default function LoginScreen() {
               onPress={submitLogin}
               style={({ pressed }) => [styles.submitButton, pressed && !isSubmitting && styles.pressed]}
             >
-              {isSubmitting && <ActivityIndicator color={colors.onPrimary} />}
+              {isSubmitting && <ActivityIndicator color={colors.accent} />}
               <Text style={[styles.submitLabel, fontsLoaded && styles.interMedium]}>
                 {isSubmitting ? 'Memeriksa akun' : 'Masuk'}
               </Text>
@@ -227,21 +236,45 @@ export default function LoginScreen() {
 }
 
 const useStyles = createThemedStyles((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.background, overflow: 'hidden' },
+  yellowShape: {
+    position: 'absolute',
+    top: -160,
+    right: -160,
+    width: 280,
+    height: 280,
+    borderRadius: radius.full,
+    backgroundColor: colors.accent,
+  },
+  blueShape: {
+    position: 'absolute',
+    bottom: -120,
+    left: -120,
+    width: 240,
+    height: 240,
+    borderRadius: radius.full,
+    backgroundColor: colors.primaryLight,
+  },
   body: { flex: 1 },
   content: {
     alignSelf: 'center',
     width: '100%',
     maxWidth: dimensions.formWidth,
     padding: spacing.lg,
-    gap: spacing.lg,
+    gap: spacing.md,
     flexGrow: 1,
     justifyContent: 'center',
   },
+  logoFrame: {
+    alignSelf: 'center',
+    borderRadius: radius.lg,
+    backgroundColor: lightColors.background,
+  },
+  logo: { width: 176, height: 152 },
   card: { ...panelStyle(colors), gap: spacing.md, padding: spacing.lg },
   intro: { gap: spacing.xs, marginBottom: spacing.xs },
-  title: { ...typography.screenTitle, color: colors.text },
-  subtitle: { ...typography.body, color: colors.textMuted },
+  title: { ...typography.screenTitle, color: colors.text, textAlign: 'center' },
+  subtitle: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   poppins: { fontFamily: 'Poppins_600SemiBold' },
   inter: { fontFamily: 'Inter_400Regular' },
   interMedium: { fontFamily: 'Inter_500Medium' },
@@ -259,13 +292,13 @@ const useStyles = createThemedStyles((colors) => ({
     minHeight: dimensions.touchTarget,
     padding: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.brandSurface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  submitLabel: { ...typography.control, color: colors.onPrimary, textAlign: 'center', flexShrink: 1 },
+  submitLabel: { ...typography.control, color: colors.onBrand, textAlign: 'center', flexShrink: 1 },
   notice: {
     ...typography.body,
     color: colors.infoText,

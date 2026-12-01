@@ -123,7 +123,7 @@ export function TabButton({
       <View aria-hidden>
         <SymbolView
           name={iconName}
-          tintColor={isFocused ? colors.primary : colors.textMuted}
+          tintColor={isFocused ? colors.onAccent : colors.textMuted}
           size={18}
         />
       </View>
@@ -152,8 +152,8 @@ const useStyles = createThemedStyles((colors) => ({
     alignItems: "center",
     flexShrink: 0,
     backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderTopWidth: 2,
+    borderTopColor: colors.accent,
   },
   innerContainer: {
     width: "100%",
@@ -172,9 +172,9 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 2,
     borderRadius: radius.md,
   },
-  selectedTab: { backgroundColor: colors.primaryLight },
+  selectedTab: { backgroundColor: colors.accent },
   label: { ...typography.caption, color: colors.textMuted, textAlign: "center" },
-  selectedLabel: { color: colors.primary, fontWeight: "700" },
+  selectedLabel: { color: colors.onAccent, fontWeight: "700" },
   pressed: {
     opacity: 0.7,
   },

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { Picker } from '@expo/ui/community/picker';
+import { Dropdown } from '@/components/common/Dropdown';
 
 import {
   subscribeActiveStudents,
@@ -181,16 +181,16 @@ export default function BulkStudentsScreen() {
           <Text style={styles.configHint}>
             Digunakan otomatis untuk baris CSV yang kolom kelasnya kosong atau saat menambah baris manual.
           </Text>
-          <Picker
+          <Dropdown
+            label="Kelas default"
             selectedValue={defaultClassId}
             onValueChange={(val) => setDefaultClassId(String(val))}
-            style={styles.input}
           >
-            <Picker.Item label="Pilih Kelas Default (Opsional)..." value="" />
+            <Dropdown.Item label="Pilih Kelas Default (Opsional)..." value="" />
             {activeClasses.map((cls) => (
-              <Picker.Item key={cls.id} label={`${cls.code} · ${cls.name}`} value={cls.id} />
+              <Dropdown.Item key={cls.id} label={`${cls.code} · ${cls.name}`} value={cls.id} />
             ))}
-          </Picker>
+          </Dropdown>
         </View>
       }
       renderRowFields={(row) => (
@@ -199,21 +199,22 @@ export default function BulkStudentsScreen() {
             <Text style={styles.subLabel}>
               Kelas Tujuan {row.data.resolvedClassLabel ? `(${row.data.resolvedClassLabel})` : ''}
             </Text>
-            <Picker
+            <Dropdown
+              label="Kelas tujuan"
               selectedValue={row.data.resolvedClassId ?? ''}
               onValueChange={(val) => updateRowData(row.rowKey, { classInput: String(val) })}
-              style={styles.input}
             >
-              <Picker.Item label="Pilih Kelas..." value="" />
+              <Dropdown.Item label="Pilih Kelas..." value="" />
               {activeClasses.map((cls) => (
-                <Picker.Item key={cls.id} label={`${cls.code} · ${cls.name}`} value={cls.id} />
+                <Dropdown.Item key={cls.id} label={`${cls.code} · ${cls.name}`} value={cls.id} />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Praktikan Terdaftar</Text>
-            <Picker
+            <Dropdown
+              label="Praktikan terdaftar"
               selectedValue={row.data.resolvedStudentId ?? ''}
               onValueChange={(val) => {
                 const picked = students.find((s) => s.uid === String(val));
@@ -227,17 +228,16 @@ export default function BulkStudentsScreen() {
                   updateRowData(row.rowKey, { studentUid: '' });
                 }
               }}
-              style={styles.input}
             >
-              <Picker.Item label="Pilih dari daftar praktikan..." value="" />
+              <Dropdown.Item label="Pilih dari daftar praktikan..." value="" />
               {students.map((s) => (
-                <Picker.Item
+                <Dropdown.Item
                   key={s.uid}
                   label={`${s.name} (${s.studentNumber})`}
                   value={s.uid}
                 />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.rowTwo}>

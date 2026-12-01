@@ -40,9 +40,19 @@ export function topBarStyle(palette: Palette) {
     justifyContent: 'center',
     padding: spacing.sm,
     backgroundColor: palette.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
+    borderBottomWidth: 2,
+    borderBottomColor: palette.accent,
   } as const;
+}
+
+export function brandHeaderStyle(palette: Palette) {
+  return {
+    backgroundColor: palette.surface,
+    borderBottomWidth: 3,
+    borderBottomColor: palette.accent,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  };
 }
 
 export function fieldStyle(palette: Palette) {
