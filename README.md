@@ -396,16 +396,23 @@ npm run seed
 Proyek menggunakan alur integrasi terkendali agar `main` selalu bersih dan siap demo:
 
 ```text
-main  ◄── (PR oleh PM Jordan) ──  integration/sprint-4  ◄── (PR oleh 4 Programmer) ──  feat/s4-*
+main (Sprint 4 Baseline)  ◄── (PR oleh PM Jordan) ──  integration/ui-polish  ◄── (PR polesan UI/UX) ──  fix(ui)/* · style/*
 ```
 
-1. **Branch fitur programmer (bercabang dari `integration/sprint-4`):**
+1. **Fase Aktif — Polesan UI/UX (`integration/ui-polish`):**
+   * Seluruh `integration/sprint-4` (`S4-SRS-01`–`40`) sudah selesai dan di-merge ke `main` sebagai baseline stabil.
+   * Branch integrasi aktif untuk penyempurnaan tampilan & UX adalah **`integration/ui-polish`** (bercabang dari `main`).
+   * **Guardrails `integration/ui-polish`:**
+     * Fokus hanya pada layer tampilan/UX (layout, spacing, warna `src/theme/index.ts`, typography, `SafeAreaView`, microcopy, & interaksi).
+     * **Jangan mengubah** `firestore.rules`, `firestore.indexes.json`, kontrak payload API, logika bisnis di `*Service.ts`, atau menambah modul native baru di `package.json`.
+     * Lampirkan screenshot *before/after* pada deskripsi PR UI.
+2. **Riwayat Branch Fitur Sprint 4 (Sudah Di-merge ke `main`):**
    * `feat/s4-fines-midtrans-e2e` — Maulana
    * `feat/s4-aslab-management-bulk` — Hasta
    * `feat/s4-dashboard-asprak-ops` — Hanif
    * `feat/s4-ai-sentiment-ui-finalization` — Izzatu
-2. **Aturan Pull Request:**
-   * Base branch PR programmer adalah **`integration/sprint-4`** (bukan `main`).
-   * Gunakan format commit `type(scope): description` dalam Bahasa Inggris (contoh: `feat(payments): integrate Midtrans sandbox webhook`).
-   * Pastikan `npx tsc --noEmit` dan `npx expo lint` lulus sebelum merge.
-   * Merge dari `integration/sprint-4` ke `main` menggunakan **Merge Commit** oleh PM setelah lulus pengujian integrasi.
+3. **Aturan Pull Request:**
+   * Base branch PR polesan UI adalah **`integration/ui-polish`** (bukan `main`).
+   * Gunakan format commit `type(scope): description` dalam Bahasa Inggris (contoh: `style(home): refine header badge spacing and contrast`).
+   * Pastikan `npx tsc --noEmit` dan `npx eslint` lulus sebelum merge.
+   * Merge dari branch integrasi ke `main` menggunakan **Merge Commit** oleh PM setelah lulus pengujian.
