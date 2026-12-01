@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import type { LeaveAiClassification } from '../types';
 import { requestClassification } from '../aiService';
 import { getErrorMessage } from '@/utils/errors';
 import { timestampToDate } from '@/utils/format';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, dimensions } from '@/theme';
+import { createThemedStyles, usePalette } from '@/theme/styles';
 
 type Props = {
   sessionId: string;
@@ -19,6 +20,8 @@ const PROCESSING_LEASE_MS = 60_000;
 const RETRY_COOLDOWN_MS = 30_000;
 
 export function ClassificationRetryButton({ sessionId, studentId, ai }: Props) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [checkedAt, setCheckedAt] = useState(Date.now);
@@ -85,11 +88,11 @@ export function ClassificationRetryButton({ sessionId, studentId, ai }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { gap: spacing.xs, marginTop: spacing.xs },
-  progress: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  progress: { minHeight: dimensions.touchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   button: {
-    minHeight: 44,
+    minHeight: dimensions.touchTarget,
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
@@ -102,4 +105,4 @@ const styles = StyleSheet.create({
   },
   label: { color: colors.primary, fontWeight: '600' },
   message: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
-});
+}));

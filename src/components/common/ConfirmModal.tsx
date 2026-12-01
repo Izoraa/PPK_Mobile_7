@@ -3,12 +3,12 @@ import {
   Modal,
   View,
   Text,
-  StyleSheet,
-  TouchableOpacity,
   TouchableWithoutFeedback,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { dimensions, spacing, typography } from '@/theme';
+import { createThemedStyles, panelStyle } from '@/theme/styles';
+import { ActionButton } from './ActionButton';
 
 export interface ConfirmModalProps {
   visible: boolean;
@@ -31,6 +31,8 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const styles = useStyles();
+
   return (
     <Modal
       visible={visible}
@@ -38,36 +40,20 @@ export function ConfirmModal({
       animationType="fade"
       onRequestClose={onCancel}
     >
-      <TouchableWithoutFeedback onPress={onCancel}>
+      <TouchableWithoutFeedback accessible={false} onPress={onCancel}>
         <SafeAreaView style={styles.backdrop}>
-          <TouchableWithoutFeedback>
-            <View style={styles.card}>
-              <View style={[styles.iconIndicator, isDestructive && styles.destructiveIconIndicator]}>
-                <Text style={styles.iconIndicatorText}>{isDestructive ? '⚠️' : 'ℹ️'}</Text>
-              </View>
-
-              <Text style={styles.title}>{title}</Text>
+          <TouchableWithoutFeedback accessible={false}>
+            <View accessibilityViewIsModal style={styles.card}>
+              <Text accessibilityRole="header" style={styles.title}>{title}</Text>
               <Text style={styles.message}>{message}</Text>
 
               <View style={styles.buttonRow}>
-                <TouchableOpacity
-                  style={[styles.button, styles.cancelButton]}
-                  onPress={onCancel}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.cancelText}>{cancelLabel}</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.button,
-                    isDestructive ? styles.destructiveButton : styles.primaryButton,
-                  ]}
+                <ActionButton label={cancelLabel} variant="secondary" onPress={onCancel} />
+                <ActionButton
+                  label={confirmLabel}
+                  variant={isDestructive ? 'danger' : 'primary'}
                   onPress={onConfirm}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.confirmText}>{confirmLabel}</Text>
-                </TouchableOpacity>
+                />
               </View>
             </View>
           </TouchableWithoutFeedback>
@@ -77,87 +63,37 @@ export function ConfirmModal({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(16, 24, 40, 0.55)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,
   },
   card: {
+    ...panelStyle(colors),
     width: '100%',
-    maxWidth: 380,
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
+    maxWidth: dimensions.panelWidth,
     padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.lg,
-  },
-  iconIndicator: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.full,
-    backgroundColor: colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  destructiveIconIndicator: {
-    backgroundColor: colors.dangerBg,
-  },
-  iconIndicatorText: {
-    fontSize: 20,
   },
   title: {
-    fontSize: 18,
-    fontWeight: '700',
+    ...typography.sectionTitle,
     color: colors.text,
     marginBottom: spacing.xs,
   },
   message: {
-    fontSize: 14,
-    lineHeight: 22,
+    ...typography.body,
     color: colors.textMuted,
     marginBottom: spacing.lg,
   },
   buttonRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     alignItems: 'center',
     gap: spacing.sm,
   },
-  button: {
-    minHeight: 46,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.md,
-    minWidth: 90,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cancelButton: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-  },
-  cancelText: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  primaryButton: {
-    backgroundColor: colors.primary,
-  },
-  destructiveButton: {
-    backgroundColor: colors.danger,
-  },
-  confirmText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-});
+}));
 
 export default ConfirmModal;

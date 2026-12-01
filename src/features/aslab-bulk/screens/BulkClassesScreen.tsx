@@ -1,37 +1,56 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Picker } from '@expo/ui/community/picker';
+import { Dropdown } from "@/components/common/Dropdown";
+import { useEffect, useMemo, useState } from "react";
+import { Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 import {
   subscribeActiveAssistants,
   subscribeAllClasses,
   subscribeLaboratories,
-} from '@/features/coordinator/coordinatorService';
-import type { CoordinatorClassDoc, LaboratoryDoc } from '@/features/coordinator/types';
-import { colors, radius, shadows, spacing } from '@/theme';
-import type { AppErrorCode } from '@/types';
+} from "@/features/coordinator/coordinatorService";
+import type {
+  CoordinatorClassDoc,
+  LaboratoryDoc,
+} from "@/features/coordinator/types";
+import { dimensions, radius, spacing, typography } from "@/theme";
+import {
+  createThemedStyles,
+  fieldStyle,
+  panelStyle,
+  usePalette,
+} from "@/theme/styles";
+import type { AppErrorCode } from "@/types";
 import {
   buildClassRowsFromCsv,
   commitBulkClasses,
   createEmptyClassStageRow,
   revalidateClassRows,
-} from '../bulkService';
-import { BulkStagingLayout } from '../components/BulkStagingLayout';
-import type { BulkClassRowData, BulkStagedRow, RowDecision } from '../types';
+} from "../bulkService";
+import { BulkStagingLayout } from "../components/BulkStagingLayout";
+import type { BulkClassRowData, BulkStagedRow, RowDecision } from "../types";
 
 export default function BulkClassesScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
-  const [existingClasses, setExistingClasses] = useState<CoordinatorClassDoc[]>([]);
+  const [assistants, setAssistants] = useState<
+    Array<{ id: string; name: string; email: string }>
+  >([]);
+  const [existingClasses, setExistingClasses] = useState<CoordinatorClassDoc[]>(
+    [],
+  );
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
+  const [loadError, setLoadError] = useState<{
+    code: AppErrorCode;
+    retryable: boolean;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const [defaultCourse, setDefaultCourse] = useState('');
+  const [defaultCourse, setDefaultCourse] = useState("");
   const [enforceSingleCourse, setEnforceSingleCourse] = useState(true);
-  const [defaultLabId, setDefaultLabId] = useState('');
-  const [defaultGracePeriodMinutes, setDefaultGracePeriodMinutes] = useState('15');
-  const [defaultFineAmount, setDefaultFineAmount] = useState('10000');
+  const [defaultLabId, setDefaultLabId] = useState("");
+  const [defaultGracePeriodMinutes, setDefaultGracePeriodMinutes] =
+    useState("15");
+  const [defaultFineAmount, setDefaultFineAmount] = useState("10000");
 
   const [rows, setRows] = useState<BulkStagedRow<BulkClassRowData>[]>([]);
 
@@ -93,7 +112,9 @@ export default function BulkClassesScreen() {
   );
 
   useEffect(() => {
-    setRows((prev) => (prev.length > 0 ? revalidateClassRows(prev, refs) : prev));
+    setRows((prev) =>
+      prev.length > 0 ? revalidateClassRows(prev, refs) : prev,
+    );
   }, [refs]);
 
   const activeLabs = useMemo(() => labs.filter((l) => l.isActive), [labs]);
@@ -102,7 +123,9 @@ export default function BulkClassesScreen() {
     setRows((prev) =>
       revalidateClassRows(
         prev.map((row) =>
-          row.rowKey === rowKey ? { ...row, data: { ...row.data, ...patch }, commitStatus: 'idle' } : row,
+          row.rowKey === rowKey
+            ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
+            : row,
         ),
         refs,
       ),
@@ -116,14 +139,20 @@ export default function BulkClassesScreen() {
           ...row,
           data: {
             ...row.data,
-            course: row.data.course.trim() ? row.data.course : defaultCourse.trim(),
-            labInput: row.data.labInput.trim() ? row.data.labInput : defaultLabId,
+            course: row.data.course.trim()
+              ? row.data.course
+              : defaultCourse.trim(),
+            labInput: row.data.labInput.trim()
+              ? row.data.labInput
+              : defaultLabId,
             gracePeriodMinutes: row.data.gracePeriodMinutes.trim()
               ? row.data.gracePeriodMinutes
               : defaultGracePeriodMinutes,
-            fineAmount: row.data.fineAmount.trim() ? row.data.fineAmount : defaultFineAmount,
+            fineAmount: row.data.fineAmount.trim()
+              ? row.data.fineAmount
+              : defaultFineAmount,
           },
-          commitStatus: 'idle',
+          commitStatus: "idle",
         })),
         refs,
       ),
@@ -141,12 +170,17 @@ export default function BulkClassesScreen() {
       rows={rows}
       onLoadCsvText={(csvText) => setRows(buildClassRowsFromCsv(csvText, refs))}
       onAddManualRow={() =>
-        setRows((prev) => [...prev, createEmptyClassStageRow(prev.length + 1, refs)])
+        setRows((prev) => [
+          ...prev,
+          createEmptyClassStageRow(prev.length + 1, refs),
+        ])
       }
       onToggleDecision={(rowKey, decision: RowDecision) =>
         setRows((prev) =>
           revalidateClassRows(
-            prev.map((row) => (row.rowKey === rowKey ? { ...row, decision } : row)),
+            prev.map((row) =>
+              row.rowKey === rowKey ? { ...row, decision } : row,
+            ),
             refs,
           ),
         )
@@ -155,7 +189,9 @@ export default function BulkClassesScreen() {
         setRows((prev) =>
           revalidateClassRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate ? { ...row, decision: 'accepted' } : row,
+              row.errors.length === 0 && !row.isDuplicate
+                ? { ...row, decision: "accepted" }
+                : row,
             ),
             refs,
           ),
@@ -164,7 +200,7 @@ export default function BulkClassesScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateClassRows(
-            prev.map((row) => ({ ...row, decision: 'denied' })),
+            prev.map((row) => ({ ...row, decision: "denied" })),
             refs,
           ),
         )
@@ -184,17 +220,24 @@ export default function BulkClassesScreen() {
         return result.summary;
       }}
       rowLabel={(row) =>
-        row.data.code.trim() || row.data.name.trim() || 'Kelas Baru (Belum Lengkap)'
+        row.data.code.trim() ||
+        row.data.name.trim() ||
+        "Kelas Baru (Belum Lengkap)"
       }
       configSection={
         <View style={styles.configCard}>
-          <Text style={styles.configTitle}>Pengaturan Default Mata Kuliah & Kebijakan</Text>
+          <Text accessibilityRole="header" style={styles.configTitle}>
+            Pengaturan Default Mata Kuliah & Kebijakan
+          </Text>
           <Text style={styles.configHint}>
-            Nilai ini otomatis mengisi kolom yang kosong saat impor CSV atau tambah baris manual.
+            Nilai ini otomatis mengisi kolom yang kosong saat impor CSV atau
+            tambah baris manual.
           </Text>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.label}>Mata Kuliah (1 Batch = 1 Mata Kuliah)</Text>
+            <Text style={styles.label}>
+              Mata Kuliah (1 Batch = 1 Mata Kuliah)
+            </Text>
             <TextInput
               style={styles.input}
               placeholder="Contoh: Pemrograman Perangkat Keras"
@@ -205,30 +248,32 @@ export default function BulkClassesScreen() {
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Kunci semua baris ke mata kuliah di atas</Text>
+            <Text style={styles.switchLabel}>
+              Kunci semua baris ke mata kuliah di atas
+            </Text>
             <Switch
               value={enforceSingleCourse}
               onValueChange={setEnforceSingleCourse}
-              trackColor={{ false: '#CBD5E1', true: colors.primary }}
+              trackColor={{ false: colors.borderStrong, true: colors.primary }}
             />
           </View>
 
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>Ruang Lab Fisik Default</Text>
-            <Picker
+            <Dropdown
+              label="Ruang laboratorium default"
               selectedValue={defaultLabId}
               onValueChange={(val) => setDefaultLabId(String(val))}
-              style={styles.input}
             >
-              <Picker.Item label="Pilih Ruang Lab Default..." value="" />
+              <Dropdown.Item label="Pilih Ruang Lab Default..." value="" />
               {activeLabs.map((lab) => (
-                <Picker.Item
+                <Dropdown.Item
                   key={lab.id}
-                  label={`${lab.geotagId ? `[${lab.geotagId}] ` : ''}${lab.name}`}
+                  label={`${lab.geotagId ? `[${lab.geotagId}] ` : ""}${lab.name}`}
                   value={lab.id}
                 />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.rowTwo}>
@@ -253,8 +298,13 @@ export default function BulkClassesScreen() {
           </View>
 
           {rows.length > 0 ? (
-            <TouchableOpacity style={styles.applyDefaultBtn} onPress={handleApplyDefaultsToBlank}>
-              <Text style={styles.applyDefaultText}>Isi Kolom Kosong dengan Default</Text>
+            <TouchableOpacity
+              style={styles.applyDefaultBtn}
+              onPress={handleApplyDefaultsToBlank}
+            >
+              <Text style={styles.applyDefaultText}>
+                Isi Kolom Kosong dengan Default
+              </Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -297,38 +347,50 @@ export default function BulkClassesScreen() {
 
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>
-              Ruang Lab {row.data.resolvedLabName ? `(${row.data.resolvedLabName})` : ''}
+              Ruang Lab{" "}
+              {row.data.resolvedLabName ? `(${row.data.resolvedLabName})` : ""}
             </Text>
-            <Picker
-              selectedValue={row.data.resolvedLabId ?? ''}
-              onValueChange={(val) => updateRowData(row.rowKey, { labInput: String(val) })}
-              style={styles.input}
+            <Dropdown
+              label="Ruang laboratorium"
+              selectedValue={row.data.resolvedLabId ?? ""}
+              onValueChange={(val) =>
+                updateRowData(row.rowKey, { labInput: String(val) })
+              }
             >
-              <Picker.Item label="Pilih Ruang Lab..." value="" />
+              <Dropdown.Item label="Pilih Ruang Lab..." value="" />
               {activeLabs.map((lab) => (
-                <Picker.Item
+                <Dropdown.Item
                   key={lab.id}
-                  label={`${lab.geotagId ? `[${lab.geotagId}] ` : ''}${lab.name}`}
+                  label={`${lab.geotagId ? `[${lab.geotagId}] ` : ""}${lab.name}`}
                   value={lab.id}
                 />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>
-              Asprak Pengampu {row.data.resolvedAssistantName ? `(${row.data.resolvedAssistantName})` : ''}
+              Asprak Pengampu{" "}
+              {row.data.resolvedAssistantName
+                ? `(${row.data.resolvedAssistantName})`
+                : ""}
             </Text>
-            <Picker
-              selectedValue={row.data.resolvedAssistantId ?? ''}
-              onValueChange={(val) => updateRowData(row.rowKey, { assistantInput: String(val) })}
-              style={styles.input}
+            <Dropdown
+              label="Asisten Praktikum"
+              selectedValue={row.data.resolvedAssistantId ?? ""}
+              onValueChange={(val) =>
+                updateRowData(row.rowKey, { assistantInput: String(val) })
+              }
             >
-              <Picker.Item label="Pilih Asprak Aktif..." value="" />
+              <Dropdown.Item label="Pilih Asprak Aktif..." value="" />
               {assistants.map((ast) => (
-                <Picker.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
+                <Dropdown.Item
+                  key={ast.id}
+                  label={`${ast.name} (${ast.email})`}
+                  value={ast.id}
+                />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.rowTwo}>
@@ -338,7 +400,9 @@ export default function BulkClassesScreen() {
                 style={styles.input}
                 keyboardType="number-pad"
                 value={row.data.gracePeriodMinutes}
-                onChangeText={(val) => updateRowData(row.rowKey, { gracePeriodMinutes: val })}
+                onChangeText={(val) =>
+                  updateRowData(row.rowKey, { gracePeriodMinutes: val })
+                }
               />
             </View>
             <View style={[styles.fieldGroup, styles.half]}>
@@ -347,7 +411,9 @@ export default function BulkClassesScreen() {
                 style={styles.input}
                 keyboardType="number-pad"
                 value={row.data.fineAmount}
-                onChangeText={(val) => updateRowData(row.rowKey, { fineAmount: val })}
+                onChangeText={(val) =>
+                  updateRowData(row.rowKey, { fineAmount: val })
+                }
               />
             </View>
           </View>
@@ -357,45 +423,36 @@ export default function BulkClassesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  configCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: spacing.sm,
-    ...shadows.sm,
-  },
-  configTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+const useStyles = createThemedStyles((colors) => ({
+  configCard: { ...panelStyle(colors), gap: spacing.sm },
+  configTitle: { ...typography.sectionTitle, color: colors.text },
   configHint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   fieldGroup: { gap: 4 },
   rowFields: { gap: spacing.xs },
-  rowTwo: { flexDirection: 'row', gap: spacing.sm },
+  rowTwo: { flexDirection: "row", gap: spacing.sm },
   half: { flex: 1 },
-  label: { fontSize: 13, fontWeight: '600', color: colors.text },
-  subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
-  input: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm + 4,
-    paddingVertical: spacing.xs + 2,
-    minHeight: 42,
-    fontSize: 14,
-    color: colors.text,
+  label: { fontSize: 13, fontWeight: "600", color: colors.text },
+  subLabel: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
+  input: fieldStyle(colors),
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
-  switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  switchLabel: { fontSize: 13, color: colors.text, flex: 1, paddingRight: spacing.sm },
+  switchLabel: {
+    fontSize: 13,
+    color: colors.text,
+    flex: 1,
+    paddingRight: spacing.sm,
+  },
   applyDefaultBtn: {
-    minHeight: 40,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: colors.infoBorder,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  applyDefaultText: { fontSize: 13, fontWeight: '700', color: colors.primary },
-});
+  applyDefaultText: { fontSize: 13, fontWeight: "700", color: colors.primary },
+}));

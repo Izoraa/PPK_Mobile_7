@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { EmptyState } from '@/components/common/EmptyState';
 import { useSessionParticipationSummaries } from '@/features/attendance/subscriptions';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
 import { useAslabDashboard, useAslabFinance } from './hooks';
 import {
   clampHistoryVisibleCount,
@@ -72,6 +73,7 @@ function sessionPillText(status: DashboardSession['status']) {
 }
 
 function KpiCard({ label, value, hint, tone = 'primary' }: { label: string; value: string | number; hint: string; tone?: 'primary' | 'success' }) {
+  const styles = useStyles();
   return (
     <View style={styles.kpiCard}>
       <Text style={[styles.kpiValue, tone === 'success' && styles.kpiValueSuccess]}>{value}</Text>
@@ -82,6 +84,7 @@ function KpiCard({ label, value, hint, tone = 'primary' }: { label: string; valu
 }
 
 function SourceNotice({ source, message, onRetry }: { source: string; message: string; onRetry: () => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.notice}>
       <Text style={styles.noticeTitle}>Data {sourceLabel(source)} belum tersedia</Text>
@@ -94,6 +97,8 @@ function SourceNotice({ source, message, onRetry }: { source: string; message: s
 }
 
 export default function DashboardOverview({ embedded = false }: { embedded?: boolean }) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [period, setPeriod] = useState<DashboardPeriod>('day');
   const [now, setNow] = useState(() => new Date());
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
@@ -188,7 +193,7 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
       {!embedded ? (
         <View style={styles.header}>
           <View style={styles.brandBadge}><Text style={styles.brandText}>LABCHECKIN</Text></View>
-          <Text style={styles.title}>Dashboard Keberlangsungan Lab</Text>
+          <Text accessibilityRole="header" style={styles.title}>Dashboard Keberlangsungan Lab</Text>
         </View>
       ) : null}
 
@@ -219,7 +224,7 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
         <KpiCard value={sessionsReady ? filteredSessions.length : '—'} label="Jadwal periode" hint={sessionsReady ? `${PERIODS.find((item) => item.value === period)?.label}` : 'Menunggu akses data'} />
       </View>
 
-      <Text style={styles.sectionTitle}>Status setiap laboratorium</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Status setiap laboratorium</Text>
       {!labsReady ? null : activeLabs.length === 0 ? (
         <EmptyState title="Belum ada laboratorium aktif" message="Laboratorium aktif dari Firestore akan muncul di sini." />
       ) : activeLabs.map((lab) => {
@@ -251,7 +256,7 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
         );
       })}
 
-      <Text style={styles.sectionTitle}>Jadwal berjalan dan mendatang</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Jadwal berjalan dan mendatang</Text>
       {!sessionsReady ? null : filteredSessions.length === 0 ? (
         <EmptyState title="Tidak ada jadwal pada periode ini" message="Pilih periode lain atau tunggu jadwal baru tersinkronisasi." />
       ) : filteredSessions.map((session) => (
@@ -261,7 +266,7 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
         </View>
       ))}
 
-      <Text style={styles.sectionTitle}>Riwayat kegiatan laboratorium</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Riwayat kegiatan laboratorium</Text>
       {!sessionsReady ? null : closedSessions.length === 0 ? (
         <EmptyState title="Belum ada riwayat kegiatan" message="Tidak ada sesi selesai pada periode yang dipilih." />
       ) : visibleClosedSessions.map((session) => {
@@ -303,7 +308,7 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
         </Pressable>
       ) : null}
 
-      <Text style={styles.sectionTitle}>Riwayat keuangan</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Riwayat keuangan</Text>
       <FinanceSummaryCard
         fines={filteredFinesWithLaboratoryNames}
         paymentTransactions={filteredPaymentTransactions}
@@ -315,20 +320,20 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { backgroundColor: colors.background, padding: spacing.md, gap: spacing.md },
   embeddedContainer: { padding: 0 },
   header: { paddingBottom: spacing.xs },
-  brandBadge: { alignSelf: 'flex-start', backgroundColor: colors.primaryLight, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.full, marginBottom: spacing.xs },
+  brandBadge: { alignSelf: 'flex-start', backgroundColor: colors.primaryLight, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.sm, marginBottom: spacing.xs },
   brandText: { color: colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
-  title: { color: colors.text, fontSize: 22, fontWeight: '700' },
-  periodCard: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: spacing.md, borderWidth: 1, borderColor: colors.border, ...shadows.sm },
+  title: { ...typography.screenTitle, color: colors.text },
+  periodCard: panelStyle(colors),
   sectionLabel: { color: colors.textMuted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.7, marginBottom: spacing.sm },
-  segmentRow: { flexDirection: 'row', gap: spacing.xs },
-  segment: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  segmentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  segment: { flexGrow: 1, flexBasis: 86, minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   segmentActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   segmentText: { color: colors.textMuted, fontSize: 12, fontWeight: '700' },
-  segmentTextActive: { color: '#FFFFFF' },
+  segmentTextActive: { color: colors.onPrimary },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   muted: { color: colors.textMuted, fontSize: 12 },
   notice: { backgroundColor: colors.warningBg, borderWidth: 1, borderColor: colors.warningBorder, borderRadius: radius.md, padding: spacing.md, gap: spacing.xs },
@@ -336,20 +341,20 @@ const styles = StyleSheet.create({
   noticeText: { color: colors.warningText, fontSize: 12, lineHeight: 18 },
   retryText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  kpiCard: { flexBasis: '48%', flexGrow: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, ...shadows.sm },
+  kpiCard: { flexBasis: '48%', flexGrow: 1, ...panelStyle(colors) },
   kpiValue: { color: colors.primary, fontSize: 26, fontWeight: '800' },
-  kpiValueSuccess: { color: colors.success },
+  kpiValueSuccess: { color: colors.successText },
   kpiLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
   kpiHint: { color: colors.textMuted, fontSize: 11, marginTop: spacing.xs },
-  sectionTitle: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: spacing.sm },
-  labCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, gap: spacing.xs, ...shadows.sm },
+  sectionTitle: { ...typography.sectionTitle, color: colors.text, marginTop: spacing.sm },
+  labCard: { ...panelStyle(colors), gap: spacing.xs },
   labHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   flex: { flex: 1 },
   labName: { color: colors.text, fontSize: 15, fontWeight: '700' },
   courseText: { color: colors.primary, fontSize: 12, fontWeight: '600', marginTop: 2 },
-  labStatus: { borderRadius: radius.full, borderWidth: 1, paddingHorizontal: spacing.sm, paddingVertical: 3 },
+  labStatus: { borderRadius: radius.sm, borderWidth: 1, paddingHorizontal: spacing.sm, paddingVertical: 3 },
   labStatusLive: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
-  labStatusScheduled: { backgroundColor: colors.primaryLight, borderColor: '#C7D7FE' },
+  labStatusScheduled: { backgroundColor: colors.primaryLight, borderColor: colors.infoBorder },
   labStatusIdle: { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
   labStatusText: { fontSize: 11, fontWeight: '700' },
   labStatusTextLive: { color: colors.successText },
@@ -361,13 +366,13 @@ const styles = StyleSheet.create({
   sessionTitle: { color: colors.text, fontSize: 13, fontWeight: '700', flex: 1 },
   sessionStatus: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
   sessionMeta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  scheduleCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, gap: spacing.xs, ...shadows.sm },
-  historyCard: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: spacing.md, gap: spacing.xs, ...shadows.sm },
-  sessionPill: { borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 3 },
+  scheduleCard: { ...panelStyle(colors), gap: spacing.xs },
+  historyCard: { ...panelStyle(colors), gap: spacing.xs },
+  sessionPill: { borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: 3 },
   openPill: { backgroundColor: colors.successBg },
   upcomingPill: { backgroundColor: colors.neutralBg },
-  closedPill: { backgroundColor: colors.neutralBg, borderRadius: radius.full, paddingHorizontal: spacing.sm, paddingVertical: 3 },
+  closedPill: { backgroundColor: colors.neutralBg, borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: 3 },
   sessionPillText: { color: colors.text, fontSize: 11, fontWeight: '700' },
-  loadMoreButton: { alignSelf: 'center', minHeight: 40, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.primaryLight, borderWidth: 1, borderColor: '#C7D7FE' },
+  loadMoreButton: { alignSelf: 'center', minHeight: dimensions.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.primaryLight, borderWidth: 1, borderColor: colors.infoBorder },
   loadMoreText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
-});
+}));

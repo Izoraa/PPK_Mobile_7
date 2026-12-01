@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
 import { useFonts } from 'expo-font';
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 
 import type { AttendanceState } from '@/features/attendance/hooks';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
 import { subscribeMyLeave } from '../leaveSubscriptions';
 import type { LeaveRequestRecord } from '../types';
 import { LeaveRequestForm } from './LeaveRequestForm';
@@ -17,16 +18,6 @@ type Props = {
   sessionTitle: string;
   sessionIsLive: boolean;
   attendanceState: AttendanceState;
-};
-
-const brand = {
-  blue: '#0D21A1',
-  yellow: '#EEC643',
-  white: '#FFFFFF',
-  ink: '#172033',
-  muted: '#667085',
-  border: '#E5EAF3',
-  page: '#F5F7FC',
 };
 
 function decisionLabel(status: LeaveRequestRecord['status']): string {
@@ -50,9 +41,10 @@ function formatTimestamp(timestamp: LeaveRequestRecord['createdAt']): string {
 }
 
 function Notice({ message, retry }: { message: string; retry?: () => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.container}>
-      <Text style={styles.heading}>Pengajuan izin</Text>
+      <Text accessibilityRole="header" style={styles.heading}>Pengajuan izin</Text>
       <Text accessibilityRole="alert" style={styles.message}>{message}</Text>
       {retry ? (
         <Pressable accessibilityRole="button" onPress={retry} style={styles.retryButton}>
@@ -64,6 +56,7 @@ function Notice({ message, retry }: { message: string; retry?: () => void }) {
 }
 
 export function SessionLeaveHistory({ sessionId }: { sessionId: string }) {
+  const styles = useStyles();
   const router = useRouter();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const [leave, setLeave] = useState<LeaveRequestRecord | null>(null);
@@ -139,12 +132,14 @@ export function LeaveRequestPanel({
   sessionIsLive,
   attendanceState,
 }: Props) {
+  const styles = useStyles();
+  const colors = usePalette();
   const { status, session, participation, error, retry } = attendanceState;
 
   if (status === 'loading') {
     return (
       <View style={styles.container}>
-        <Text style={styles.heading}>Pengajuan izin</Text>
+        <Text accessibilityRole="header" style={styles.heading}>Pengajuan izin</Text>
         <ActivityIndicator accessibilityLabel="Memeriksa kelayakan pengajuan izin" color={colors.primary} />
       </View>
     );
@@ -189,20 +184,12 @@ export function LeaveRequestPanel({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    marginVertical: spacing.sm,
-  },
-  heading: { color: colors.text, fontSize: 16, fontWeight: '700' },
+const useStyles = createThemedStyles((colors) => ({
+  container: { ...panelStyle(colors), gap: spacing.sm, marginVertical: spacing.sm },
+  heading: { ...typography.sectionTitle, color: colors.text },
   message: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   retryButton: {
-    minHeight: 44,
+    minHeight: dimensions.touchTarget,
     alignSelf: 'flex-start',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
@@ -213,22 +200,8 @@ const styles = StyleSheet.create({
   retryLabel: { color: colors.primary, fontSize: 14, fontWeight: '600' },
 
   // Styling Card Pengajuan Izin
-  card: {
-    gap: spacing.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderLeftWidth: 4,
-    borderColor: brand.border,
-    borderRadius: 18,
-    backgroundColor: brand.white,
-    shadowColor: brand.blue,
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-    marginVertical: spacing.sm,
-  },
-  yellowCard: { borderLeftColor: brand.yellow },
+  card: { ...panelStyle(colors), gap: spacing.md, borderLeftWidth: 3, marginVertical: spacing.sm },
+  yellowCard: { borderLeftColor: colors.accent },
   pressed: { opacity: 0.75 },
   cardTopRow: {
     flexDirection: 'row',
@@ -237,30 +210,30 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   cardHeading: { flex: 1, gap: spacing.xs },
-  cardTitle: { color: brand.ink, fontSize: 16, fontWeight: '600' },
-  date: { color: brand.muted, fontSize: 12, lineHeight: 18 },
-  statusBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16 },
-  rejectedBadge: { backgroundColor: '#FEE4E2' },
-  approvedBadge: { backgroundColor: '#E8F5E9' },
-  pendingBadge: { backgroundColor: brand.yellow },
+  cardTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  date: { color: colors.textMuted, fontSize: 12, lineHeight: 18 },
+  statusBadge: { flexShrink: 1, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.sm },
+  rejectedBadge: { backgroundColor: colors.dangerBg },
+  approvedBadge: { backgroundColor: colors.successBg },
+  pendingBadge: { backgroundColor: colors.warningBg },
   statusText: { fontSize: 12, fontWeight: '600' },
   reasonBox: {
     gap: spacing.xs,
     padding: spacing.md,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D5DDFD',
-    backgroundColor: '#F3F5FF',
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.infoBg,
   },
-  reasonLabel: { color: brand.blue, fontSize: 12, fontWeight: '600' },
-  reason: { color: brand.ink, fontSize: 14, lineHeight: 21 },
+  reasonLabel: { color: colors.primary, fontSize: 12, fontWeight: '600' },
+  reason: { color: colors.text, fontSize: 14, lineHeight: 21 },
   noteBox: { gap: spacing.xs, paddingTop: spacing.xs },
-  noteLabel: { color: brand.muted, fontSize: 12 },
-  noteText: { color: brand.ink, fontSize: 13, lineHeight: 19 },
-  rejected: { color: '#B42318' },
-  approved: { color: '#188038' },
-  pending: { color: '#946C00' },
+  noteLabel: { color: colors.textMuted, fontSize: 12 },
+  noteText: { color: colors.text, fontSize: 13, lineHeight: 19 },
+  rejected: { color: colors.dangerText },
+  approved: { color: colors.successText },
+  pending: { color: colors.warningText },
   poppins: { fontFamily: 'Poppins_600SemiBold' },
   inter: { fontFamily: 'Inter_400Regular' },
   interMedium: { fontFamily: 'Inter_500Medium' },
-});
+}));

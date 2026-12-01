@@ -3,13 +3,14 @@ import { useFonts } from 'expo-font';
 import { Link, useLocalSearchParams } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, contentColumn, topBarStyle, panelStyle } from '@/theme/styles';
 
 import { AiSupportNotice } from '../components/AiSupportNotice';
 import { ClassificationRetryButton } from '../components/ClassificationRetryButton';
@@ -59,6 +60,7 @@ function formatTimestamp(timestamp: LeaveRequestRecord['reviewedAt']): string | 
 }
 
 export default function LeaveDetailScreen() {
+  const styles = useStyles();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold });
   const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
   const [attempt, setAttempt] = useState(0);
@@ -249,45 +251,23 @@ export default function LeaveDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
-  header: {
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  content: { padding: spacing.md, gap: spacing.md },
-  title: {
-    color: colors.primary,
-    fontSize: 18,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
+  header: { ...topBarStyle(colors), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  content: { ...contentColumn, padding: spacing.md, gap: spacing.md },
+  title: { ...typography.sectionTitle, flex: 1, textAlign: 'center', color: colors.text },
   poppins: { fontFamily: 'Poppins_600SemiBold' },
-  backButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  backText: { color: colors.primary, fontSize: 24, fontWeight: '600' },
-  headerSpacer: { width: 44, height: 44 },
-  card: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    ...shadows.sm,
-  },
+  backButton: { width: dimensions.touchTarget, minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center' },
+  backText: { color: colors.text, fontSize: 24, fontWeight: '600' },
+  headerSpacer: { width: dimensions.touchTarget },
+  card: { ...panelStyle(colors), gap: spacing.sm },
   cardHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: spacing.xs,
   },
-  sectionHeading: { color: colors.text, fontSize: 17, fontWeight: '700', letterSpacing: -0.2 },
+  sectionHeading: { ...typography.sectionTitle, color: colors.text },
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -321,7 +301,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
   },
   aiStatusText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   categoryText: { color: colors.primary, fontWeight: '700' },
@@ -351,4 +331,4 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.xs,
   },
-});
+}));

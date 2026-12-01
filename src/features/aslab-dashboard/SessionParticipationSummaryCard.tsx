@@ -1,7 +1,8 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import type { SessionParticipationSummary } from '@/features/attendance/types';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography } from '@/theme';
+import { createThemedStyles, usePalette } from '@/theme/styles';
 
 export type SessionParticipationSummaryStatus = 'loading' | 'ready' | 'unavailable' | 'error';
 
@@ -13,6 +14,7 @@ export interface SessionParticipationSummaryCardProps {
 }
 
 function SummaryTile({ label, value, tone }: { label: string; value: number; tone: 'success' | 'warning' | 'primary' | 'danger' }) {
+  const styles = useStyles();
   return (
     <View style={[styles.tile, styles[`tile${tone[0].toUpperCase()}${tone.slice(1)}` as 'tileSuccess' | 'tileWarning' | 'tilePrimary' | 'tileDanger']]}>
       <Text style={[styles.value, styles[`text${tone[0].toUpperCase()}${tone.slice(1)}` as 'textSuccess' | 'textWarning' | 'textPrimary' | 'textDanger']]}>{value}</Text>
@@ -27,6 +29,8 @@ export function SessionParticipationSummaryCard({
   errorMessage,
   onRetry,
 }: SessionParticipationSummaryCardProps) {
+  const styles = useStyles();
+  const colors = usePalette();
   const canShowSummary = status === 'ready' && summary !== null;
 
   return (
@@ -64,7 +68,7 @@ export function SessionParticipationSummaryCard({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     marginTop: spacing.sm,
     padding: spacing.sm,
@@ -74,7 +78,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     gap: spacing.xs,
   },
-  title: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  title: { ...typography.control, color: colors.text },
   messageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   message: { color: colors.textMuted, fontSize: 12, lineHeight: 17 },
   errorContent: { gap: spacing.xs },
@@ -83,7 +87,7 @@ const styles = StyleSheet.create({
   tile: { flex: 1, minWidth: '45%', padding: spacing.xs, borderRadius: radius.sm, borderWidth: 1 },
   tileSuccess: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
   tileWarning: { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
-  tilePrimary: { backgroundColor: colors.primaryLight, borderColor: '#C7D7FE' },
+  tilePrimary: { backgroundColor: colors.primaryLight, borderColor: colors.infoBorder },
   tileDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   value: { fontSize: 18, fontWeight: '800' },
   textSuccess: { color: colors.successText },
@@ -92,4 +96,4 @@ const styles = StyleSheet.create({
   textDanger: { color: colors.dangerText },
   label: { color: colors.textMuted, fontSize: 10, fontWeight: '700', marginTop: 1 },
   lateNotice: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
-});
+}));

@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -15,11 +14,14 @@ import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 
 import { createLaboratory } from '@/features/coordinator/coordinatorService';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 
 const QUICK_GEOTAGS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 export default function CoordinatorNewLabScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const [name, setName] = useState('');
   const [geotagId, setGeotagId] = useState('A');
@@ -124,7 +126,7 @@ export default function CoordinatorNewLabScreen() {
             <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
               <Text style={styles.backText}>← Batal</Text>
             </TouchableOpacity>
-            <Text style={styles.title}>Tambah Ruang Lab Fisik</Text>
+            <Text accessibilityRole="header" style={styles.title}>Tambah Ruang Lab Fisik</Text>
             <Text style={styles.subtitle}>
               Ruang fisik dapat digunakan bersama oleh berbagai mata kuliah. Kebijakan denda diatur per kelas.
             </Text>
@@ -274,14 +276,14 @@ export default function CoordinatorNewLabScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: { flex: 1, backgroundColor: colors.background },
   keyboardView: { flex: 1 },
-  scrollContent: { padding: spacing.md, paddingBottom: spacing.xl },
+  scrollContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },
   header: { marginBottom: spacing.lg },
-  backButton: { alignSelf: 'flex-start', paddingVertical: spacing.xs, marginBottom: spacing.xs },
+  backButton: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignSelf: 'flex-start', paddingVertical: spacing.xs, marginBottom: spacing.xs },
   backText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
+  title: { ...typography.screenTitle, color: colors.text },
   subtitle: { fontSize: 13, color: colors.textMuted, marginTop: 4, lineHeight: 19 },
   errorBox: {
     backgroundColor: colors.dangerBg,
@@ -295,17 +297,7 @@ const styles = StyleSheet.create({
   formGroup: { marginBottom: spacing.md },
   label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
   subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted, marginBottom: spacing.xs },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 46,
-    fontSize: 15,
-    color: colors.text,
-  },
+  input: fieldStyle(colors),
   textArea: {
     height: 84,
     textAlignVertical: 'top',
@@ -327,7 +319,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   chipText: { fontSize: 13, fontWeight: '700', color: colors.text },
-  chipTextActive: { color: '#FFFFFF' },
+  chipTextActive: { color: colors.onPrimary },
   locationHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -338,7 +330,7 @@ const styles = StyleSheet.create({
   gpsButton: {
     backgroundColor: colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
     paddingHorizontal: spacing.sm,
     paddingVertical: 6,
     borderRadius: radius.sm,
@@ -347,14 +339,14 @@ const styles = StyleSheet.create({
   rowTwo: { flexDirection: 'row', gap: spacing.sm },
   halfCol: { flex: 1 },
   submitButton: {
+    minHeight: dimensions.touchTarget,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
-    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.sm,
   },
   disabledButton: { opacity: 0.6 },
-  submitText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-});
+  submitText: { color: colors.onPrimary, fontSize: 16, fontWeight: '700' },
+}));

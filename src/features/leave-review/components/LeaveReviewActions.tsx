@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Modal,
   Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -13,7 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { approveLeave, rejectLeave } from '../service';
 import type { LeaveReviewRecord } from '../types';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, usePalette, panelStyle, fieldStyle } from '@/theme/styles';
 
 export interface LeaveReviewActionsProps {
   record: LeaveReviewRecord;
@@ -34,6 +34,8 @@ function errorMessage(code: string) {
 }
 
 export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewActionsProps) {
+  const styles = useStyles();
+  const colors = usePalette();
   const [processing, setProcessing] = useState<'approve' | 'reject' | null>(null);
   const [approveVisible, setApproveVisible] = useState(false);
   const [rejectVisible, setRejectVisible] = useState(false);
@@ -93,9 +95,9 @@ export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewAc
           ]}
         >
           {processing === 'approve' ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <ActivityIndicator color={colors.onPrimary} size="small" />
           ) : (
-            <Text style={styles.buttonText}>✓ Setujui Izin</Text>
+            <Text style={[styles.buttonText, styles.approveText]}>✓ Setujui Izin</Text>
           )}
         </Pressable>
 
@@ -111,7 +113,7 @@ export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewAc
           ]}
         >
           {processing === 'reject' ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
+            <ActivityIndicator color={colors.onDanger} size="small" />
           ) : (
             <Text style={styles.buttonText}>✕ Tolak Izin</Text>
           )}
@@ -130,8 +132,8 @@ export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewAc
 
       <Modal visible={rejectVisible} transparent animationType="fade" onRequestClose={() => setRejectVisible(false)}>
         <SafeAreaView style={styles.backdrop}>
-          <View style={styles.dialog}>
-            <Text style={styles.title}>Tolak Pengajuan Izin?</Text>
+          <View accessibilityViewIsModal style={styles.dialog}>
+            <Text accessibilityRole="header" style={styles.title}>Tolak Pengajuan Izin?</Text>
             <Text style={styles.message}>Masukkan alasan penolakan untuk praktikan (5–500 karakter).</Text>
             <TextInput
               accessibilityLabel="Catatan penolakan"
@@ -139,7 +141,7 @@ export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewAc
               maxLength={500}
               onChangeText={(value) => { setReviewNote(value); setNoteError(null); }}
               placeholder="Contoh: Surat keterangan dokter belum dilampirkan atau tidak valid"
-              placeholderTextColor="#98A2B3"
+              placeholderTextColor={colors.textMuted}
               style={styles.input}
               value={reviewNote}
             />
@@ -160,57 +162,39 @@ export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewAc
   );
 }
 
-const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
+const useStyles = createThemedStyles((colors) => ({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.md },
   button: {
-    flex: 1,
-    minHeight: 48,
+    flexGrow: 1,
+    flexBasis: 128,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
   },
-  approve: { backgroundColor: colors.success },
-  reject: { backgroundColor: colors.danger },
+  approve: { backgroundColor: colors.primary },
+  reject: { backgroundColor: colors.dangerAction },
   disabled: { opacity: 0.55 },
   pressed: { opacity: 0.85 },
-  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  approveText: { color: colors.onPrimary },
+  buttonText: { ...typography.control, color: colors.onDanger, textAlign: 'center' },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(16, 24, 40, 0.55)',
+    backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
     padding: spacing.lg,
   },
-  dialog: {
-    width: '100%',
-    maxWidth: 400,
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.lg,
-  },
-  title: { color: colors.text, fontSize: 18, fontWeight: '700', letterSpacing: -0.2 },
+  dialog: { ...panelStyle(colors), width: '100%', maxWidth: dimensions.panelWidth, padding: spacing.lg, gap: spacing.sm },
+  title: { ...typography.sectionTitle, color: colors.text },
   message: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
-  input: {
-    minHeight: 100,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: radius.md,
-    color: colors.text,
-    backgroundColor: colors.surface,
-    padding: spacing.md,
-    fontSize: 14,
-    textAlignVertical: 'top',
-  },
+  input: { ...fieldStyle(colors), minHeight: 100, textAlignVertical: 'top' },
   counter: { color: colors.textMuted, fontSize: 12, textAlign: 'right' },
   error: { color: colors.dangerText, fontSize: 13, fontWeight: '600' },
-  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.xs },
+  dialogActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.xs },
   cancelButton: {
-    minHeight: 44,
+    minHeight: dimensions.touchTarget,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radius.md,
@@ -220,12 +204,12 @@ const styles = StyleSheet.create({
   },
   cancelText: { color: colors.text, fontWeight: '600', fontSize: 14 },
   rejectButton: {
-    minHeight: 44,
+    minHeight: dimensions.touchTarget,
     minWidth: 100,
     borderRadius: radius.md,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerAction,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
   },
-});
+}));

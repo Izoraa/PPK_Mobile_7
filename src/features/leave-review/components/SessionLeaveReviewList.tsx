@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 import { AsyncState } from "@/components/common/AsyncState";
 import {
@@ -7,7 +7,8 @@ import {
   useSessionPendingLeaveReviews,
 } from "@/features/leave-review/hooks";
 import type { LeaveReviewRecord } from "@/features/leave-review/types";
-import { colors, spacing } from "@/theme";
+import { spacing, typography } from "@/theme";
+import { createThemedStyles } from "@/theme/styles";
 
 import { LeaveReviewCard } from "./LeaveReviewCard";
 import { LeaveReviewDetail } from "./LeaveReviewDetail";
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function SessionLeaveReviewList({ sessionId }: Props) {
+  const styles = useStyles();
   const queue = useSessionPendingLeaveReviews(sessionId);
   const records = !queue.fromCache && queue.status === "ready" ? queue.records : [];
   const metadata = useLeaveReviewMetadata(records);
@@ -92,17 +94,13 @@ export function SessionLeaveReviewList({ sessionId }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     gap: spacing.sm,
   },
-  title: {
-    color: colors.text,
-    fontSize: 20,
-    fontWeight: "700",
-  },
+  title: { ...typography.sectionTitle, color: colors.text },
   notice: {
-    color: colors.success,
+    color: colors.successText,
     fontSize: 14,
   },
   list: {
@@ -112,4 +110,4 @@ const styles = StyleSheet.create({
   separator: {
     height: spacing.sm,
   },
-});
+}));

@@ -1,8 +1,10 @@
 import { StyleSheet, View } from 'react-native';
+import { usePalette } from '@/theme/styles';
 
-/** Visible separator and shadow immediately above the native tab bar. */
+/** Separator immediately above the tab bar. */
 export function TabBarDivider() {
-  return <View pointerEvents="none" style={styles.divider} />;
+  const colors = usePalette();
+  return <View pointerEvents="none" style={[styles.divider, { backgroundColor: colors.border }]} />;
 }
 
 const styles = StyleSheet.create({
@@ -12,12 +14,6 @@ const styles = StyleSheet.create({
     right: 0,
     left: 0,
     height: 1,
-    backgroundColor: '#CBD5E1',
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-    shadowOffset: { width: 0, height: -3 },
-    elevation: 8,
     zIndex: 10,
   },
 });

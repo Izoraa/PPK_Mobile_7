@@ -1,13 +1,14 @@
 import { Link } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { StatusBadge } from '@/components/common/StatusBadge';
 import type { PaymentCheckout } from '@/features/payments/paymentCheckoutService';
 import { formatRupiah, paymentAttemptStatusLabels } from '@/features/payments/paymentPresentation';
 import { mergePaymentAttemptStatus, subscribePaymentStatus, type PaymentAttemptStatus } from '@/features/payments/paymentStatusService';
 import type { PaymentStatusCheck } from '@/features/payments/usePaymentStatusChecks';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, panelStyle } from '@/theme/styles';
 
 import type { createFineSessionReader, FineSession, StudentFine } from '../studentFinesService';
 
@@ -47,6 +48,7 @@ export function StudentFineCard({
   fine, studentId, orderId, checkoutLink, checkoutError, creating, checkoutBusy, fromCache,
   check, readSession, onPay, onOpenCheckout, onCheckStatus,
 }: Props) {
+  const styles = useStyles();
   const [snapshotStatus, setSnapshotStatus] = useState<PaymentAttemptStatus>();
   const [session, setSession] = useState<FineSession | null>(null);
   const fineId = fine.id;
@@ -138,19 +140,12 @@ export function StudentFineCard({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-  },
+const useStyles = createThemedStyles((colors) => ({
+  card: { ...panelStyle(colors), gap: spacing.sm },
   body: { color: colors.textMuted, fontSize: 14, lineHeight: 20 },
   label: { color: colors.text, fontSize: 14, fontWeight: '600' },
   sessionTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
-  amount: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  amount: { ...typography.sectionTitle, color: colors.primary, fontVariant: ['tabular-nums'] },
   attempt: {
     gap: spacing.xs,
     borderTopWidth: 1,
@@ -160,16 +155,16 @@ const styles = StyleSheet.create({
   payButton: {
     alignSelf: 'flex-start',
     justifyContent: 'center',
-    minHeight: 44,
+    minHeight: dimensions.touchTarget,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
   },
-  payButtonText: { color: colors.surface, fontSize: 14, fontWeight: '700' },
+  payButtonText: { color: colors.onPrimary, fontSize: 14, fontWeight: '700' },
   payLink: { lineHeight: 28 },
-  statusButton: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
+  statusButton: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: dimensions.touchTarget },
   statusButtonText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
   pressed: { opacity: 0.7 },
   error: { color: colors.dangerText, fontSize: 14, lineHeight: 20 },
-});
+}));

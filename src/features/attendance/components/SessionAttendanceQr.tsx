@@ -2,9 +2,10 @@ import { Image } from "expo-image";
 import { Bytes } from "firebase/firestore";
 import encodeQR from "qr";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Pressable, Text, View } from "react-native";
 
-import { colors, radius, spacing, shadows } from "@/theme";
+import { radius, spacing, typography, dimensions } from "@/theme";
+import { createThemedStyles, panelStyle } from "@/theme/styles";
 import type { AppErrorCode } from "@/types";
 import { getErrorMessage } from "@/utils/errors";
 
@@ -24,6 +25,7 @@ const qrErrorMessages: Partial<Record<AppErrorCode, string>> = {
 };
 
 export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
+  const styles = useStyles();
   const [display, setDisplay] = useState<DisplayState>({ status: "idle" });
   const request = useRef<AbortController | null>(null);
 
@@ -179,23 +181,9 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.md,
-    ...shadows.sm,
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: colors.text,
-    letterSpacing: -0.2,
-  },
+const useStyles = createThemedStyles((colors) => ({
+  card: { ...panelStyle(colors), padding: spacing.lg, gap: spacing.sm, marginBottom: spacing.md },
+  title: { ...typography.sectionTitle, color: colors.text },
   subtitle: {
     fontSize: 13,
     color: colors.textMuted,
@@ -212,7 +200,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    ...shadows.md,
   },
   qrImage: {
     width: 220,
@@ -265,7 +252,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   button: {
-    minHeight: 48,
+    minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: "center",
@@ -280,8 +267,8 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   buttonText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 15,
     fontWeight: "700",
   },
-});
+}));

@@ -13,7 +13,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -32,9 +31,10 @@ import {
 import { SessionTimeField } from "@/features/practicum/components/SessionTimeField";
 import { getFirebaseFirestore } from "@/lib/firebase/client";
 import { useApp } from "@/state/AppContext";
-import { colors, radius, spacing } from "@/theme";
+import { radius, spacing, typography, dimensions } from "@/theme";
+import { createThemedStyles, usePalette, contentColumn, fieldStyle } from "@/theme/styles";
 import DateTimePicker from "@expo/ui/community/datetime-picker";
-import { Picker } from "@expo/ui/community/picker";
+import { Dropdown } from "@/components/common/Dropdown";
 
 function formatLocalDate(date: Date) {
   const year = date.getFullYear();
@@ -52,6 +52,8 @@ function parseLocalDate(value: string) {
 
 
 export default function EditSessionScreen() {
+  const styles = useStyles();
+  const colors = usePalette();
   const router = useRouter();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { currentUser } = useApp();
@@ -365,7 +367,7 @@ export default function EditSessionScreen() {
               <Text style={styles.backText}>← Kembali</Text>
             </TouchableOpacity>
             <View style={styles.titleRow}>
-              <Text style={styles.title}>Ubah Sesi Praktikum</Text>
+              <Text accessibilityRole="header" style={styles.title}>Ubah Sesi Praktikum</Text>
               <StatusBadge status={session.status} />
             </View>
           </View>
@@ -400,17 +402,17 @@ export default function EditSessionScreen() {
 
           <View style={styles.formGroup}>
             <Text style={styles.label}>Ruangan / Laboratorium</Text>
-            <Picker
+            <Dropdown
+              label="Ruang laboratorium"
               selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
               onValueChange={(value) => setLabId(String(value))}
               enabled={!isLocked}
-              style={[styles.input, isLocked && styles.disabledInput]}
             >
-              <Picker.Item label="Pilih laboratorium" value="" />
+              <Dropdown.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
-                <Picker.Item key={lab.id} label={lab.name} value={lab.id} />
+                <Dropdown.Item key={lab.id} label={lab.name} value={lab.id} />
               ))}
-            </Picker>
+            </Dropdown>
           </View>
 
           <View style={styles.formGroup}>
@@ -470,7 +472,7 @@ export default function EditSessionScreen() {
               activeOpacity={0.8}
             >
               {saving ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.onPrimary} />
               ) : (
                 <Text style={styles.saveText}>Simpan Perubahan Sesi</Text>
               )}
@@ -518,7 +520,7 @@ export default function EditSessionScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createThemedStyles((colors) => ({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -532,12 +534,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
+    ...contentColumn,
     padding: spacing.md,
   },
   header: {
     marginBottom: spacing.md,
   },
   backButton: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
     marginBottom: spacing.xs,
   },
   backText: {
@@ -551,15 +557,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   title: {
-    fontSize: 22,
-    fontWeight: "700",
+    ...typography.screenTitle,
     color: colors.text,
     flex: 1,
   },
   lockedBox: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.warningBg,
     borderWidth: 1,
-    borderColor: "#FCD34D",
+    borderColor: colors.warningBorder,
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.md,
@@ -567,24 +572,24 @@ const styles = StyleSheet.create({
   lockedTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.warningText,
     marginBottom: 2,
   },
   lockedText: {
     fontSize: 13,
-    color: "#B45309",
+    color: colors.warningText,
     lineHeight: 18,
   },
   errorBox: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.dangerBg,
     borderWidth: 1,
-    borderColor: "#F87171",
+    borderColor: colors.dangerBorder,
     borderRadius: radius.sm,
     padding: spacing.sm,
     marginBottom: spacing.md,
   },
   errorText: {
-    color: colors.danger,
+    color: colors.dangerText,
     fontSize: 14,
   },
   formGroup: {
@@ -603,21 +608,13 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.xs,
   },
-  input: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
-    color: colors.text,
-  },
+  input: fieldStyle(colors),
   disabledInput: {
-    backgroundColor: "#F1F5F9",
+    backgroundColor: colors.disabledBg,
     color: colors.textMuted,
   },
   saveButton: {
+    minHeight: dimensions.touchTarget,
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
@@ -628,7 +625,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   saveText: {
-    color: "#FFFFFF",
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: "600",
   },
@@ -638,15 +635,16 @@ const styles = StyleSheet.create({
     marginVertical: spacing.xl,
   },
   archiveButton: {
+    minHeight: dimensions.touchTarget,
     borderWidth: 1,
     borderColor: colors.danger,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
     alignItems: "center",
-    backgroundColor: "#FEF2F2",
+    backgroundColor: colors.dangerBg,
   },
   archiveText: {
-    color: colors.danger,
+    color: colors.dangerText,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -656,4 +654,4 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: spacing.xs,
   },
-});
+}));

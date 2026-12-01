@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { View } from 'react-native';
 
+import { ActionButton } from '@/components/common/ActionButton';
 import { useAttendanceState } from '@/features/attendance/hooks';
 import { LeaveRequestPanel, SessionLeaveHistory } from '@/features/leave/components/LeaveRequestPanel';
-import { colors, radius, spacing } from '@/theme';
+import { spacing } from '@/theme';
+import { createThemedStyles } from '@/theme/styles';
 
 type Props = {
   sessionId: string;
@@ -12,17 +14,19 @@ type Props = {
 };
 
 export function StudentSessionActions({ sessionId, sessionTitle, sessionIsLive }: Props) {
+  const styles = useStyles();
   const attendanceState = useAttendanceState(sessionId);
 
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.attendanceButton, pressed && styles.pressed]}
-        onPress={() => router.push({ pathname: '/(student)/attendance/[sessionId]', params: { sessionId } })}
-      >
-        <Text style={styles.attendanceLabel}>Buka Presensi QR</Text>
-      </Pressable>
+      <View style={styles.qrAction}>
+        <ActionButton
+          label="Buka Presensi QR"
+          variant="secondary"
+          style={styles.qrButton}
+          onPress={() => router.push({ pathname: '/(student)/attendance/[sessionId]', params: { sessionId } })}
+        />
+      </View>
 
       <LeaveRequestPanel
         sessionId={sessionId}
@@ -35,28 +39,12 @@ export function StudentSessionActions({ sessionId, sessionTitle, sessionIsLive }
   );
 }
 
-const styles = StyleSheet.create({
-  attendanceButton: {
-    minHeight: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+const useStyles = createThemedStyles((colors) => ({
+  qrAction: { paddingVertical: spacing.md },
+  qrButton: {
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
-    elevation: 2,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    paddingVertical: spacing.md,
+    backgroundColor: colors.accentLight,
+    borderColor: colors.accent,
   },
-  pressed: {
-    opacity: 0.85,
-  },
-  attendanceLabel: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-});
+}));

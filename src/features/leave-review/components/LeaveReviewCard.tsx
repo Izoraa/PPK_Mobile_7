@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { leaveAiStatusLabels, type LeaveReviewMetadata, type LeaveReviewRecord } from '../types';
-import { colors, radius, spacing, shadows } from '@/theme';
+import { radius, spacing } from '@/theme';
+import { createThemedStyles, panelStyle } from '@/theme/styles';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AiSentimentBadge } from '@/features/leave/components/AiSentimentBadge';
 
@@ -17,6 +18,7 @@ function formatCreatedAt(value: string | null) {
 }
 
 export function LeaveReviewCard({ record, metadata, onPress }: LeaveReviewCardProps) {
+  const styles = useStyles();
   const aiSummary = record.ai.status === 'succeeded'
     ? record.ai.category ?? 'Kategori tidak tersedia'
     : leaveAiStatusLabels[record.ai.status];
@@ -63,17 +65,8 @@ export function LeaveReviewCard({ record, metadata, onPress }: LeaveReviewCardPr
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    padding: spacing.md,
-    gap: spacing.sm,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: spacing.sm,
-    ...shadows.sm,
-  },
+const useStyles = createThemedStyles((colors) => ({
+  card: { ...panelStyle(colors), gap: spacing.sm, marginBottom: spacing.sm },
   pressed: { opacity: 0.8 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.sm },
   identity: { flex: 1, gap: 2 },
@@ -110,13 +103,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
-    borderRadius: radius.full,
+    borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: '#C7D7FE',
+    borderColor: colors.infoBorder,
   },
   aiBadgeText: {
     color: colors.primary,
     fontSize: 11,
     fontWeight: '700',
   },
-});
+}));
