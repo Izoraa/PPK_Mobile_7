@@ -3,7 +3,7 @@ import { Redirect } from 'expo-router';
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 import { useEffect, useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
@@ -29,10 +29,15 @@ const brand = {
 };
 
 export default function AttendanceHistoryScreen() {
-  const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const { currentUser } = useApp();
+  if (currentUser?.role !== 'student') return <Redirect href="/" />;
+  return <StudentAttendanceHistory key={currentUser.id} studentId={currentUser.id} />;
+}
+
+function StudentAttendanceHistory({ studentId }: { studentId: string }) {
+  const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const [studentClasses, setStudentClasses] = useState<ClassDoc[]>([]);
-  const historyState = useMyAttendanceHistory(currentUser?.role === 'student');
+  const historyState = useMyAttendanceHistory(studentId);
   const sessionIds = useMemo(
     () => historyState.records.map((record) => record.sessionId),
     [historyState.records],
@@ -45,20 +50,17 @@ export default function AttendanceHistoryScreen() {
   const directClassNames = useAttendanceClassNames(classIds);
 
   useEffect(() => {
-    if (!currentUser || currentUser.role !== 'student') return;
-    const unsubscribe = subscribeClasses({ studentId: currentUser.id, includeArchived: true }, (classes) => {
+    const unsubscribe = subscribeClasses({ studentId, includeArchived: true }, (classes) => {
       setStudentClasses(classes);
     });
     return () => {
       unsubscribe();
     };
-  }, [currentUser]);
+  }, [studentId]);
 
   const classMap = useMemo(() => {
     return new Map<string, ClassDoc>(studentClasses.map((c) => [c.id, c]));
   }, [studentClasses]);
-
-  if (currentUser?.role !== 'student') return <Redirect href="/" />;
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -69,7 +71,8 @@ export default function AttendanceHistoryScreen() {
       </View>
       <View style={styles.content}>
         <AsyncState
-          status={historyState.status === 'ready' && historyState.records.length === 0 ? 'empty' : historyState.status}
+          status={historyState.status === 'ready' && historyState.records.length === 0
+            && !historyState.hasMore && !historyState.loadingMore ? 'empty' : historyState.status}
           error={historyState.error}
           fromCache={historyState.fromCache}
           hasPendingWrites={historyState.hasPendingWrites}
@@ -79,9 +82,22 @@ export default function AttendanceHistoryScreen() {
         >
           <FlatList
             data={historyState.records}
-            keyExtractor={(attendance, index) => `${attendance.sessionId}_${attendance.studentId || attendance.id}_${index}`}
+            keyExtractor={(attendance) => attendance.sessionId}
             contentContainerStyle={styles.listContent}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
+            ListFooterComponent={historyState.hasMore || historyState.loadingMore ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: historyState.loadingMore, busy: historyState.loadingMore }}
+                disabled={historyState.loadingMore}
+                onPress={historyState.loadMore}
+                style={styles.loadMore}
+              >
+                <Text style={styles.loadMoreText}>
+                  {historyState.loadingMore ? 'Memuat riwayat…' : 'Muat riwayat lainnya'}
+                </Text>
+              </Pressable>
+            ) : null}
             renderItem={({ item }) => {
               const metadata = sessionMetadata[item.sessionId];
               const attendanceTime = formatAttendanceTimestamp(item.checkedInAt ?? item.createdAt ?? '');
@@ -140,6 +156,8 @@ const styles = StyleSheet.create({
   interMedium: { fontFamily: 'Inter_500Medium' },
   listContent: { paddingBottom: spacing.xl },
   separator: { height: spacing.md },
+  loadMore: { alignItems: 'center', justifyContent: 'center', minHeight: 48, marginTop: spacing.md },
+  loadMoreText: { color: brand.blue, fontSize: 14, fontWeight: '600' },
   attendanceCard: { gap: spacing.md, padding: spacing.md, borderRadius: 16, borderWidth: 1, borderColor: brand.border, backgroundColor: brand.white },
   cardTopRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm },
   cardHeading: { flex: 1, gap: spacing.xs },

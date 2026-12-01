@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -12,7 +13,11 @@ import {
   type FirestoreError,
   type Query,
 } from 'firebase/firestore';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { useApp } from '@/state/AppContext';
+import { mapFirestoreReadError } from '@/utils/errors';
+import { timestampToDate } from '@/utils/format';
 
 import {
   getAttendanceAuth,
@@ -37,29 +42,15 @@ type SubscriptionState<T> = {
   retry: () => void;
 };
 
-function mapListenerError(error: FirestoreError): AttendanceError {
-  switch (error.code) {
-    case 'permission-denied':
-      return { code: 'FORBIDDEN', retryable: false };
-    case 'unauthenticated':
-      return { code: 'UNAUTHENTICATED', retryable: false };
-    case 'unavailable':
-    case 'deadline-exceeded':
-      return { code: 'NETWORK_ERROR', retryable: true };
-    default:
-      return { code: 'SERVICE_UNAVAILABLE', retryable: true };
-  }
-}
+const ATTENDANCE_HISTORY_PAGE_SIZE = 20;
+
 
 function deferStateUpdate(update: () => void): void {
   void Promise.resolve().then(update);
 }
 
 function timestampToIso(value: unknown): string | null {
-  if (value && typeof value === 'object' && 'toDate' in value) {
-    return (value as { toDate: () => Date }).toDate().toISOString();
-  }
-  return value instanceof Date ? value.toISOString() : null;
+  return timestampToDate(value)?.toISOString() ?? null;
 }
 
 function readAttendanceRecord(
@@ -160,11 +151,17 @@ export function summarizeParticipationData(records: DocumentData[]): SessionPart
 function useAttendanceSubscription(
   buildQuery: () => Query<DocumentData>,
   enabled: boolean,
-): SubscriptionState<FirestoreAttendanceRecord> {
+  maxRecords?: number,
+): SubscriptionState<FirestoreAttendanceRecord> & { snapshotSize: number; resolvedQuery: typeof buildQuery | null } {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<SubscriptionState<FirestoreAttendanceRecord>, 'retry'>>({
+  const [state, setState] = useState<Omit<SubscriptionState<FirestoreAttendanceRecord>, 'retry'> & {
+    snapshotSize: number;
+    resolvedQuery: typeof buildQuery | null;
+  }>({
     status: enabled ? 'loading' : 'ready',
     records: [],
+    snapshotSize: 0,
+    resolvedQuery: null,
     error: null,
     fromCache: false,
     hasPendingWrites: false,
@@ -175,12 +172,14 @@ function useAttendanceSubscription(
     let unsubscribe = () => {};
 
     if (!enabled) {
-        deferStateUpdate(() => {
+      deferStateUpdate(() => {
         if (!active) return;
 
         setState({
           status: 'ready',
           records: [],
+          snapshotSize: 0,
+          resolvedQuery: null,
           error: null,
           fromCache: false,
           hasPendingWrites: false,
@@ -195,12 +194,15 @@ function useAttendanceSubscription(
         buildQuery(),
         { includeMetadataChanges: true },
         (snapshot) => {
-          const records = snapshot.docs
+          const documents = maxRecords === undefined ? snapshot.docs : snapshot.docs.slice(0, maxRecords);
+          const records = documents
             .map(readAttendanceRecord)
             .filter((record): record is FirestoreAttendanceRecord => record !== null);
           if (active) setState({
             status: 'ready',
             records,
+            snapshotSize: snapshot.size,
+            resolvedQuery: buildQuery,
             error: null,
             fromCache: snapshot.metadata.fromCache,
             hasPendingWrites: snapshot.metadata.hasPendingWrites
@@ -208,7 +210,7 @@ function useAttendanceSubscription(
           });
         },
         (error: FirestoreError) => {
-          if (active) setState((previous) => ({ ...previous, status: 'error', error: mapListenerError(error) }));
+          if (active) setState((previous) => ({ ...previous, status: 'error', error: mapFirestoreReadError(error) }));
         },
       );
     } catch (error) {
@@ -218,6 +220,8 @@ function useAttendanceSubscription(
         setState({
           status: 'error',
           records: [],
+          snapshotSize: 0,
+          resolvedQuery: null,
           fromCache: false,
           hasPendingWrites: false,
           error: {
@@ -235,7 +239,7 @@ function useAttendanceSubscription(
       active = false;
       unsubscribe();
     };
-  }, [buildQuery, enabled, attempt]);
+  }, [buildQuery, enabled, attempt, maxRecords]);
 
   const retry = useCallback(() => {
     setState((previous) => ({ ...previous, status: 'loading', error: null }));
@@ -287,8 +291,8 @@ export function useSessionFines(sessionId: string | null, enabled = true): FineS
       return () => { active = false; };
     }
 
-    const assistantId = getAttendanceAuth().currentUser?.uid;
-    if (!assistantId) {
+    const user = getAttendanceAuth().currentUser;
+    if (!user) {
       deferStateUpdate(() => {
         if (active) setState({ status: 'ready', records: [], error: null });
       });
@@ -302,22 +306,21 @@ export function useSessionFines(sessionId: string | null, enabled = true): FineS
       unsubscribe = onSnapshot(
         query(
           collection(getAttendanceFirestore(), 'fines'),
-          where('assistantId', '==', assistantId),
           where('sessionId', '==', sessionId),
         ),
         { includeMetadataChanges: true },
         (snapshot) => {
-          if (!active) return;
+          if (!active || getAttendanceAuth().currentUser !== user) return;
           setState({
             status: 'ready',
-            records: snapshot.docs
+            records: snapshot.metadata.fromCache ? [] : snapshot.docs
               .map(readAttendanceFine)
               .filter((record): record is AttendanceFine => record !== null),
             error: null,
           });
         },
         (error: FirestoreError) => {
-          if (active) setState((previous) => ({ ...previous, status: 'error', error: mapListenerError(error) }));
+          if (active) setState({ status: 'error', records: [], error: mapFirestoreReadError(error) });
         },
       );
     } catch (error) {
@@ -348,23 +351,32 @@ export function useSessionFines(sessionId: string | null, enabled = true): FineS
   return { ...state, retry };
 }
 
-export function useMyAttendanceHistory(enabled = true): SubscriptionState<FirestoreAttendanceRecord> {
+export function useMyAttendanceHistory(studentId: string) {
+  const [pageSize, setPageSize] = useState(ATTENDANCE_HISTORY_PAGE_SIZE);
   const buildQuery = useCallback(() => {
     const uid = getAttendanceAuth().currentUser?.uid;
-    if (!uid) throw new Error('unauthenticated');
+    if (uid !== studentId) throw new Error('unauthenticated');
 
     return query(
       collectionGroup(getAttendanceFirestore(), 'participations'),
       where('studentId', '==', uid),
       orderBy('createdAt', 'desc'),
+      limit(pageSize + 1),
     );
-  }, []);
+  }, [pageSize, studentId]);
 
-  const state = useAttendanceSubscription(buildQuery, enabled);
+  const { snapshotSize, resolvedQuery, records, ...state } = useAttendanceSubscription(buildQuery, true, pageSize);
+  const hasMore = snapshotSize > pageSize;
+  const loadingMore = state.status === 'ready' && resolvedQuery !== buildQuery;
   return {
     ...state,
-    // Approved/pending/rejected leave belongs to the leave history, not attendance history.
-    records: state.records.filter((record) => record.kind === 'attendance'),
+    hasMore,
+    loadingMore,
+    loadMore: () => {
+      if (hasMore && !loadingMore) setPageSize(pageSize + ATTENDANCE_HISTORY_PAGE_SIZE);
+    },
+    // Leave documents still count toward the query window, even if no attendance is displayed.
+    records: records.filter((record) => record.kind === 'attendance'),
   };
 }
 
@@ -574,7 +586,7 @@ export function subscribeSessionParticipationSummary(
             || snapshot.docs.some((document) => document.metadata.hasPendingWrites),
         });
       },
-      (error: FirestoreError) => onError(mapListenerError(error)),
+      (error: FirestoreError) => onError(mapFirestoreReadError(error)),
     );
   } catch (error) {
     onError({
@@ -634,80 +646,87 @@ export type SessionParticipationSummaryMapState = {
   retry: () => void;
 };
 
+type SummarySubscription = {
+  stop: () => void;
+  summary?: SessionParticipationSummary;
+  error?: AttendanceError;
+  fromCache?: boolean;
+  hasPendingWrites?: boolean;
+};
+
+const EMPTY_SUMMARIES: Omit<SessionParticipationSummaryMapState, 'retry'> = {
+  status: 'ready', summaries: {}, errors: {}, fromCache: false, hasPendingWrites: false,
+};
+
 export function useSessionParticipationSummaries(
   sessionIds: string[],
   enabled = true,
 ): SessionParticipationSummaryMapState {
+  const { currentUser } = useApp();
+  const scope = enabled && currentUser ? JSON.stringify([currentUser.role, currentUser.id]) : null;
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<SessionParticipationSummaryMapState, 'retry'>>({
-    status: enabled && sessionIds.length > 0 ? 'loading' : 'ready',
-    summaries: {},
-    errors: {},
-    fromCache: false,
-    hasPendingWrites: false,
-  });
-  const sessionIdsKey = [...new Set(sessionIds)].sort().join('|');
+  const [published, setPublished] = useState({ scope: null as string | null, state: EMPTY_SUMMARIES });
+  const subscriptions = useRef(new Map<string, SummarySubscription>());
+  const previousAttempt = useRef(attempt);
+  const sessionIdsKey = JSON.stringify([...new Set(sessionIds)].sort());
+
+  useEffect(() => {
+    const entries = subscriptions.current;
+    return () => {
+      entries.forEach((entry) => entry.stop());
+      entries.clear();
+    };
+  }, [scope]);
 
   useEffect(() => {
     let active = true;
-    const uniqueSessionIds = sessionIdsKey ? sessionIdsKey.split('|') : [];
+    const entries = subscriptions.current;
+    const selected = new Set<string>(scope ? JSON.parse(sessionIdsKey) : []);
+    const retrying = previousAttempt.current !== attempt;
+    previousAttempt.current = attempt;
 
-   if (!enabled || uniqueSessionIds.length === 0) {
-      deferStateUpdate(() => {
-        if (!active) return;
-
-        setState({
-          status: 'ready',
-          summaries: {},
-          errors: {},
-          fromCache: false,
-          hasPendingWrites: false,
-        });
-      });
-
-      return () => { active = false; };
+    function publish() {
+      const summaries: SessionParticipationSummaryMap = Object.create(null);
+      const errors: Record<string, AttendanceError> = Object.create(null);
+      let fromCache = false;
+      let hasPendingWrites = false;
+      for (const [id, entry] of entries) {
+        if (entry.summary) summaries[id] = entry.summary;
+        if (entry.error) errors[id] = entry.error;
+        fromCache ||= entry.fromCache === true;
+        hasPendingWrites ||= entry.hasPendingWrites === true;
+      }
+      const status = Object.keys(errors).length > 0 ? 'error'
+        : Object.keys(summaries).length < entries.size ? 'loading' : 'ready';
+      setPublished({ scope, state: { status, summaries, errors, fromCache, hasPendingWrites } });
     }
 
-    deferStateUpdate(() => {
-      if (!active) return;
-
-      setState({
-        status: 'loading',
-        summaries: {},
-        errors: {},
-        fromCache: false,
-        hasPendingWrites: false,
+    for (const [id, entry] of entries) {
+      if (selected.has(id) && !(retrying && entry.error)) continue;
+      entries.delete(id);
+      entry.stop();
+    }
+    for (const id of selected) {
+      if (entries.has(id)) continue;
+      const entry: SummarySubscription = { stop: () => undefined };
+      entries.set(id, entry);
+      entry.stop = subscribeSessionParticipationSummary(id, (summary, metadata) => {
+        if (entries.get(id) !== entry) return;
+        Object.assign(entry, metadata, { summary, error: undefined });
+        publish();
+      }, (error) => {
+        if (entries.get(id) !== entry) return;
+        entry.error = error;
+        publish();
       });
-    });
-    const unsubscribe = subscribeSessionParticipationSummaries(
-      uniqueSessionIds,
-      (summaries, metadata) => {
-        if (active) setState({ status: 'ready', summaries, errors: {}, ...metadata });
-      },
-      ({ sessionId, error }) => {
-        if (!active) return;
-        setState((previous) => ({
-          status: 'error',
-          summaries: previous.summaries,
-          errors: { ...previous.errors, [sessionId]: error },
-          fromCache: previous.fromCache,
-          hasPendingWrites: previous.hasPendingWrites,
-        }));
-      },
-      enabled,
-    );
+    }
+    deferStateUpdate(() => { if (active) publish(); });
+    return () => { active = false; };
+  }, [attempt, scope, sessionIdsKey]);
 
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [enabled, sessionIdsKey, attempt]);
-
-  const retry = useCallback(() => {
-    setState((previous) => ({ ...previous, status: 'loading', summaries: {}, errors: {} }));
-    setAttempt((value) => value + 1);
-  }, []);
-
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const state = published.scope === scope ? published.state
+    : { ...EMPTY_SUMMARIES, status: scope && sessionIds.length > 0 ? 'loading' as const : 'ready' as const };
   return { ...state, retry };
 }
 

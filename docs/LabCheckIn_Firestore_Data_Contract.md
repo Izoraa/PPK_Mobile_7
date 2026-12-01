@@ -20,6 +20,21 @@
 - Official names, coordinates, and radii of A–D **are not yet specified**. No example values may be treated as production data.
 - QR payloads must not contain personal data or server secrets. Firestore is the system of record; notifications are not.
 
+## Implementasi yang terlihat di source
+
+Ringkasan ini mengikuti source Expo dan Express `b312790`. Bagian usulan Sprint 3 berikutnya dipertahankan sebagai riwayat desain. Status data dan aturan pada proyek yang sudah dideploy belum diverifikasi.
+
+| Area | Path dan perilaku saat ini |
+| --- | --- |
+| Laboratorium dan sesi | `laboratories/{labId}` menyimpan `name`, `geoPoint`, `radiusMeters` dan `isActive`. Pembuatan sesi dan perubahan laboratorium memakai ID yang dipilih, dan Express menyimpan `sessions.labId` serta label `room`. Check-in memakai `sessions.labId` sebagai referensi. Sesi lama yang masih digunakan perlu tautan lab terverifikasi. |
+| QR sesi | Express memakai satu dokumen aktif di `sessions/{sessionId}/qrTokens/active` dengan `token`, `tokenDigest`, dan `expiresAt`. Aturan klien menutup akses langsung. Selama sesi terbuka, permintaan ulang memakai token yang valid sampai batas waktunya. [Kontrak QR](labcheckin-api.md#post-apiv1attendanceqrissue) |
+| Presensi dan izin | Keduanya memakai `sessions/{sessionId}/participations/{studentId}`. Check-in membuat `kind: attendance` atau mencatat presensi pada izin ditolak yang memenuhi syarat tanpa mengganti `kind: leave`. Izin yang masih menunggu atau disetujui menghalangi check-in. Riwayat presensi memakai `studentId` dan urutan `createdAt` menurun, lalu membedakan jenis hasil di klien. |
+| Denda | `fines/{sessionId}_{studentId}` menyimpan `amount` dalam IDR, `status`, `orderId`, `lateMinutes` dan referensi lab/sesi/kelas. Keterlambatan memakai `gracePeriodMinutes` dan `fineAmount` dari sesi, dengan nilai kelas untuk sesi lama yang belum menyimpannya. Presensi terlambat, denda, dan job notifikasi dicatat secara atomik. |
+| Pembayaran | `paymentTransactions/{orderId}` menyimpan `fineId`, `amount`, `currency`, `status`, dan referensi terkait. Express memeriksa status pembayaran dengan Midtrans dan menulis status denda serta transaksi. Respons checkout atau kembalinya browser ke aplikasi tidak membuktikan pembayaran selesai. |
+| Penugasan Asprak | Akses dan operasi aktif mengikuti `classes/{classId}.assistantId`. Nilai `assistantId` pada sesi dan partisipasi tetap merekam penugasan saat dokumen dibuat. Praktikan memakai keanggotaan kelas aktif untuk operasi presensi dan izin. |
+| Registrasi dan outbox | Express mengelola `deviceTokens`, `sessionNotificationEvents`, dan `notificationJobs`. Registrasi baru menyimpan hash kredensial detachment dan `expiresAt` untuk lease tujuh hari. Pembukaan sesi dan perubahan jadwal menyimpan satu event. Worker membuat job per penerima dari snapshot keanggotaan pada waktu commit. [Panduan push](push-notifications.md) |
+| AI izin | Expo meminta analisis kepada `cloudflare/leave-ai` setelah penyimpanan izin dikonfirmasi. Worker menyimpan status dan hasil pada `sessions/{sessionId}/participations/{studentId}.ai`. Keputusan Asprak mengikuti alur peninjauan izin. [Kontrak AI](ai-api-contract.md) |
+
 ## 2. Proposed logical relationships
 
 ```mermaid

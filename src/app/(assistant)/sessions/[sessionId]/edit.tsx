@@ -25,9 +25,11 @@ import { ConfirmModal } from "@/components/common/ConfirmModal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import {
   archiveSession,
+  toSessionDoc,
   updateSession,
   type SessionDoc,
 } from "@/features/practicum";
+import { SessionTimeField } from "@/features/practicum/components/SessionTimeField";
 import { getFirebaseFirestore } from "@/lib/firebase/client";
 import { useApp } from "@/state/AppContext";
 import { colors, radius, spacing } from "@/theme";
@@ -48,88 +50,6 @@ function parseLocalDate(value: string) {
   return year && month && day ? new Date(year, month - 1, day, 12) : new Date();
 }
 
-type TimeFieldProps = {
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-  minHour: number;
-  maxHour: number;
-  lastHourOnlyZeroMinutes?: boolean;
-};
-
-function TimeField({
-  value,
-  onChange,
-  disabled,
-  minHour,
-  maxHour,
-  lastHourOnlyZeroMinutes = false,
-}: TimeFieldProps) {
-  const [rawHour = "", rawMinute = ""] = value.split(":");
-
-  const hours = Array.from({ length: maxHour - minHour + 1 }, (_, index) =>
-    String(minHour + index).padStart(2, "0"),
-  );
-
-  const allMinutes = Array.from({ length: 60 }, (_, index) =>
-    String(index).padStart(2, "0"),
-  );
-
-  const selectedHour = hours.includes(rawHour) ? rawHour : hours[0];
-
-  const minutes =
-    lastHourOnlyZeroMinutes && Number(selectedHour) === maxHour
-      ? ["00"]
-      : allMinutes;
-
-  const selectedMinute = minutes.includes(rawMinute) ? rawMinute : "00";
-
-  return (
-    <View style={styles.timeInputRow}>
-      <Picker
-        selectedValue={selectedHour}
-        enabled={!disabled}
-        style={[
-          styles.input,
-          styles.timeSegment,
-          disabled && styles.disabledInput,
-        ]}
-        onValueChange={(value) => {
-          const nextHour = String(value);
-          const nextMinute =
-            lastHourOnlyZeroMinutes && Number(nextHour) === maxHour
-              ? "00"
-              : selectedMinute;
-
-          onChange(`${nextHour}:${nextMinute}`);
-        }}
-      >
-        {hours.map((hour) => (
-          <Picker.Item key={hour} label={hour} value={hour} />
-        ))}
-      </Picker>
-
-      <Text style={styles.timeSeparator}>:</Text>
-
-      <Picker
-        selectedValue={selectedMinute}
-        enabled={!disabled}
-        style={[
-          styles.input,
-          styles.timeSegment,
-          disabled && styles.disabledInput,
-        ]}
-        onValueChange={(value) => {
-          onChange(`${selectedHour}:${String(value)}`);
-        }}
-      >
-        {minutes.map((minute) => (
-          <Picker.Item key={minute} label={minute} value={minute} />
-        ))}
-      </Picker>
-    </View>
-  );
-}
 
 export default function EditSessionScreen() {
   const router = useRouter();
@@ -138,7 +58,7 @@ export default function EditSessionScreen() {
 
   const [session, setSession] = useState<SessionDoc | null>(null);
   const [title, setTitle] = useState("");
-  const [room, setRoom] = useState("");
+  const [labId, setLabId] = useState("");
   const [labOptions, setLabOptions] = useState<
     Array<{ id: string; name: string }>
   >([]);
@@ -162,7 +82,7 @@ export default function EditSessionScreen() {
     setLoading(true);
     setSession(null);
     setTitle("");
-    setRoom("");
+    setLabId("");
     setTimeZone("Asia/Jakarta");
     setDateStr("");
     setStartTimeStr("");
@@ -180,8 +100,8 @@ export default function EditSessionScreen() {
       };
     }
 
-    if (!currentUser) {
-      setErrorMsg("Sesi login tidak tersedia. Silakan masuk kembali.");
+    if (currentUser?.role !== "assistant") {
+      setErrorMsg("Masuk sebagai Asprak untuk mengubah sesi.");
       setLoading(false);
       return () => {
         active = false;
@@ -199,41 +119,19 @@ export default function EditSessionScreen() {
           return;
         }
 
-        const d = snap.data();
-        const sess: SessionDoc = {
-          id: snap.id,
-          classId: d.classId ?? "",
-          assistantId: d.assistantId ?? "",
-          title: d.title ?? "",
-          room: d.room ?? "",
-          startsAt: d.startsAt,
-          endsAt: d.endsAt,
-          timeZone: d.timeZone ?? "Asia/Jakarta",
-          status: d.status ?? "not_open",
-          isArchived: Boolean(d.isArchived),
-          openedAt: d.openedAt ?? null,
-          closedAt: d.closedAt ?? null,
-          createdAt: d.createdAt ?? null,
-          updatedAt: d.updatedAt ?? null,
-        };
-
-        if (sess.assistantId !== currentUser.id) {
-          setAccessDenied(true);
-          setErrorMsg("Anda tidak memiliki akses untuk mengubah sesi ini.");
-          return;
-        }
+        const sess = toSessionDoc(snap.id, snap.data());
 
         setSession(sess);
         setTitle(sess.title);
-        setRoom(sess.room);
+        setLabId(sess.labId ?? "");
         setTimeZone(sess.timeZone);
 
-        if (sess.startsAt?.toDate) {
+        if (sess.startsAt) {
           const sDate = sess.startsAt.toDate();
           setDateStr(formatLocalDate(sDate));
           setStartTimeStr(sDate.toTimeString().substring(0, 5));
         }
-        if (sess.endsAt?.toDate) {
+        if (sess.endsAt) {
           const eDate = sess.endsAt.toDate();
           setEndTimeStr(eDate.toTimeString().substring(0, 5));
         }
@@ -288,10 +186,9 @@ export default function EditSessionScreen() {
     if (
       !sessionId ||
       !session ||
-      !currentUser ||
+      currentUser?.role !== "assistant" ||
       accessDenied ||
       session.id !== sessionId ||
-      session.assistantId !== currentUser.id ||
       requiresRefresh
     ) {
       setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
@@ -300,10 +197,9 @@ export default function EditSessionScreen() {
     setErrorMsg(null);
 
     const trimmedTitle = title.trim();
-    const trimmedRoom = room.trim();
-
-    if (!trimmedTitle || !trimmedRoom) {
-      setErrorMsg("Judul dan ruangan wajib diisi.");
+    const selectedLab = labOptions.find((lab) => lab.id === labId);
+    if (!trimmedTitle || !selectedLab) {
+      setErrorMsg("Isi judul dan pilih laboratorium yang aktif.");
       return;
     }
 
@@ -358,7 +254,7 @@ export default function EditSessionScreen() {
     setSaving(true);
     const res = await updateSession(sessionId, {
       title: trimmedTitle,
-      room: trimmedRoom,
+      labId: selectedLab.id,
       startsAt,
       endsAt,
       timeZone: timeZone.trim(),
@@ -379,10 +275,9 @@ export default function EditSessionScreen() {
     if (
       !sessionId ||
       !session ||
-      !currentUser ||
+      currentUser?.role !== "assistant" ||
       accessDenied ||
-      session.id !== sessionId ||
-      session.assistantId !== currentUser.id
+      session.id !== sessionId
     ) {
       setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
       return;
@@ -429,9 +324,8 @@ export default function EditSessionScreen() {
 
   if (
     accessDenied ||
-    !currentUser ||
-    session.id !== sessionId ||
-    session.assistantId !== currentUser.id
+    currentUser?.role !== "assistant" ||
+    session.id !== sessionId
   ) {
     return (
       <SafeAreaView
@@ -451,7 +345,7 @@ export default function EditSessionScreen() {
     );
   }
 
-  const isLocked = session.status !== "not_open";
+  const isLocked = session.isArchived || session.status !== "not_open";
 
   return (
     <SafeAreaView
@@ -507,14 +401,14 @@ export default function EditSessionScreen() {
           <View style={styles.formGroup}>
             <Text style={styles.label}>Ruangan / Laboratorium</Text>
             <Picker
-              selectedValue={room}
-              onValueChange={(value) => setRoom(String(value))}
+              selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
+              onValueChange={(value) => setLabId(String(value))}
               enabled={!isLocked}
               style={[styles.input, isLocked && styles.disabledInput]}
             >
               <Picker.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
-                <Picker.Item key={lab.id} label={lab.name} value={lab.name} />
+                <Picker.Item key={lab.id} label={lab.name} value={lab.id} />
               ))}
             </Picker>
           </View>
@@ -549,24 +443,21 @@ export default function EditSessionScreen() {
           <View style={styles.row}>
             <View style={[styles.formGroup, styles.flex1]}>
               <Text style={styles.label}>Jam Mulai (HH:mm)</Text>
-              <TimeField
+              <SessionTimeField
+                label="Jam Mulai"
                 value={startTimeStr}
                 onChange={setStartTimeStr}
                 disabled={isLocked}
-                minHour={7}
-                maxHour={19}
               />
             </View>
 
             <View style={[styles.formGroup, styles.flex1]}>
               <Text style={styles.label}>Jam Selesai (HH:mm)</Text>
-              <TimeField
+              <SessionTimeField
+                label="Jam Selesai"
                 value={endTimeStr}
                 onChange={setEndTimeStr}
                 disabled={isLocked}
-                minHour={8}
-                maxHour={21}
-                lastHourOnlyZeroMinutes
               />
             </View>
           </View>
@@ -764,19 +655,5 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: "center",
     marginTop: spacing.xs,
-  },
-  timeInputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  timeSegment: {
-    width: 72,
-    textAlign: "center",
-  },
-  timeSeparator: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: "600",
   },
 });

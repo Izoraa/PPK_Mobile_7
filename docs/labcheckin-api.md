@@ -11,6 +11,8 @@ LabCheckIn menggunakan **REST API** mandiri berbasis HTTP dengan format **JSON**
 
 Setelah pengguna masuk melalui Firebase Auth, ambil ID token dengan `user.getIdToken()`. Kirim header `Authorization: Bearer <firebase-id-token>` untuk setiap permintaan ke rute yang memerlukan autentikasi. API mengambil UID dari token yang telah diverifikasi. [Dokumentasi Firebase ID token](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
 
+Transport Expo memberi batas total 10 detik dan menerima sinyal pembatalan dari pemanggil presensi. Setelah respons `401`, transport memperbarui token dan mengirim ulang paling banyak satu kali selama pengguna Firebase yang sama masih aktif. Jika hasil check-in belum dapat dikonfirmasi karena respons terputus, tenggat habis, atau respons sukses tidak memenuhi kontrak, aplikasi meminta praktikan memeriksa riwayat sebelum mencoba kembali.
+
 ## Endpoint yang tersedia
 
 ### GET /health
@@ -35,7 +37,7 @@ Mengembalikan UID pengguna yang sudah terautentikasi. Permintaan hanya memerluka
 
 ### POST /api/v1/attendance/qr/issue
 
-Menerbitkan QR untuk asisten yang memiliki sesi dan kelas tersebut. Sesi dan kelas harus aktif, dengan status sesi `open`.
+Menerbitkan QR untuk Asprak yang saat ini ditugaskan pada kelas sesi. Sesi dan kelas harus aktif, dengan status sesi `open`.
 
 **Permintaan** dengan header `Authorization` dan `Content-Type: application/json`. Isi JSON hanya memuat `sessionId` bertipe `string`, sesuai ID dokumen sesi di Firestore.
 
@@ -53,13 +55,13 @@ Menerbitkan QR untuk asisten yang memiliki sesi dan kelas tersebut. Sesi dan kel
 }
 ```
 
-Ketiga properti respons bertipe `string`. Gunakan nilai `qrPayload` langsung sebagai teks QR. Di dalamnya terdapat versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR berlaku 15 menit dan digantikan saat asisten menerbitkan QR baru. Hindari mencatat `qrPayload` ke log.
+Ketiga properti respons bertipe `string`. Gunakan nilai `qrPayload` langsung sebagai teks QR. Isinya adalah versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR baru berlaku 15 menit berdasarkan waktu Firestore. Permintaan ulang pada sesi yang masih terbuka mengembalikan token aktif yang valid dengan waktu kedaluwarsa yang sama. Tampilan hitung mundur memakai header HTTP `Date` jika tersedia. Permintaan setelah kedaluwarsa menerbitkan token baru. Sesi yang ditutup menolak validasi meskipun waktu kedaluwarsa QR belum tercapai. API saat ini belum menyediakan operasi rotasi manual. Hindari mencatat `qrPayload` ke log.
 
 ### POST /api/v1/attendance/qr/validate
 
 Memeriksa QR dan kelayakan mahasiswa dalam satu transaksi baca saja di Firestore. QR harus cocok dengan sesi yang diminta, sesuai dengan token aktif, dan belum kedaluwarsa menurut waktu server Firestore.
 
-API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` dan `requestedRole` bernilai `student`. Sesi dan kelas harus ada dan aktif, sesi harus berstatus `open`, dan keduanya harus memiliki asisten yang sama. Keanggotaan kelas harus aktif serta cocok dengan UID mahasiswa, kelas, dan asisten sesi.
+API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` dan `requestedRole` bernilai `student`. Sesi dan kelas harus ada dan aktif, dan sesi harus berstatus `open`. Keanggotaan `memberships/{classId}_{studentId}` harus aktif serta cocok dengan UID dan kelas.
 
 **Permintaan** dengan header `Authorization` dan `Content-Type: application/json`. Kirim tepat dua properti bertipe `string`. Ambil `sessionId` dari halaman presensi dan kirim teks mentah hasil pemindaian kamera sebagai `qrPayload`.
 
@@ -86,13 +88,15 @@ API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` da
 {
   "sessionId": "session123",
   "qrPayload": "{\"v\":1,\"sessionId\":\"session123\",\"token\":\"<token-acak>\"}",
-  "location": { "latitude": 0, "longitude": 0, "accuracyMeters": 12.5 }
+  "location": { "latitude": 0, "longitude": 0, "accuracyMeters": 12.5, "capturedAt": 1796097600000 }
 }
 ```
 
-API mengambil UID mahasiswa dari Firebase Auth. Setelah pemeriksaan QR, sesi, kelas, dan keanggotaan lolos, permintaan saat ini berhenti dengan `503 SERVICE_UNAVAILABLE` karena verifikasi lokasi masih menunggu kontrak yang disetujui.
+API mengambil UID mahasiswa dari Firebase Auth dan memeriksa QR, sesi, kelas, serta keanggotaan. Express memakai `sessions.labId` untuk membaca dokumen laboratorium aktif. API menghitung jarak ke `geoPoint` dan membandingkannya dengan `radiusMeters`. Tautan atau konfigurasi lab yang tidak valid menghasilkan `503 SERVICE_UNAVAILABLE`.
 
-**Respons `200 OK` setelah verifikasi lokasi tersedia** dengan header `Cache-Control: no-store`. API membaca `checkedInAt` dari dokumen yang sudah disimpan dan mengembalikannya sebagai ISO 8601 UTC.
+Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express memeriksa usia, selisih waktu ke depan, dan akurasi terhadap konfigurasi server. Nilai bawaan yang didokumentasikan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
+
+**Respons `200 OK`** dengan header `Cache-Control: no-store`. API mengembalikan `checkedInAt` dari catatan presensi yang tersimpan dalam format ISO 8601 UTC.
 
 ```json
 {
@@ -100,10 +104,31 @@ API mengambil UID mahasiswa dari Firebase Auth. Setelah pemeriksaan QR, sesi, ke
   "data": {
     "sessionId": "session123",
     "status": "present",
-    "checkedInAt": "2026-11-20T12:00:00.000Z"
+    "checkedInAt": "2026-11-20T12:00:00.000Z",
+    "attendanceStatus": "on_time",
+    "lateMinutes": 0,
+    "fineId": null
   }
 }
 ```
+
+### Pembuatan, pembukaan dan perubahan jadwal sesi
+
+Expo membuat sesi melalui `POST /api/v1/sessions` dengan bearer Firebase dan JSON `{ classId, labId, title, timeZone, startsAt, endsAt, requestId }`. Waktu awal dan akhir memakai UTC ISO 8601 dengan milidetik. Express memeriksa kelas dan lab, menyalin kebijakan presensi, serta memeriksa bentrok dan menyimpan sesi dalam satu transaksi. Respons sukses adalah `200 { ok: true, data: { sessionId } }`. Saat hasil belum diketahui, ulangi dengan data dan ID permintaan yang sama. Expo menyimpan ID sebelum mengirim, dan Express mengembalikan ID sesi yang sama untuk pengulangan tersebut. Bentrok jadwal menghasilkan `409 CONFLICT`.
+
+Expo membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}` atau mengubah jadwal melalui `PATCH /api/v1/sessions/:sessionId/schedule`. Untuk perubahan laboratorium, Expo mengirim `labId`. Express mengambil label ruangan dari dokumen laboratorium. Field jadwal lain adalah `title`, `timeZone`, `startsAt` dan `endsAt`. Kedua operasi memakai bearer Firebase dan berlaku pada sesi aktif berstatus `not_open` untuk Asprak yang saat ini ditugaskan. Transaksi yang membuka sesi atau mengubah jadwal menyimpan satu event notifikasi. `notification.queuedJobs` menghitung event yang tersimpan. Worker menentukan penerima dan membuat job per penerima secara asinkron. Penutupan sesi memakai alur Firestore yang sudah ada. [Kontrak notifikasi](push-notifications.md#events-routing-and-delivery)
+
+### Pembayaran denda
+
+| Rute | Isi atau parameter | Hasil |
+| --- | --- | --- |
+| `POST /api/v1/payments/create-transaction` | Bearer Firebase, JSON `{ fineId }` | `200` dengan `{ ok: true, data: { orderId, fineId, amount, snapToken, redirectUrl, status: "pending" } }` |
+| `GET /api/v1/payments/:orderId/status` | Bearer Firebase milik praktikan pemilik order | `200` dengan `{ ok: true, data: { orderId, fineId, status, paidAt } }`. Status order adalah `pending`, `success`, atau `failed`. |
+| `POST /api/v1/payments/midtrans-webhook` | Callback dari Midtrans yang diverifikasi oleh Express | `200` dengan `{ ok: true }` setelah penanganan yang berhasil. |
+
+`amount` adalah bilangan bulat dalam IDR. Aplikasi memakai status dari Express dan Firestore sebagai dasar konfirmasi pembayaran. Handler webhook mencocokkan jumlah pembayaran dan memverifikasi status ke Midtrans.
+
+Jika checkout sebelumnya masih mungkin dibayar, Express dapat mengembalikan `409 PAYMENT_PENDING` saat membuat checkout pengganti. Aplikasi memuat ulang status pembayaran yang sudah dikenal. Jika ada dua pembayaran sukses untuk denda yang sama, Express mempertahankan pembayaran sukses pertama dan menandai transaksi duplikat untuk rekonsiliasi.
 
 ## Respons galat
 
@@ -126,16 +151,18 @@ Gunakan status HTTP dan `error.code` untuk menentukan tindakan di aplikasi.
 | 400  | `QR_SESSION_MISMATCH`                                 | QR berasal dari sesi lain.                                                                                        |
 | 401  | `UNAUTHENTICATED`                                     | ID token tidak dikirim atau ditolak.                                                                              |
 | 403  | `FORBIDDEN`                                           | Pengguna tidak berwenang menerbitkan QR atau profilnya tidak memenuhi syarat sebagai mahasiswa untuk validasi QR. |
-| 403  | `NOT_ENROLLED`                                        | Keanggotaan kelas tidak ditemukan, tidak aktif, atau tidak cocok dengan UID mahasiswa, kelas, atau asisten sesi.  |
+| 403  | `NOT_ENROLLED`                                        | Keanggotaan kelas tidak ditemukan, tidak aktif, atau tidak cocok dengan UID dan kelas.                           |
+| 403  | `OUTSIDE_GEOFENCE`                                    | Posisi perangkat berada di luar radius lab.                                                                        |
 | 404  | `NOT_FOUND`                                           | Rute, sesi, atau kelas tidak ditemukan.                                                                           |
 | 409  | `SESSION_NOT_OPEN`, `SESSION_CLOSED`                  | Sesi belum dibuka atau sudah ditutup.                                                                             |
 | 409  | `SESSION_ARCHIVED`, `CLASS_ARCHIVED`                  | Sesi atau kelas tidak aktif.                                                                                      |
+| 409  | `ALREADY_CHECKED_IN`, `PARTICIPATION_CONFLICT`        | Presensi sudah tercatat atau status partisipasi menghalangi check-in.                                               |
 | 410  | `QR_EXPIRED`                                          | Masa berlaku QR telah habis.                                                                                      |
 | 413  | `PAYLOAD_TOO_LARGE`                                   | Isi JSON melebihi 16 KiB.                                                                                         |
 | 415  | `UNSUPPORTED_MEDIA_TYPE`, `UNSUPPORTED_ENCODING`      | Tipe konten atau encoding tidak didukung.                                                                         |
-| 422  | `LOCATION_UNAVAILABLE`                                | Lokasi perangkat wajib disertakan untuk check-in.                                                                 |
+| 422  | `LOCATION_UNAVAILABLE`                                | Waktu pengambilan lokasi hilang saat diwajibkan, lokasi terlalu lama, waktu perangkat terlalu maju, atau akurasi tidak memenuhi batas. |
 | 429  | `RATE_LIMITED`                                        | Batas permintaan tercapai. Periksa header `Retry-After`.                                                          |
-| 500  | `INTERNAL_ERROR`                                      | Terjadi galat pada server, misalnya data asisten sesi dan kelas tidak konsisten.                                  |
+| 500  | `INTERNAL_ERROR`                                      | Terjadi galat pada server, misalnya referensi kelas pada dokumen sesi tidak valid.                                 |
 | 503  | `SERVICE_UNAVAILABLE`                                 | Verifikasi Firebase Auth, verifikasi lokasi check-in, atau konfirmasi waktu presensi sedang tidak tersedia.       |
 
 Rute `/api/v1` dibatasi 120 permintaan per menit per IP yang dilihat API.
@@ -174,7 +201,7 @@ async function terbitkanQr(
 
 ## Status integrasi
 
-- Verifikasi lokasi menunggu skema Firestore dan tautan lokasi pada sesi, koordinat dan radius resmi, aturan batas radius, ambang akurasi, batas usia pembacaan GPS, perlakuan geotag yang hilang atau dinonaktifkan, dan kebijakan lokasi tiruan untuk platform yang mendukungnya.
+- Verifikasi bahwa sesi yang masih digunakan memiliki `labId` yang telah dikonfirmasi. Setelah semua klien yang didukung membuat sesi lewat API dan mengirim `capturedAt`, koordinasikan penutupan pembuatan sesi langsung di Firestore dan pengaktifan `CHECK_IN_REQUIRE_CAPTURED_AT`.
 - CORS belum dikonfigurasi. Expo Web yang dihosting pada origin berbeda memerlukan konfigurasi CORS. [Dokumentasi CORS Express](https://expressjs.com/en/resources/middleware/cors/)
 
 ### Kebijakan partisipasi untuk check-in
@@ -184,12 +211,10 @@ Check-in memakai satu dokumen di `sessions/{sessionId}/participations/{studentId
 | Dokumen partisipasi saat check-in                         | Hasil                                                                                                                                        |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Dokumen belum ada                                         | Buat dokumen `kind: "attendance"` secara transaksional.                                                                                      |
-| Izin berstatus `rejected` dan kehadiran belum tercatat    | Tambahkan `attendanceCreatedAt`, `attendanceUpdatedAt`, dan `attendanceCheckedInAt` ke dokumen izin yang sama. Riwayat izin tetap tersimpan. |
+| Izin berstatus `rejected`, kehadiran belum tercatat, dan tanpa pengecualian denda atau status `excused_absence` | Tambahkan `attendanceCreatedAt`, `attendanceUpdatedAt`, dan `attendanceCheckedInAt` ke dokumen izin yang sama. Riwayat izin tetap tersimpan. |
 | Kehadiran sudah tercatat, termasuk pada izin yang ditolak | `409 ALREADY_CHECKED_IN`.                                                                                                                    |
-| Izin masih menunggu atau disetujui                        | `409 PARTICIPATION_CONFLICT`.                                                                                                                |
+| Izin masih menunggu, disetujui, atau tidak memenuhi ketentuan untuk presensi setelah ditolak | `409 PARTICIPATION_CONFLICT`. |
 
-### Migrasi penulisan presensi
+### Aturan penulisan presensi
 
-Pada `PPK_Mobile_7/firestore.rules`, aturan `allow create` melalui `validParticipation` masih mengizinkan mahasiswa membuat dokumen `kind: "attendance"` secara langsung. Aturan `allow update` pada versi repositori saat ini hanya mengizinkan peninjauan izin oleh asisten. Izin klien untuk menambah stempel presensi pada izin yang ditolak sudah dihapus dari versi tersebut. Status aturan yang diterapkan di Firebase perlu dikonfirmasi sebelum rilis.
-
-Saat migrasi, arahkan penulisan presensi Expo ke API dan batasi pembuatan presensi langsung di Firestore. Jika aturan lama masih diterapkan, batasi juga pembaruan stempel presensi izin ditolak oleh klien. Pertahankan pembuatan izin serta akses baca untuk status mahasiswa, riwayat, dan rekap asisten. Arahkan peninjauan izin ke endpoint API sesuai kontrak migrasi. [Kontrak izin dan notifikasi push](push-notifications.md)
+Aturan pada repositori mengizinkan praktikan membuat pengajuan izin yang valid melalui Firestore dan membaca partisipasi sesuai peran. Presensi, tambahan stempel presensi pada izin ditolak, dan keputusan izin memakai API. Tautan presensi lama untuk praktikan menuju pemindai QR. Periksa versi aturan yang terpasang sebelum rilis dan cocokkan dengan versi klien yang masih didukung. [Kontrak izin dan notifikasi push](push-notifications.md)

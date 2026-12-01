@@ -23,26 +23,15 @@ import {
 import { useApp } from "@/state/AppContext";
 import { colors, radius, shadows, spacing } from "@/theme";
 import type { AppErrorCode } from "@/types";
+import { mapFirestoreReadError } from "@/utils/errors";
 
 type LoadStatus = "loading" | "ready" | "error";
 type DataMetadata = { fromCache: boolean; hasPendingWrites: boolean };
 
-function safeError(error: Error): { code: AppErrorCode; retryable: boolean } {
-  const code = "code" in error ? String(error.code) : "";
-  if (code === "permission-denied")
-    return { code: "FORBIDDEN", retryable: false };
-  if (code === "unauthenticated")
-    return { code: "UNAUTHENTICATED", retryable: false };
-  if (code === "unavailable" || code === "deadline-exceeded") {
-    return { code: "NETWORK_ERROR", retryable: true };
-  }
-  return { code: "SERVICE_UNAVAILABLE", retryable: true };
-}
-
-function formatSessionSchedule(startsAt: any, endsAt: any) {
-  if (!startsAt) return "";
-  const start = startsAt?.toDate ? startsAt.toDate() : new Date(startsAt);
-  const end = endsAt?.toDate ? endsAt.toDate() : new Date(endsAt);
+function formatSessionSchedule({ startsAt, endsAt }: SessionDoc) {
+  if (!startsAt || !endsAt) return "Jadwal belum tersedia";
+  const start = startsAt.toDate();
+  const end = endsAt.toDate();
   const dateStr = start.toLocaleDateString("id-ID", {
     weekday: "short",
     day: "numeric",
@@ -59,6 +48,17 @@ function formatSessionSchedule(startsAt: any, endsAt: any) {
     hour12: false,
   });
   return `${dateStr}, ${startTime} - ${endTime}`;
+}
+
+function compareSessionTimes(a: SessionDoc, b: SessionDoc, now: number | null) {
+  if (!a.startsAt || !a.endsAt) return b.startsAt && b.endsAt ? 1 : 0;
+  if (!b.startsAt || !b.endsAt) return -1;
+  const difference = a.startsAt.toMillis() - b.startsAt.toMillis();
+  if (now === null) return difference;
+  const aFuture = a.endsAt.toMillis() >= now;
+  const bFuture = b.endsAt.toMillis() >= now;
+  if (aFuture !== bFuture) return aFuture ? -1 : 1;
+  return aFuture ? difference : -difference;
 }
 
 export default function ScheduleScreen() {
@@ -93,7 +93,7 @@ export default function ScheduleScreen() {
     const onFailure = (loadError: Error) => {
       if (!active || failed) return;
       failed = true;
-      setError(safeError(loadError));
+      setError(mapFirestoreReadError(loadError));
       setStatus("error");
     };
 
@@ -237,23 +237,11 @@ export default function ScheduleScreen() {
   const now = Date.now();
   const openSessions = sessions
     .filter((s) => s.status === "open" && !s.isArchived)
-    .sort((a, b) => a.startsAt.toMillis() - b.startsAt.toMillis());
+    .sort((a, b) => compareSessionTimes(a, b, null));
 
   const upcomingSessions = sessions
     .filter((s) => s.status === "not_open" && !s.isArchived)
-    .sort((a, b) => {
-      // Prioritaskan sesi yang waktu selesainya belum lewat
-      const aFuture = a.endsAt.toMillis() >= now;
-      const bFuture = b.endsAt.toMillis() >= now;
-      if (aFuture && !bFuture) return -1;
-      if (!aFuture && bFuture) return 1;
-      // Jika sama-sama masa depan: urutkan yang paling dekat (startsAt naik)
-      if (aFuture && bFuture) {
-        return a.startsAt.toMillis() - b.startsAt.toMillis();
-      }
-      // Jika sama-sama sudah lewat hari ini: urutkan yang paling mendekati waktu sekarang (startsAt turun)
-      return b.startsAt.toMillis() - a.startsAt.toMillis();
-    });
+    .sort((a, b) => compareSessionTimes(a, b, now));
 
   const MAX_SUMMARY_ITEMS = 3;
   // Sisakan slot untuk jadwal mendatang jika ada, agar tidak hanya sesi dibuka saja yang tampil
@@ -309,7 +297,7 @@ export default function ScheduleScreen() {
           <Text style={styles.sessionSummaryRoom}>Ruang: {session.room}</Text>
           <Text style={styles.sessionSummaryBullet}>•</Text>
           <Text style={styles.sessionSummaryTime}>
-            {formatSessionSchedule(session.startsAt, session.endsAt)}
+            {formatSessionSchedule(session)}
           </Text>
         </View>
 

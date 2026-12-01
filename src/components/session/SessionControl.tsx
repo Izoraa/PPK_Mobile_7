@@ -63,6 +63,24 @@ export function SessionControl({
     );
   }
 
+  const controlState = getSessionControlState(session, listenerStatus);
+  const { listenerReady, canOpen } = controlState;
+  const hasSchedule = Boolean(session.startsAt && session.endsAt);
+  const scheduledStart = session.startsAt?.toDate().toLocaleString('id-ID', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const openError = hasSchedule
+    ? `Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${scheduledStart}).`
+    : 'Jadwal belum tersedia. Periksa jadwal sesi sebelum membuka sesi.';
+  const openedTime = session.openedAt?.toDate().toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
   const handleConfirm = async () => {
     const action = pendingAction;
     setPendingAction(null);
@@ -77,7 +95,7 @@ export function SessionControl({
 
     if (action === 'open') {
       if (!canOpen) {
-        setErrorMsg(`Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${formatDateTime(session.startsAt)}).`);
+        setErrorMsg(openError);
         setSubmitting(false);
         return;
       }
@@ -93,27 +111,6 @@ export function SessionControl({
     }
     setSubmitting(false);
   };
-
-  const formatTimestamp = (ts: any) => {
-    if (!ts) return '';
-    const date = typeof ts?.toDate === 'function' ? ts.toDate() : new Date(ts);
-    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-  };
-
-  const formatDateTime = (ts: any) => {
-    if (!ts) return '';
-    const date = typeof ts?.toDate === 'function' ? ts.toDate() : new Date(ts);
-    return date.toLocaleDateString('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
-  const controlState = getSessionControlState(session, listenerStatus);
-  const { listenerReady, canOpen } = controlState;
 
   return (
     <View style={styles.container}>
@@ -152,7 +149,7 @@ export function SessionControl({
           {listenerReady && !canOpen && (
             <View style={styles.notStartedNotice}>
               <Text style={styles.notStartedText}>
-                ⚠️ Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai ({formatDateTime(session.startsAt)}).
+                ⚠️ {openError}
               </Text>
             </View>
           )}
@@ -162,13 +159,7 @@ export function SessionControl({
               styles.openButton,
               (!canOpen || submitting || !listenerReady) && styles.disabledButton,
             ]}
-            onPress={() => {
-              if (!canOpen) {
-                setErrorMsg(`Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${formatDateTime(session.startsAt)}).`);
-                return;
-              }
-              setPendingAction('open');
-            }}
+            onPress={() => setPendingAction('open')}
             disabled={submitting || !canOpen || !listenerReady}
             activeOpacity={0.8}
           >
@@ -176,7 +167,7 @@ export function SessionControl({
               <ActivityIndicator color="#FFFFFF" size="small" />
             ) : (
               <Text style={styles.buttonText}>
-                {canOpen ? 'Buka Sesi' : 'Belum Memasuki Jam Mulai'}
+                {canOpen ? 'Buka Sesi' : hasSchedule ? 'Belum Memasuki Jam Mulai' : 'Jadwal Belum Tersedia'}
               </Text>
             )}
           </TouchableOpacity>
@@ -190,7 +181,7 @@ export function SessionControl({
             <View style={styles.liveDot} />
             <Text style={styles.liveBannerText}>
               Sesi sedang berlangsung
-              {session.openedAt ? ` (sejak ${formatTimestamp(session.openedAt)})` : ''}
+              {openedTime ? ` (sejak ${openedTime})` : ''}
             </Text>
           </View>
           <Text style={styles.description}>

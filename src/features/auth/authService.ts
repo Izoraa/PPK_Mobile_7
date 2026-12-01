@@ -5,7 +5,7 @@ import { getFirebaseAuth } from '@/lib/firebase/client';
 import { pauseDeviceTokenRegistration, unregisterDeviceToken } from '@/features/notifications/tokenService';
 import type { Result, User } from '@/types';
 
-import { getActiveProfileAccount } from './profileService';
+import { getActiveProfileAccount, getProfileNotice, type ProfileNotice } from './profileService';
 import { validateCredentials, validateRegistration, type CredentialsInput, type RegistrationCredentialsInput } from './validation';
 
 interface RegisterData {
@@ -14,7 +14,7 @@ interface RegisterData {
 
 export type AccountIdentity =
   | { status: 'ready'; user: User }
-  | { status: 'profileMissing' | 'profileIncomplete' | 'assistantPending' };
+  | { status: ProfileNotice };
 
 async function readAccountIdentity(expectedUid: string): Promise<Result<AccountIdentity>> {
   const profile = await getActiveProfileAccount(expectedUid);
@@ -24,12 +24,7 @@ async function readAccountIdentity(expectedUid: string): Promise<Result<AccountI
     return { ok: true, data: { status: 'ready', user: profile.data.applicationUser } };
   }
 
-  switch (profile.data.profileStatus) {
-    case 'assistantPending':
-      return { ok: true, data: { status: 'assistantPending' } };
-    default:
-      return { ok: true, data: { status: profile.data.profileExists ? 'profileIncomplete' : 'profileMissing' } };
-  }
+  return { ok: true, data: { status: getProfileNotice(profile.data) } };
 }
 
 export async function restoreIdentity(): Promise<Result<AccountIdentity | { status: 'signedOut' }>> {

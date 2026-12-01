@@ -7,22 +7,36 @@ import type { User } from 'firebase/auth';
 import { Platform } from 'react-native';
 
 import { getFirebaseAuth } from '@/lib/firebase/client';
-import { requestLabCheckInApi } from '@/lib/labCheckInApi';
+import { getLabCheckInApiBaseUrl, requestLabCheckInApi } from '@/lib/labCheckInApi';
 import type { Result as ApiResult } from '@/types';
 
+import {
+  completeDeviceDetach,
+  getOrCreateDeviceAttachment,
+  listPendingDeviceDetaches,
+  readPendingDeviceDetach,
+  reconcileDeviceAttachment,
+  retireDeviceAttachment,
+} from './deviceTokenAttachments';
 import type { Result } from './types';
 
 const INSTALLATION_ID_KEY = '@labcheckin/notification-installation-id';
+const LEASE_RENEWAL_MS = 6 * 24 * 60 * 60_000;
+const DETACH_TIMEOUT_MS = 10_000;
 
 type Registration = {
   paused: boolean;
   token?: string;
+  detachKey?: string;
+  renewAt?: number;
   pending?: Promise<Result<void>>;
   request?: Promise<ApiResult<unknown>>;
 };
 
 const registrations = new WeakMap<User, Registration>();
+const registrationRequests = new Set<Promise<ApiResult<unknown>>>();
 let installationIdPromise: Promise<string> | undefined;
+let detachWork: Promise<void> | undefined;
 
 function getRegistration(user: User): Registration {
   let registration = registrations.get(user);
@@ -53,6 +67,56 @@ export function supportsPushNotifications(): boolean {
   return (Platform.OS === 'android' || Platform.OS === 'ios') && Device.isDevice;
 }
 
+export function allowsPushNotifications(settings: Notifications.NotificationPermissionsStatus): boolean {
+  return settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+}
+
+async function flushDeviceDetaches(): Promise<void> {
+  const baseUrl = getLabCheckInApiBaseUrl();
+  if (!baseUrl) return;
+
+  for (const id of await listPendingDeviceDetaches()) {
+    const entry = await readPendingDeviceDetach(id);
+    if (!entry) {
+      await completeDeviceDetach(id);
+      continue;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DETACH_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${baseUrl}/api/device-tokens/detach`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ installationId: entry.installationId, detachKey: entry.detachKey }),
+        signal: controller.signal,
+      });
+      if (response.status !== 204) return;
+    } finally {
+      clearTimeout(timer);
+    }
+    await completeDeviceDetach(id);
+  }
+}
+
+export function retryPendingDeviceDetaches(): Promise<void> {
+  if (!supportsPushNotifications()) return Promise.resolve();
+  detachWork ??= flushDeviceDetaches().catch(() => undefined).finally(() => { detachWork = undefined; });
+  return detachWork;
+}
+
+export async function reconcilePushInstallation(user: User | null, isCurrent: () => boolean): Promise<void> {
+  await Promise.allSettled(registrationRequests);
+  await reconcileDeviceAttachment(user, isCurrent);
+  await retryPendingDeviceDetaches();
+}
+
+export function isDeviceTokenRenewalDue(uid: string): boolean {
+  const user = getFirebaseAuth().currentUser;
+  const registration = user?.uid === uid ? registrations.get(user) : undefined;
+  return registration?.renewAt !== undefined && Date.now() >= registration.renewAt;
+}
+
 async function requestNotificationPermissions(): Promise<boolean> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
@@ -63,12 +127,9 @@ async function requestNotificationPermissions(): Promise<boolean> {
     });
   }
 
-  const allowsNotifications = (settings: Notifications.NotificationPermissionsStatus) =>
-    settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
-
   const settings = await Notifications.getPermissionsAsync();
-  return allowsNotifications(settings)
-    || (settings.canAskAgain && allowsNotifications(await Notifications.requestPermissionsAsync()));
+  return allowsPushNotifications(settings)
+    || (settings.canAskAgain && allowsPushNotifications(await Notifications.requestPermissionsAsync()));
 }
 
 function inactiveRegistration(): Result<never> {
@@ -113,21 +174,32 @@ export async function registerDeviceToken(
         return { ok: false, error: { code: 'TOKEN_FETCH_FAILED', retryable: true } };
       }
       if (registration.paused || auth.currentUser !== authenticatedUser) return inactiveRegistration();
-      if (registration.token === expoPushToken) return { ok: true, data: undefined };
-
       const installationId = await getOrCreateInstallationId();
       if (registration.paused || auth.currentUser !== authenticatedUser) return inactiveRegistration();
+      const { detachKey } = await getOrCreateDeviceAttachment(authenticatedUser, installationId);
+      if (registration.paused || auth.currentUser !== authenticatedUser) return inactiveRegistration();
+      if (registration.token === expoPushToken && registration.detachKey === detachKey
+        && registration.renewAt !== undefined && Date.now() < registration.renewAt) {
+        return { ok: true, data: undefined };
+      }
 
       registration.token = undefined;
-      registration.request = requestLabCheckInApi('/api/device-tokens', {
+      const requestedAt = Date.now();
+      const request = requestLabCheckInApi('/api/device-tokens', {
         method: 'POST',
-        body: { installationId, expoPushToken },
+        body: { installationId, expoPushToken, detachKey },
         successStatus: 204,
         user: authenticatedUser,
       });
-      const result = await registration.request;
+      registration.request = request;
+      registrationRequests.add(request);
+      const result = await request.finally(() => { registrationRequests.delete(request); });
       if (!result.ok) return result;
-      if (!registration.paused) registration.token = expoPushToken;
+      registration.detachKey = detachKey;
+      if (!registration.paused) {
+        registration.token = expoPushToken;
+        registration.renewAt = requestedAt + LEASE_RENEWAL_MS;
+      }
       return { ok: true, data: undefined };
     } catch {
       return { ok: false, error: { code: 'TOKEN_FETCH_FAILED', retryable: true } };
@@ -157,15 +229,24 @@ export function pauseDeviceTokenRegistration(user: User): () => void {
 
 export async function unregisterDeviceToken(
   user: User,
-): Promise<Result<'unregistered' | 'no-installation'>> {
+): Promise<Result<'unregistered' | 'queued' | 'no-installation'>> {
   if (!supportsPushNotifications()) return { ok: true, data: 'no-installation' };
 
   const registration = getRegistration(user);
-  registration.token = undefined;
-
   try {
     // Logout pauses new registrations. Only an API request already in flight needs to finish.
     await registration.request;
+    const hadConfirmedLease = Boolean(registration.detachKey);
+    registration.token = undefined;
+    registration.detachKey = undefined;
+    registration.renewAt = undefined;
+    const queued = await retireDeviceAttachment(user);
+    if (queued) {
+      void retryPendingDeviceDetaches();
+      if (hadConfirmedLease) return { ok: true, data: 'queued' };
+    }
+
+    // Older registrations can only be deleted while Firebase still has this user.
     const installationId = await (installationIdPromise ?? AsyncStorage.getItem(INSTALLATION_ID_KEY));
     if (!installationId) return { ok: true, data: 'no-installation' };
 
@@ -176,7 +257,7 @@ export async function unregisterDeviceToken(
       user,
     });
     if (!result.ok) return result;
-    return { ok: true, data: 'unregistered' };
+    return { ok: true, data: queued ? 'queued' : 'unregistered' };
   } catch {
     return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } };
   }

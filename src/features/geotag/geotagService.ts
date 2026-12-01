@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   GeoPoint,
-  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -174,28 +173,6 @@ export function parseGeotagSnapshot(
   return { ok: true, data: points };
 }
 
-export async function getActiveGeotagPoints(): Promise<
-  GeotagResult<GeotagPoint[]>
-> {
-  try {
-    const db = getFirebaseFirestore();
-    const snapshot = await getDocs(
-      query(collection(db, "laboratories"), where("isActive", "==", true)),
-    );
-
-    return parseGeotagSnapshot(snapshot);
-  } catch (error) {
-    const code = mapFirestoreError(error);
-    return {
-      ok: false,
-      error: {
-        code,
-        retryable: code === "NETWORK_ERROR" || code === "SERVICE_UNAVAILABLE",
-        message: "Gagal membaca titik laboratorium dari Firestore.",
-      },
-    };
-  }
-}
 
 export function subscribeActiveGeotagPoints(
   onChange: (points: GeotagPoint[]) => void,

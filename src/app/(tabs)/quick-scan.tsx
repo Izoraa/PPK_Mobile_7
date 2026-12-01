@@ -200,7 +200,7 @@ export default function QuickScanScreen() {
       )}
 
       <Modal transparent animationType="fade" visible={result !== null} onRequestClose={closeResult}>
-        <View style={styles.modalBackdrop}>
+        <SafeAreaView style={styles.modalBackdrop}>
           <View style={styles.resultCard}>
             <View style={[styles.resultIcon, result?.kind === 'success' ? styles.successIcon : styles.failureIcon]}>
               <Text style={styles.resultIconText}>{result?.kind === 'success' ? '✓' : '!'}</Text>
@@ -224,11 +224,11 @@ export default function QuickScanScreen() {
               <ActionButton label={result?.kind === 'success' ? 'Selesai' : 'Coba Pindai Lagi'} onPress={closeResult} />
             )}
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
 
       <Modal transparent animationType="fade" visible={Boolean(cameraError)} onRequestClose={() => setCameraError(null)}>
-        <View style={styles.modalBackdrop}>
+        <SafeAreaView style={styles.modalBackdrop}>
           <View style={styles.resultCard}>
             <View style={[styles.resultIcon, styles.failureIcon]}>
               <Text style={styles.resultIconText}>!</Text>
@@ -237,7 +237,7 @@ export default function QuickScanScreen() {
             <Text style={styles.resultMessage}>{cameraError}</Text>
             <ActionButton label="Coba Lagi" onPress={() => { setCameraError(null); void beginScan(); }} />
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );

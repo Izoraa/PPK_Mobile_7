@@ -1,6 +1,6 @@
-import { Link, router, type Href } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { openBrowserAsync, WebBrowserResultType } from 'expo-web-browser';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,7 +15,9 @@ import type { Result } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 
 import { StudentFineCard } from '../components/StudentFineCard';
-import { subscribeStudentFines, type StudentFinesSnapshot } from '../studentFinesService';
+import { createFineSessionReader, subscribeStudentFines, type StudentFinesSnapshot } from '../studentFinesService';
+
+const PAGE_SIZE = 20;
 
 type CheckoutState =
   | { kind: 'creating'; fineId: string }
@@ -31,11 +33,14 @@ export default function StudentFinesScreen() {
 
 function StudentFinesList({ studentId }: { studentId: string }) {
   const [attempt, setAttempt] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [loadedCount, setLoadedCount] = useState(0);
   const [result, setResult] = useState<Result<StudentFinesSnapshot> | null>(null);
   const [checkout, setCheckout] = useState<CheckoutState | null>(null);
   const activeCheckout = useRef<string | null>(null);
   const browserOrder = useRef<PaymentOrder | null>(null);
   const { checks, checkStatus } = usePaymentStatusChecks(studentId);
+  const readSession = useMemo(() => createFineSessionReader(studentId), [studentId]);
 
   const reconcileReturnedOrder = useCallback(() => {
     const order = browserOrder.current;
@@ -47,8 +52,14 @@ function StudentFinesList({ studentId }: { studentId: string }) {
   }, [checkStatus]);
 
   useEffect(() => {
-    return subscribeStudentFines(studentId, setResult);
-  }, [attempt, studentId]);
+    let active = true;
+    const unsubscribe = subscribeStudentFines(studentId, visibleCount, (next) => {
+      if (!active) return;
+      setResult(next);
+      setLoadedCount(visibleCount);
+    });
+    return () => { active = false; unsubscribe(); };
+  }, [attempt, studentId, visibleCount]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -136,6 +147,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
 
   const snapshot = result?.ok ? result.data : null;
   const fromCache = snapshot?.fromCache ?? false;
+  const loadingMore = loadedCount < visibleCount;
   const status = !result ? 'loading'
     : !result.ok ? 'error'
     : result.data.fines.length === 0 ? 'empty' : 'ready';
@@ -158,7 +170,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
         <Text style={styles.body}>
           Membayar denda keterlambatan tidak mengubah catatan presensi Anda.
         </Text>
-        <Link href={'/(student)/payments/history' as Href} asChild>
+        <Link href="/(student)/payments/history" asChild>
           <Pressable
             accessibilityRole="link"
             style={({ pressed }) => [styles.historyLink, pressed && styles.pressed]}
@@ -181,6 +193,13 @@ function StudentFinesList({ studentId }: { studentId: string }) {
           keyExtractor={(fine) => fine.id}
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListFooterComponent={snapshot?.hasMore || (snapshot && loadingMore) ? (
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: loadingMore, busy: loadingMore }}
+              disabled={loadingMore} onPress={() => setVisibleCount((count) => count === loadedCount ? count + PAGE_SIZE : count)}
+              style={styles.loadMore}>
+              <Text style={styles.historyLinkText}>{loadingMore ? 'Memuat tagihan…' : 'Muat tagihan lainnya'}</Text>
+            </Pressable>
+          ) : null}
           renderItem={({ item }) => {
             const payment = (checkout?.kind === 'ready' || checkout?.kind === 'opened')
               && checkout.payment.fineId === item.id ? checkout.payment : null;
@@ -199,6 +218,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
                 creating={checkoutBusy && checkout.fineId === item.id}
                 checkoutBusy={checkoutBusy}
                 fromCache={fromCache}
+                readSession={readSession}
                 check={orderId ? checks.get(orderId) : undefined}
                 onPay={() => { void payFine(item.id, orderId); }}
                 onOpenCheckout={(opening) => {
@@ -241,4 +261,5 @@ const styles = StyleSheet.create({
   historyLinkText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
   list: { padding: spacing.md, paddingBottom: spacing.xl },
   separator: { height: spacing.sm },
+  loadMore: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
 });

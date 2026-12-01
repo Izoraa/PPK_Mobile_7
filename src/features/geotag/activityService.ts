@@ -11,6 +11,7 @@ import {
 
 import type { Role } from '@/types';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { timestampToDate } from '@/utils/format';
 
 import type { GeotagError, GeotagPoint } from './geotagService';
 
@@ -54,20 +55,14 @@ function parseSession(
   data: Record<string, unknown>,
   classInfo: ClassInfo,
 ): LabSessionActivity | null {
-  const startsAt = data.startsAt && typeof data.startsAt === 'object' && 'toDate' in data.startsAt
-    ? (data.startsAt as { toDate: () => Date }).toDate()
-    : null;
-  const endsAt = data.endsAt && typeof data.endsAt === 'object' && 'toDate' in data.endsAt
-    ? (data.endsAt as { toDate: () => Date }).toDate()
-    : null;
+  const startsAt = timestampToDate(data.startsAt);
+  const endsAt = timestampToDate(data.endsAt);
 
   if (
     typeof data.classId !== 'string'
     || typeof data.title !== 'string'
     || typeof data.room !== 'string'
     || !startsAt || !endsAt
-    || !Number.isFinite(startsAt.getTime())
-    || !Number.isFinite(endsAt.getTime())
     || (data.status !== 'not_open' && data.status !== 'open' && data.status !== 'closed')
   ) return null;
 

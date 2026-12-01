@@ -14,7 +14,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SessionAttendanceQr } from "@/features/attendance/components/SessionAttendanceQr";
 import { SessionLeaveReviewList } from "@/features/leave-review/components/SessionLeaveReviewList";
 import { subscribeSession, type SessionDoc } from "@/features/practicum";
-import { isAssistantOwner } from "@/features/practicum/assistantAccess";
 import type { AppErrorCode } from "@/types";
 import { AsyncState } from "../components/common/AsyncState";
 import { StatusBadge } from "../components/common/StatusBadge";
@@ -22,7 +21,8 @@ import { AttendanceList } from "../components/session/AttendanceList";
 import { SessionControl } from "../components/session/SessionControl";
 import { useApp } from "../state/AppContext";
 import { colors, radius, spacing, shadows } from "../theme";
-import { formatDate } from "../utils/format";
+import { mapFirestoreReadError } from "../utils/errors";
+import { formatDate, timestampToDate } from "../utils/format";
 import { StudentSessionActions } from "./StudentSessionActions";
 
 export default function SessionDetailScreen() {
@@ -69,6 +69,8 @@ export default function SessionDetailScreen() {
     setError(null);
     setListenerErrorMessage(null);
     setMetadata({ fromCache: false, hasPendingWrites: false });
+    setShowAttendanceModal(false);
+    setShowLeaveModal(false);
 
     const unsubscribe = subscribeSession(
       sessionId,
@@ -79,15 +81,8 @@ export default function SessionDetailScreen() {
         setListenerErrorMessage(null);
       },
       (loadError) => {
-        const code = "code" in loadError ? String(loadError.code) : "";
-        const mapped =
-          code === "permission-denied"
-            ? { code: "FORBIDDEN" as const, retryable: false }
-            : code === "unauthenticated"
-              ? { code: "UNAUTHENTICATED" as const, retryable: false }
-              : code === "unavailable" || code === "deadline-exceeded"
-                ? { code: "NETWORK_ERROR" as const, retryable: true }
-                : { code: "SERVICE_UNAVAILABLE" as const, retryable: true };
+        setLiveSession(null);
+        const mapped = mapFirestoreReadError(loadError);
         setError(mapped);
         setListenerErrorMessage(
           mapped.code === "FORBIDDEN"
@@ -114,23 +109,22 @@ export default function SessionDetailScreen() {
     startTime: string;
     endTime: string;
     status: "not_open" | "open" | "closed";
-    assistantId: string;
   } | null = null;
 
   if (liveSession) {
     let dateStr = "-";
     let startStr = "-";
     let endStr = "-";
-    if (liveSession.startsAt?.toDate) {
-      const s = liveSession.startsAt.toDate();
+    const s = timestampToDate(liveSession.startsAt);
+    if (s) {
       dateStr = s.toISOString().split("T")[0];
       startStr = s.toLocaleTimeString("id-ID", {
         hour: "2-digit",
         minute: "2-digit",
       });
     }
-    if (liveSession.endsAt?.toDate) {
-      const e = liveSession.endsAt.toDate();
+    const e = timestampToDate(liveSession.endsAt);
+    if (e) {
       endStr = e.toLocaleTimeString("id-ID", {
         hour: "2-digit",
         minute: "2-digit",
@@ -145,15 +139,13 @@ export default function SessionDetailScreen() {
       startTime: startStr,
       endTime: endStr,
       status: liveSession.status,
-      assistantId: liveSession.assistantId,
     };
   }
 
-  const session =
-    currentUser.role === "assistant" && sessionData &&
-    !isAssistantOwner(currentUser.role, currentUser.id, sessionData.assistantId)
-      ? null
-      : sessionData;
+  const session = currentUser.role === "assistant" && metadata.fromCache ? null : sessionData;
+  // A server-backed assistant session read is scoped to the current class assignment.
+  const canManageSession = currentUser.role === "assistant" && Boolean(session)
+    && status === "ready" && !liveSession?.isArchived && !metadata.hasPendingWrites;
 
   return (
     <SafeAreaView
@@ -168,11 +160,11 @@ export default function SessionDetailScreen() {
             </Pressable>
           </Link>
 
-          {currentUser.role === "assistant" && session && (
+          {canManageSession && session && (
             <TouchableOpacity
               style={styles.editButton}
               onPress={() =>
-                router.push(`/(assistant)/sessions/${session.id}/edit` as any)
+                router.push({ pathname: "/(assistant)/sessions/[sessionId]/edit", params: { sessionId: session.id } })
               }
               activeOpacity={0.8}
             >
@@ -224,7 +216,7 @@ export default function SessionDetailScreen() {
               </View>
               {currentUser.role === "assistant" && (
                 <>
-                  <SessionControl
+                  {canManageSession && <SessionControl
                     sessionId={session.id}
                     session={liveSession}
                     listenerStatus={status}
@@ -236,8 +228,8 @@ export default function SessionDetailScreen() {
                       setMetadata({ fromCache: false, hasPendingWrites: false });
                       setAttempt((value) => value + 1);
                     }}
-                  />
-                  {liveSession?.status === "open" &&
+                  />}
+                  {canManageSession && liveSession?.status === "open" &&
                     liveSession.id === sessionId &&
                     !liveSession.isArchived &&
                     !metadata.fromCache &&
@@ -276,7 +268,7 @@ export default function SessionDetailScreen() {
                     transparent={true}
                     onRequestClose={() => setShowAttendanceModal(false)}
                   >
-                    <View style={styles.sheetBackdrop}>
+                    <SafeAreaView style={styles.sheetBackdrop}>
                       <Pressable
                         style={styles.sheetDismissArea}
                         onPress={() => setShowAttendanceModal(false)}
@@ -298,7 +290,7 @@ export default function SessionDetailScreen() {
                           <AttendanceList sessionId={session.id} hideSummary />
                         </View>
                       </View>
-                    </View>
+                    </SafeAreaView>
                   </Modal>
 
                   {/* 4. Bottom Sheet: Daftar Pengajuan Izin */}
@@ -308,7 +300,7 @@ export default function SessionDetailScreen() {
                     transparent={true}
                     onRequestClose={() => setShowLeaveModal(false)}
                   >
-                    <View style={styles.sheetBackdrop}>
+                    <SafeAreaView style={styles.sheetBackdrop}>
                       <Pressable
                         style={styles.sheetDismissArea}
                         onPress={() => setShowLeaveModal(false)}
@@ -333,7 +325,7 @@ export default function SessionDetailScreen() {
                           <SessionLeaveReviewList sessionId={session.id} />
                         </ScrollView>
                       </View>
-                    </View>
+                    </SafeAreaView>
                   </Modal>
                 </>
               )}

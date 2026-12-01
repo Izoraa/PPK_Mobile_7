@@ -25,6 +25,14 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/classes/$(classId)).data;
     }
 
+    function isAssignedAssistant(classId) {
+      return hasRole('assistant') && classData(classId).assistantId == request.auth.uid;
+    }
+
+    function sessionData(sessionId) {
+      return get(/databases/$(database)/documents/sessions/$(sessionId)).data;
+    }
+
     function isDocumentId(value) {
       return value is string && value.matches('[^/]{1,128}') && !(value in ['.', '..']);
     }
@@ -77,7 +85,8 @@ service cloud.firestore {
     match /fines/{fineId} {
       allow get, list: if isCoordinator()
         || (isStudent() && resource.data.studentId == request.auth.uid)
-        || (hasRole('assistant') && resource.data.assistantId == request.auth.uid);
+        || (hasRole('assistant')
+          && classData(sessionData(resource.data.sessionId).classId).assistantId == request.auth.uid);
       allow write: if false;
     }
 
@@ -113,10 +122,8 @@ service cloud.firestore {
           && profile.createdAt == request.time && profile.updatedAt == request.time;
       }
 
-      // The enrolment form looks up a registered practicum student by UID.
-      allow get: if isOwner() || isCoordinator() || (hasRole('assistant')
-        && resource.data.role == 'student' && resource.data.requestedRole == 'student');
-      allow list: if isCoordinator() || hasRole('assistant');
+      allow get: if isOwner() || isCoordinator();
+      allow list: if isCoordinator();
       allow create: if isOwner() && isInitialProfile();
       allow update: if isCoordinator()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'requestedRole', 'updatedAt'])
@@ -135,13 +142,12 @@ service cloud.firestore {
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'createdAt', 'updatedAt'];
         let requiredCoordinator = fields.concat(['gracePeriodMinutes', 'fineAmount']);
         let allowedCoordinator = requiredCoordinator.concat(['labId', 'aslabId']);
-        return (isCoordinator()
-            && data.keys().hasAll(requiredCoordinator)
-            && data.keys().hasOnly(allowedCoordinator)
-            && validAttendancePolicy(data)
-            && validOptionalId(data, 'labId')
-            && validOptionalId(data, 'aslabId'))
-          || (hasRole('assistant') && data.assistantId == request.auth.uid && hasExactFields(data, fields));
+        return isCoordinator()
+          && data.keys().hasAll(requiredCoordinator)
+          && data.keys().hasOnly(allowedCoordinator)
+          && validAttendancePolicy(data)
+          && validOptionalId(data, 'labId')
+          && validOptionalId(data, 'aslabId');
       }
 
       function canUpdateClass(data) {
@@ -149,13 +155,11 @@ service cloud.firestore {
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'updatedAt'];
         let policyFields = ['gracePeriodMinutes', 'fineAmount'];
         let coordinatorExtra = ['labId', 'aslabId'];
-        return (isCoordinator()
-            && changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
-            && (!changed.hasAny(policyFields) || validAttendancePolicy(data))
-            && (!changed.hasAny(['labId']) || validOptionalId(data, 'labId'))
-            && (!changed.hasAny(['aslabId']) || validOptionalId(data, 'aslabId')))
-          || (hasRole('assistant') && resource.data.assistantId == request.auth.uid
-            && data.assistantId == request.auth.uid && changed.hasOnly(fields));
+        return isCoordinator()
+          && changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
+          && (!changed.hasAny(policyFields) || validAttendancePolicy(data))
+          && (!changed.hasAny(['labId']) || validOptionalId(data, 'labId'))
+          && (!changed.hasAny(['aslabId']) || validOptionalId(data, 'aslabId'));
       }
 
       allow get: if isCoordinator()
@@ -230,11 +234,6 @@ service cloud.firestore {
           && data.startsAt is timestamp && data.endsAt is timestamp && data.startsAt < data.endsAt;
       }
 
-      function isSessionOwner() {
-        return hasRole('assistant') && resource.data.assistantId == request.auth.uid
-          && classData(resource.data.classId).assistantId == request.auth.uid;
-      }
-
       function validSessionUpdate() {
         let next = request.resource.data;
         let previous = resource.data;
@@ -248,14 +247,12 @@ service cloud.firestore {
         );
       }
 
-      allow get: if isCoordinator() || isSessionOwner() || (isStudent() && (
+      allow get: if isCoordinator() || isAssignedAssistant(resource.data.classId) || (isStudent() && (
         isActiveMember(resource.data.classId)
         || exists(/databases/$(database)/documents/sessions/$(sessionId)/participations/$(request.auth.uid))
       ));
-      // Existing client-side room conflict checks query active sessions across classes.
       allow list: if isCoordinator()
-        || (hasRole('assistant') && (resource.data.isArchived == false
-          || classData(resource.data.classId).assistantId == request.auth.uid))
+        || isAssignedAssistant(resource.data.classId)
         || (isStudent() && isActiveMember(resource.data.classId));
       allow create: if hasRole('assistant')
         && hasExactFields(request.resource.data, ['classId', 'assistantId', 'title', 'room', 'startsAt',
@@ -268,15 +265,15 @@ service cloud.firestore {
         && request.resource.data.openedAt == null && request.resource.data.closedAt == null
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
         && validSessionDetails(request.resource.data);
-      allow update: if isSessionOwner() && validSessionUpdate();
+      allow update: if isAssignedAssistant(resource.data.classId) && validSessionUpdate();
 
       match /participations/{studentId} {
         function parentSession() {
-          return get(/databases/$(database)/documents/sessions/$(sessionId)).data;
+          return sessionData(sessionId);
         }
 
         function ownsParentClass() {
-          return hasRole('assistant') && classData(parentSession().classId).assistantId == request.auth.uid;
+          return isAssignedAssistant(parentSession().classId);
         }
 
         function isInitialAi(ai) {
@@ -294,9 +291,9 @@ service cloud.firestore {
             'studentNumber', 'kind', 'createdAt', 'updatedAt', 'reason', 'status',
             'reviewedBy', 'reviewedAt', 'reviewNote', 'ai'];
           return data.studentId == studentId && data.sessionId == sessionId && data.classId == session.classId
-            && data.assistantId == session.assistantId && session.assistantId == course.assistantId
+            && isDocumentId(data.assistantId) && data.assistantId == session.assistantId
             && membership.classId == session.classId && membership.studentId == studentId
-            && membership.assistantId == course.assistantId && membership.isActive == true
+            && membership.isActive == true
             && data.studentName == membership.studentName && data.studentNumber == membership.studentNumber
             && data.createdAt == request.time && data.updatedAt == request.time
             && session.isArchived == false && course.isArchived == false
@@ -317,7 +314,7 @@ service cloud.firestore {
     match /{path=**}/participations/{participationId} {
       // These fields are fixed at creation and protected from client updates.
       allow list: if (isStudent() && resource.data.studentId == request.auth.uid)
-        || (hasRole('assistant') && resource.data.assistantId == request.auth.uid && resource.data.kind == 'leave');
+        || (resource.data.kind == 'leave' && isAssignedAssistant(resource.data.classId));
     }
   }
 }

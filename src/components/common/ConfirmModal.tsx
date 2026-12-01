@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, spacing, shadows } from '@/theme';
 
 export interface ConfirmModalProps {
@@ -38,7 +39,7 @@ export function ConfirmModal({
       onRequestClose={onCancel}
     >
       <TouchableWithoutFeedback onPress={onCancel}>
-        <View style={styles.backdrop}>
+        <SafeAreaView style={styles.backdrop}>
           <TouchableWithoutFeedback>
             <View style={styles.card}>
               <View style={[styles.iconIndicator, isDestructive && styles.destructiveIconIndicator]}>
@@ -70,7 +71,7 @@ export function ConfirmModal({
               </View>
             </View>
           </TouchableWithoutFeedback>
-        </View>
+        </SafeAreaView>
       </TouchableWithoutFeedback>
     </Modal>
   );

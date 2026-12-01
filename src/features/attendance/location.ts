@@ -3,8 +3,15 @@ import * as Location from 'expo-location';
 const LOCATION_TIMEOUT_MS = 20_000;
 const LOCATION_UNAVAILABLE = 'Lokasi perangkat belum dapat diperoleh. Aktifkan layanan lokasi dan coba lagi.';
 
+export type AttendanceLocationFix = {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  capturedAt: number;
+};
+
 type AttendanceLocationResult =
-  | { ok: true; location: { latitude: number; longitude: number; accuracyMeters: number } }
+  | { ok: true; location: AttendanceLocationFix }
   | { ok: false; message: string };
 
 async function getForegroundLocation(isStopped: () => boolean): Promise<AttendanceLocationResult> {
@@ -21,15 +28,17 @@ async function getForegroundLocation(isStopped: () => boolean): Promise<Attendan
 
   // The SDK's web adapter forwards maximumAge to browser geolocation.
   const options = { accuracy: Location.Accuracy.High, timeInterval: 0, maximumAge: 0, mayShowUserSettingsDialog: false };
-  const { coords: { latitude, longitude, accuracy } } = await Location.getCurrentPositionAsync(options);
-  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+  const { coords: { latitude, longitude, accuracy }, timestamp } = await Location.getCurrentPositionAsync(options);
+  const capturedAt = Math.trunc(timestamp);
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 || !Number.isFinite(longitude) || Math.abs(longitude) > 180 ||
+    !Number.isSafeInteger(capturedAt) || capturedAt <= 0) {
     return { ok: false, message: LOCATION_UNAVAILABLE };
   }
   if (accuracy === null || !Number.isFinite(accuracy) || accuracy < 0) {
     return { ok: false, message: 'Akurasi lokasi belum tersedia. Aktifkan lokasi presisi lalu coba lagi.' };
   }
 
-  return { ok: true, location: { latitude, longitude, accuracyMeters: accuracy } };
+  return { ok: true, location: { latitude, longitude, accuracyMeters: accuracy, capturedAt } };
 }
 
 export async function readAttendanceLocation(signal: AbortSignal): Promise<AttendanceLocationResult> {

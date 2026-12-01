@@ -2,7 +2,8 @@
 <html lang="id">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' file:; style-src 'unsafe-inline' file:; img-src file: data: https://tile.openstreetmap.org; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <title>Peta Laboratorium LabCheckIn</title>
     <link rel="stylesheet" href="./leaflet/leaflet.css" />
     <style>
@@ -37,7 +38,9 @@
         }).addTo(map);
 
         function sendToNative(message) {
-          if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message));
+          if (window.ReactNativeWebView) {
+            window.ReactNativeWebView.postMessage(JSON.stringify({ ...message, documentUrl: window.location.href }));
+          }
         }
 
         function pointGroups(points) {
@@ -74,10 +77,14 @@
               }).addTo(pointsLayer);
             });
 
+            const icon = document.createElement('div');
+            icon.className = 'lab-icon';
+            icon.classList.toggle('selected', group.some((point) => point.geotagId === selectedId));
+            icon.textContent = ids;
             const marker = L.marker([first.latitude, first.longitude], {
               icon: L.divIcon({
                 className: '',
-                html: `<div class="lab-icon${group.some((point) => point.geotagId === selectedId) ? ' selected' : ''}">${ids}</div>`,
+                html: icon,
                 iconSize: [36, 36],
                 iconAnchor: [18, 18],
               }),
@@ -100,16 +107,16 @@
             });
             marker.bindPopup(popup);
           });
-
-          if (points.length) {
-            const bounds = L.latLngBounds(points.map((point) => [point.latitude, point.longitude]));
-            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
-          }
         }
 
         window.setGeotagPoints = function (points) {
           if (!Array.isArray(points)) return;
+          const firstPoints = activePoints.length === 0;
           drawPoints(points);
+          if (firstPoints && points.length) {
+            const bounds = L.latLngBounds(points.map((point) => [point.latitude, point.longitude]));
+            map.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
+          }
         };
 
         window.selectGeotag = function (geotagId) {
@@ -146,7 +153,7 @@
         window.retryMapTiles = function () { tiles.redraw(); };
         tiles.on('tileerror', () => sendToNative({ type: 'tile-error' }));
         tiles.on('tileload', () => sendToNative({ type: 'tile-ready' }));
-        map.whenReady(() => sendToNative({ type: 'map-ready' }));
+        sendToNative({ type: 'map-ready' });
       })();
     </script>
   </body>

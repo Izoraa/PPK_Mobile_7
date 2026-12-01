@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -24,22 +24,15 @@ export default function LeaveReviewQueueScreen() {
   const router = useRouter();
   const { currentUser } = useApp();
   const isAssistant = currentUser?.role === 'assistant';
-  const queue = usePendingLeaveReviews(isAssistant);
+  const queue = usePendingLeaveReviews(isAssistant ? currentUser.id : null);
   const metadata = useLeaveReviewMetadata(queue.records);
   const [selected, setSelected] = useState<LeaveReviewRecord | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const selectedRecord = useMemo(() => {
-    if (!selected) return null;
-    return queue.records.find((record) =>
-      record.sessionId === selected.sessionId && record.studentId === selected.studentId
-    ) ?? selected;
-  }, [queue.records, selected]);
-
-  useEffect(() => {
-    if (!selected || !selectedRecord) return;
-    if (selected !== selectedRecord) setSelected(selectedRecord);
-  }, [selected, selectedRecord]);
+  const selectedRecord = selected && queue.status === 'ready'
+    ? queue.records.find((record) =>
+      record.sessionId === selected.sessionId && record.studentId === selected.studentId) ?? null
+    : null;
 
   const handleBack = () => {
     if (router.canGoBack()) {

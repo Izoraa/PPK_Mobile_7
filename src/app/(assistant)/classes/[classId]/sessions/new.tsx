@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { createSession, type ClassDoc } from '@/features/practicum';
 import { isAssistantOwner } from '@/features/practicum/assistantAccess';
+import { SessionTimeField } from '@/features/practicum/components/SessionTimeField';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
 import { colors, radius, spacing } from '@/theme';
@@ -37,88 +38,6 @@ function parseLocalDate(value: string) {
   return year && month && day ? new Date(year, month - 1, day, 12) : new Date();
 }
 
-type TimeFieldProps = {
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-  minHour: number;
-  maxHour: number;
-  lastHourOnlyZeroMinutes?: boolean;
-};
-
-function TimeField({
-  value,
-  onChange,
-  disabled,
-  minHour,
-  maxHour,
-  lastHourOnlyZeroMinutes = false,
-}: TimeFieldProps) {
-  const [rawHour = '', rawMinute = ''] = value.split(':');
-
-  const hours = Array.from({ length: maxHour - minHour + 1 }, (_, index) =>
-    String(minHour + index).padStart(2, '0'),
-  );
-
-  const allMinutes = Array.from({ length: 60 }, (_, index) =>
-    String(index).padStart(2, '0'),
-  );
-
-  const selectedHour = hours.includes(rawHour) ? rawHour : hours[0];
-
-  const minutes =
-    lastHourOnlyZeroMinutes && Number(selectedHour) === maxHour
-      ? ['00']
-      : allMinutes;
-
-  const selectedMinute = minutes.includes(rawMinute) ? rawMinute : '00';
-
-  return (
-    <View style={styles.timeInputRow}>
-      <Picker
-        selectedValue={selectedHour}
-        enabled={!disabled}
-        style={[
-          styles.input,
-          styles.timeSegment,
-          disabled && styles.disabledInput,
-        ]}
-        onValueChange={(val) => {
-          const nextHour = String(val);
-          const nextMinute =
-            lastHourOnlyZeroMinutes && Number(nextHour) === maxHour
-              ? '00'
-              : selectedMinute;
-
-          onChange(`${nextHour}:${nextMinute}`);
-        }}
-      >
-        {hours.map((hour) => (
-          <Picker.Item key={hour} label={hour} value={hour} />
-        ))}
-      </Picker>
-
-      <Text style={styles.timeSeparator}>:</Text>
-
-      <Picker
-        selectedValue={selectedMinute}
-        enabled={!disabled}
-        style={[
-          styles.input,
-          styles.timeSegment,
-          disabled && styles.disabledInput,
-        ]}
-        onValueChange={(val) => {
-          onChange(`${selectedHour}:${String(val)}`);
-        }}
-      >
-        {minutes.map((minute) => (
-          <Picker.Item key={minute} label={minute} value={minute} />
-        ))}
-      </Picker>
-    </View>
-  );
-}
 
 export default function CreateSessionScreen() {
   const router = useRouter();
@@ -132,7 +51,7 @@ export default function CreateSessionScreen() {
   const [routeClassAccess, setRouteClassAccess] = useState<'loading' | 'allowed' | 'denied'>(isGlobalMode ? 'allowed' : 'loading');
 
   const [title, setTitle] = useState('');
-  const [room, setRoom] = useState('');
+  const [labId, setLabId] = useState('');
   const [labOptions, setLabOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [dateStr, setDateStr] = useState(formatLocalDate(new Date()));
@@ -240,6 +159,7 @@ export default function CreateSessionScreen() {
   }, []);
 
   const handleSubmit = async () => {
+    if (loading) return;
     if (!currentUser || currentUser.role !== 'assistant') {
       setErrorMsg('Sesi login Asprak tidak tersedia.');
       return;
@@ -259,10 +179,9 @@ export default function CreateSessionScreen() {
     setErrorMsg(null);
 
     const trimmedTitle = title.trim();
-    const trimmedRoom = room.trim();
-
-    if (!trimmedTitle || !trimmedRoom) {
-      setErrorMsg('Judul sesi dan ruangan wajib diisi.');
+    const selectedLab = labOptions.find((lab) => lab.id === labId);
+    if (!trimmedTitle || !selectedLab) {
+      setErrorMsg('Isi judul sesi dan pilih laboratorium yang aktif.');
       return;
     }
 
@@ -310,11 +229,6 @@ export default function CreateSessionScreen() {
       return;
     }
 
-    if (startsAt.getTime() < Date.now()) {
-      setErrorMsg('Waktu mulai tidak boleh kurang dari waktu saat ini.');
-      return;
-    }
-
     const handleNavigateBack = () => {
       if (router.canGoBack()) {
         router.back();
@@ -327,7 +241,7 @@ export default function CreateSessionScreen() {
     const result = await createSession({
       classId: targetClassId,
       title: trimmedTitle,
-      room: trimmedRoom,
+      labId: selectedLab.id,
       startsAt,
       endsAt,
       timeZone: 'Asia/Jakarta',
@@ -338,7 +252,7 @@ export default function CreateSessionScreen() {
       if (isGlobalMode) {
         // Reset form input setelah berhasil menambah sesi via tab navbar
         setTitle('');
-        setRoom('');
+        setLabId('');
         setErrorMsg(null);
         router.push('/');
       } else {
@@ -433,13 +347,14 @@ export default function CreateSessionScreen() {
           <View style={styles.formGroup}>
             <Text style={styles.label}>Ruangan / Laboratorium</Text>
             <Picker
-              selectedValue={room}
-              onValueChange={(value) => setRoom(String(value))}
+              selectedValue={labId}
+              onValueChange={(value) => setLabId(String(value))}
+              enabled={!loading}
               style={styles.input}
             >
               <Picker.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
-                <Picker.Item key={lab.id} label={lab.name} value={lab.name} />
+                <Picker.Item key={lab.id} label={lab.name} value={lab.id} />
               ))}
             </Picker>
           </View>
@@ -475,24 +390,21 @@ export default function CreateSessionScreen() {
           <View style={styles.row}>
             <View style={[styles.formGroup, styles.flex1]}>
               <Text style={styles.label}>Jam Mulai (HH:mm)</Text>
-              <TimeField
+              <SessionTimeField
+                label="Jam Mulai"
                 value={startTimeStr}
                 onChange={setStartTimeStr}
                 disabled={loading}
-                minHour={7}
-                maxHour={19}
               />
             </View>
 
             <View style={[styles.formGroup, styles.flex1]}>
               <Text style={styles.label}>Jam Selesai (HH:mm)</Text>
-              <TimeField
+              <SessionTimeField
+                label="Jam Selesai"
                 value={endTimeStr}
                 onChange={setEndTimeStr}
                 disabled={loading}
-                minHour={8}
-                maxHour={21}
-                lastHourOnlyZeroMinutes
               />
             </View>
           </View>
@@ -606,20 +518,6 @@ const styles = StyleSheet.create({
   disabledInput: {
     backgroundColor: '#F1F5F9',
     color: colors.textMuted,
-  },
-  timeInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  timeSegment: {
-    width: 72,
-    textAlign: 'center',
-  },
-  timeSeparator: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: '600',
   },
   submitButton: {
     backgroundColor: colors.primary,

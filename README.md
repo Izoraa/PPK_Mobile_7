@@ -42,9 +42,9 @@
 | **Frontend Mobile** | React Native `0.88.1`, Expo SDK `58`, TypeScript, Expo Router (`src/app/`) |
 | **Autentikasi & Database** | Firebase Authentication (Email/Password) & Cloud Firestore |
 | **Trusted Backend API** | LabCheckIn Express REST API (`EXPO_PUBLIC_LABCHECKIN_API_URL`) untuk QR, check-in, review izin, worker notifikasi, serta *(Sprint 4)* *grace period*, denda, & Midtrans |
-| **AI Service** | Cloudflare Worker / API Model AI Pengajar (`EXPO_PUBLIC_LEAVE_AI_API_URL`) untuk klasifikasi kategori & *(Sprint 4)* analisis sentimen alasan izin |
+| **AI Service** | Adapter izin di `cloudflare/leave-ai`, diakses melalui `EXPO_PUBLIC_LEAVE_AI_API_URL`. Pengajuan yang sudah tersimpan memicu klasifikasi dan model sentimen lokal tersedia untuk pratinjau. [Kontrak AI](docs/ai-api-contract.md) |
 | **Payment Gateway** | Midtrans Sandbox *(target Sprint 4 — Snap Checkout + verifikasi SHA-512 Webhook di backend)* |
-| **Peta & Geotag** | Leaflet Offline Assets (`assets/maps/dist/`) + `react-native-webview` + `expo-location` |
+| **Peta & Geotag** | Aset Leaflet Android (`assets/maps/web/`), tile OpenStreetMap, `react-native-webview`, dan `expo-location` |
 | **Push Notification** | Expo Push Service + Firebase Cloud Messaging (FCM V1) |
 | **Build & Distribusi** | EAS Build (`development` untuk dev client, `preview` untuk APK demo) |
 
@@ -180,6 +180,10 @@
 
 Panduan berikut disusun berurutan agar tim maupun penguji (*assessor*) dapat mereplikasi **LabCheckIn** dari nol hingga siap diuji.
 
+### Cakupan platform
+
+Android adalah target rilis untuk presensi QR dan GPS, peta interaktif, dan push. Web dipakai untuk pengembangan dan pemeriksaan alur multi-peran. Permintaan Express dari browser memerlukan origin yang sama dengan API atau konfigurasi CORS yang mengizinkan origin pengembangan. Peta interaktif dan push native tersedia pada build Android dalam cakupan rilis saat ini. Dukungan rilis iOS ditunda. [Konfigurasi Expo Camera SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/camera/) · [CORS Express](https://expressjs.com/en/resources/middleware/cors.html)
+
 ### Prasyarat
 * **Node.js** ≥ 20 & **npm** (proyek ini menggunakan `package-lock.json`, bukan `bun.lock`)
 * **Firebase Project** (Firebase Authentication Email/Password + Cloud Firestore) atau **Java JDK 11+** jika ingin menjalankan Firebase Emulator lokal
@@ -220,7 +224,7 @@ EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=<firebase-project-id>.firebaseapp.com
 EXPO_PUBLIC_FIREBASE_PROJECT_ID=<firebase-project-id>
 EXPO_PUBLIC_FIREBASE_APP_ID=<firebase-web-app-id>
 EXPO_PUBLIC_LABCHECKIN_API_URL=https://api.example.com
-EXPO_PUBLIC_LEAVE_AI_API_URL=https://leave-ai.example.workers.dev
+EXPO_PUBLIC_LEAVE_AI_API_URL=https://leave-ai.example.com
 ```
 
 > ⚠️ **Keamanan Kredensial:** Jangan pernah menaruh `MIDTRANS_SERVER_KEY`, `AI_API_KEY`, atau file `serviceAccountKey.json` di repositori Git. File `serviceAccountKey.json` dan `*-firebase-adminsdk-*.json` sudah di-ignore oleh `.gitignore`.
@@ -238,12 +242,9 @@ Agar langsung tersedia akun **Koordinator (Aslab)**, **Asprak**, **Praktikan**, 
    # Ke Firebase Project asli / staging
    npm run seed
 
-   # Atau ke Firebase Emulator lokal (tanpa kredensial)
-   npm run seed:emulator
-   ```
-3. Lihat panduan langkah demi langkah, prasyarat, daftar akun demo, dan troubleshooting lengkap di **[`scripts/seeder/README.md`](scripts/seeder/README.md)**.
+Isi URL AI dari konfigurasi adapter yang dikonfirmasi tim. Rujuk [kontrak API](docs/labcheckin-api.md), [panduan push](docs/push-notifications.md), dan [ringkasan data dari source](docs/LabCheckIn_Firestore_Data_Contract.md#implementasi-yang-terlihat-di-source) untuk integrasi. Dokumen kesepakatan sprint merekam kebutuhan dan keputusan pada saat sprint berjalan.
 
-### Langkah 5 — Menjalankan Aplikasi (Development)
+### Langkah 3 — Menjalankan Aplikasi (Development)
 
 1. **Jalankan Metro Bundler (dengan *clear cache*):**
    ```bash

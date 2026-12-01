@@ -94,12 +94,12 @@ function SourceNotice({ source, message, onRetry }: { source: string; message: s
 }
 
 export default function DashboardOverview({ embedded = false }: { embedded?: boolean }) {
-  const { snapshot, retry } = useAslabDashboard();
-  const { snapshot: financeSnapshot, retry: retryFinance } = useAslabFinance();
   const [period, setPeriod] = useState<DashboardPeriod>('day');
   const [now, setNow] = useState(() => new Date());
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const periodBounds = useMemo(() => getJakartaPeriodBounds(period, now), [period, now]);
+  const { snapshot, retry } = useAslabDashboard(periodBounds);
+  const { snapshot: financeSnapshot, retry: retryFinance } = useAslabFinance(periodBounds);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
@@ -282,9 +282,7 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
                 ? 'error'
                 : participationState.summaries[session.id]
                   ? 'ready'
-                  : participationState.status === 'error'
-                    ? 'error'
-                    : 'loading'}
+                  : 'loading'}
               errorMessage={participationState.errors[session.id]?.code === 'FORBIDDEN'
                 ? 'Akses ringkasan participation ditolak oleh aturan akses.'
                 : participationState.errors[session.id]

@@ -1,19 +1,20 @@
 # Push notifications API handoff
 
-The Expo app uses the LabCheckIn Express API for device registration and leave decisions. The API uses the Firebase ID token to identify the caller, writes decisions and notification jobs in Firestore, and delivers pushes through its worker. [Firebase ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens) · [Expo push notifications overview](https://docs.expo.dev/push-notifications/overview/)
+The Expo app uses LabCheckIn Express for device registration, leave decisions, session opening and schedule edits, and payments. Express verifies Firebase ID tokens on authenticated app requests and queues notification jobs with the associated Firestore writes. Its worker submits pushes to the Expo Push Service. [Firebase ID token verification](https://firebase.google.com/docs/auth/admin/verify-id-tokens) · [Expo push notifications overview](https://docs.expo.dev/push-notifications/overview/)
 
 ## Request contract
 
-Every request uses `Authorization: Bearer <Firebase ID token>` and `Content-Type: application/json`. The app retries a `401` once with a force-refreshed token. Keep authentication ahead of all mutations so this retry is safe. [Firebase User.getIdToken](https://firebase.google.com/docs/reference/js/auth.user#getidtoken)
+Requests use `Content-Type: application/json`. Registration, legacy deletion, and leave decisions use `Authorization: Bearer <Firebase ID token>` and retry `401` once with a force-refreshed token. Detachment uses its own scoped credential in the request body. [Firebase User.getIdToken](https://firebase.google.com/docs/reference/js/auth.user#getidtoken)
 
 | Method and route | JSON body sent by the app | Success |
 | --- | --- | --- |
-| `POST /api/device-tokens` | `{"installationId":"<id>","expoPushToken":"ExponentPushToken[...]"}` | `204`, empty |
-| `DELETE /api/device-tokens` | `{"installationId":"<id>"}` | `204`, empty, including repeated deletion |
+| `POST /api/device-tokens` | `{"installationId":"<id>","expoPushToken":"ExponentPushToken[...]","detachKey":"<scoped key>"}` | `204`, empty |
+| `POST /api/device-tokens/detach` | `{"installationId":"<id>","detachKey":"<scoped key>"}` | `204`, empty, including an already detached registration |
+| `DELETE /api/device-tokens` | `{"installationId":"<id>"}` | `204`, empty, for legacy bearer-only registrations |
 | `POST /api/leave/:leaveId/approve` | `{"reviewNote":null}` or an optional trimmed note up to 500 characters | `200`, decision and a queued job |
 | `POST /api/leave/:leaveId/reject` | `{"reviewNote":"<trimmed reason, 5–500 characters>"}` | `200`, decision and a queued job |
 
-The app persists a 32-character hex installation ID generated from 16 random bytes. The same installation ID is used across restarts and account switches. The API scopes deletion to the caller and installation. It transfers ownership of existing registrations for the same installation or Expo token when a different account registers.
+The app persists a 32-character hex installation ID across restarts and account switches. Each sign-in attachment generates a separate random detachment key stored in Expo SecureStore. The API scopes that key to the matching lease and transfers ownership of existing registrations for the same installation or Expo token when a different account registers. A lease lasts seven days and the app renews after six days while in use. [Expo SecureStore SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/securestore/)
 
 `leaveId` is `encodeURIComponent(JSON.stringify([sessionId, studentId]))`. Both IDs are required because Firestore stores each student's leave under `sessions/{sessionId}/participations/{studentId}`. The API returns the following response shape.
 
@@ -37,17 +38,28 @@ The mobile app maps `400` to input validation, `401` to sign-in required, `403` 
 
 ## Release coordination
 
-- Deploy the four API routes and start the notification worker before cutting clients over. Keep the app and API on the same Firebase project. Roll out the app and the Firestore rule change together because older app versions still write leave decisions directly. The current rules have no client cancellation operation. The prepared rules preserve the existing participation reads and valid student creates, including both leave and attendance, and restrict the decision updates and notification data to server writers. [Firestore rules structure](https://firebase.google.com/docs/firestore/security/rules-structure)
+- The app, API, worker, and Firestore rules must use the same Firebase project. Before rolling out a client that relies on these operations, verify that the compatible Express routes and worker are available. Older clients may still depend on direct writes removed by the current rules. The checked-in rules permit valid student leave creation and participation reads. Attendance writes, leave decisions and notification data use trusted writers. [Firestore rules structure](https://firebase.google.com/docs/firestore/security/rules-structure)
 - Existing token documents with `uid` and `token` use the legacy schema. Delivery through the worker begins after an installation registers through the API. Plan legacy record cleanup or retention on the server.
-- Logout waits for the current registration request, attempts installation deletion while authenticated, and then signs out. If a request times out, the server may already have accepted it. Failed deletion can leave a stale registration, and a late registration from a timed-out request can race deletion. A backend expiry or ordering mechanism would be needed to close those cases. A later successful registration for the installation transfers its ownership.
-- The Express leave sender currently uses generic English copy. The previous app used the Indonesian titles “Pengajuan Izin Disetujui” and “Pengajuan Izin Ditolak” and included a review note in the body when available. Match the Indonesian copy and confirm with the product owner whether the push should show the note on the lock screen. The authenticated leave detail continues to show the exact note. Preserve `data.eventType` as `LEAVE_APPROVED` or `LEAVE_REJECTED` and `data.sessionId` for notification taps. [Expo incoming notifications](https://docs.expo.dev/push-notifications/receiving-notifications/)
+- Deploy Express support for keyed registration and detachment before distributing this client. Rebuild the native development client to include SecureStore.
+- Logout waits for the current registration request and persists the keyed detachment in a local queue before signing out. The app retries on launch, foreground resume, and periodically while active, clearing each entry after confirmation. For a registration that has never successfully adopted the lease, the app also attempts legacy authenticated deletion before sign-out. A timed-out request can still register late if Express handles detachment first. Without renewal, the seven-day lease bounds that window. Expo pushes already accepted by the gateway can still arrive.
+- The current Express leave sender uses generic English copy. The authenticated leave detail displays the saved review note. Changes to push wording or lock-screen content need a product decision. [Expo incoming notifications](https://docs.expo.dev/push-notifications/receiving-notifications/)
 - If the Expo web app uses a different origin, allow that origin and the `Authorization` and `Content-Type` headers for the leave POST routes and their CORS preflight.
 
-## Session alerts pending backend dispatch
+## Events, routing and delivery
 
-The existing `openSession` and `updateSession` actions still commit their Firestore session updates. The client dispatcher previously selected active class members and sent `SESSION_OPENED` and `SCHEDULE_CHANGED` from the app. These alerts require a trusted sender before rollout. The Express worker in the current workspace handles leave decisions.
+The checked-in Express source commits one outbox event with each opening or effective schedule edit. Its worker pages eligible students from the roster as of that commit and creates deterministic per-recipient jobs. The response's `queuedJobs` counts committed session events. The worker then resolves device registrations, submits pushes, and tracks Expo tickets and provider receipts. Device receipt and display remain unverified. [Expo push tickets and receipts](https://docs.expo.dev/push-notifications/sending-notifications/)
 
-Use a trusted consumer of committed updates to `sessions/{sessionId}` to schedule these alerts without a second client request. Detect a `not_open` to `open` transition for `SESSION_OPENED` and a change to `title`, `room`, `timeZone`, `startsAt`, or `endsAt` for `SCHEDULE_CHANGED`. Deduplicate by source event ID or committed update version. Resolve active membership and eligible student device registrations on the server. Send the existing Indonesian titles “Sesi Praktikum Dibuka” and “Perubahan Jadwal Praktikum” with the session details, and preserve uppercase `data.eventType`, `data.sessionId`, `data.classId`, and the millisecond `data.timestamp`.
+All three event families carry uppercase `data.eventType`, `data.sessionId`, and `data.timestamp` in Unix milliseconds.
+
+| Events | Extra routing fields | Mobile behavior |
+| --- | --- | --- |
+| `SESSION_OPENED`, `SCHEDULE_CHANGED` | `classId`, `recipientKey` | Live and cold-start taps open student session detail after Firebase restoration, navigation readiness, and a recipient match. Older alerts without a key retain live handling only. |
+| `LEAVE_APPROVED`, `LEAVE_REJECTED` | `leaveId`, the hex SHA-256 digest of the participation path | A tap opens the signed-in student's leave detail after auth recovery, navigation readiness, and a recipient match. This opaque ID differs from the encoded review route argument. |
+| `FINE_CREATED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED` | `fineId` and, for payment results, `orderId` | The app checks the fine ID against the signed-in student, then opens fines or payment history. A tap does not report settlement status. |
+
+### Session notification routing
+
+Express sets `recipientKey` to the lowercase SHA-256 hex digest of UTF-8 `JSON.stringify([eventType, sessionId, timestamp, recipientUid])` using the job recipient UID. Expo recomputes it for the restored student and skips navigation when the key, timestamp or account does not match. Firestore rules still authorize access to the session. Roll out the Express payload before relying on cold-start navigation. Older clients can ignore the additive field. [Expo notification response handling](https://docs.expo.dev/versions/v58.0.0/sdk/notifications/) · [Expo SDK 58 Crypto](https://docs.expo.dev/versions/v58.0.0/sdk/crypto/)
 
 ## Expo configuration
 

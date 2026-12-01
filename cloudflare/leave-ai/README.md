@@ -1,19 +1,21 @@
 # LabCheckIn leave classification Worker
 
-This Worker replaces the local Express URL for AI classification. It accepts only an authenticated Firebase assistant who owns the session and class. It loads the saved leave reason from Firestore, calls Groq from the server, validates the category, then saves it to the existing participation record. Student submission no longer starts classification.
+This Worker implements `POST /classify-leave`. Expo calls it as soon as Firestore confirms a leave submission. The student who submitted the leave can also request classification with an active class membership. The currently assigned Asprak can request it from leave review. Both callers send a Firebase ID token and the identifiers `{ sessionId, studentId }`. [Mobile AI contract](../../docs/ai-api-contract.md)
+
+The Worker reads the saved leave reason, claims the request in Firestore, and returns `aiStatus: "processing"` while it runs classification with `waitUntil`. It calls the configured `/chat/completions` provider and writes the result to the participation record's `ai` field for Expo to display. [Cloudflare Worker context](https://developers.cloudflare.com/workers/runtime-apis/context/)
 
 ## Secrets and configuration
 
-1. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to the Firebase project ID. Add the production web origin to `ALLOWED_ORIGINS`; keep localhost origins only if needed for development. Mobile requests may omit `Origin`; Firebase authentication and authorization remain mandatory.
-2. Create a dedicated Google service account and grant only the Firestore data access role it needs (typically `Cloud Datastore User`, not Owner/Editor). Firestore IAM does not restrict a service account to individual fields, so the Worker code itself must continue to limit writes to the AI subobject. Enable the Firestore API for the project and create its JSON key. Do not commit or share the key.
+1. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to the Firebase project ID. Add the production web origin to `ALLOWED_ORIGINS`. Mobile requests may omit `Origin`. Firebase authentication and authorization apply to both clients.
+2. Create a dedicated Google service account and grant the Firestore data access role it needs, typically `Cloud Datastore User`. Enable the Firestore API for the project and create its JSON key. The Worker restricts its own writes to `ai` and `updatedAt` because Firestore IAM grants access above the field level.
 3. From this directory, add secrets interactively:
 
    ```powershell
-   npx wrangler secret put GROQ_API_KEY
+   npx wrangler secret put AI_API_KEY
    npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
    ```
 
-   For `FIREBASE_SERVICE_ACCOUNT_JSON`, paste the entire service-account JSON when Wrangler prompts. Never put either value in `wrangler.jsonc`, app `.env`, or Git.
+   For `FIREBASE_SERVICE_ACCOUNT_JSON`, paste the entire service-account JSON when Wrangler prompts. Set `AI_BASE_URL` and `AI_MODEL` to the team's configured provider and model. Store both credential values in Cloudflare's secret store.
 4. Install Worker tooling and preview/deploy:
 
    ```powershell
@@ -29,10 +31,6 @@ This Worker replaces the local Express URL for AI classification. It accepts onl
 ## Security notes
 
 - Firebase ID tokens are verified against Google's Firebase Secure Token signing keys and checked for project audience, issuer, and expiry.
-- The Worker independently verifies the caller's Firestore role and the assistant assignment on both session and class. It ignores any caller-supplied reason/category and reads the saved request itself.
-- The service-account private key and Groq API key are Cloudflare secrets. A Cloudflare Worker URL is public and must not be treated as an access credential.
-- Rotate any Groq key that was previously pasted into chat or otherwise shared; enter only the replacement key into Cloudflare as a secret.
-- AI is advisory only. This endpoint never changes the human decision (`status`). Firestore update preconditions prevent concurrent retries from replacing another active result.
-- The current retry cooldown and one-active-request lock are per leave record. Configure provider spend limits in Groq and monitor Worker observability for operational controls.
-
-Groq's `llama-3.1-8b-instant` was shut down on 2026-08-16; this Worker defaults to `openai/gpt-oss-20b`. The model can be changed in `wrangler.jsonc` without exposing the API key.
+- The Worker verifies the caller's Firestore role, the student's ownership and active membership or the Asprak's current class assignment, and the matching saved leave and session. It reads the reason from Firestore.
+- AI classification remains advisory. Firestore update preconditions protect the claim and AI result during concurrent requests. The human decision stays on its existing review path.
+- Each leave permits up to three claims. An active claim lasts 60 seconds. A failed claim can be retried at least 30 seconds after it started. The user can initiate classification from the detail screen if the initial request did not reach Cloudflare.

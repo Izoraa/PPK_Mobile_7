@@ -11,6 +11,7 @@ const ERROR_MESSAGES: Record<AppErrorCode, string> = {
   CONFLICT: 'Data sudah berubah atau diproses. Muat ulang untuk melihat status terbaru.',
   NOT_FOUND: 'Data sesi tidak ditemukan.',
   CLASS_ARCHIVED: 'Kelas sudah diarsipkan. Pengajuan izin baru tidak dapat dibuat.',
+  LAB_UNAVAILABLE: 'Laboratorium tidak tersedia. Pilih laboratorium yang aktif.',
   SESSION_ARCHIVED: 'Sesi sudah diarsipkan. Pengajuan izin baru tidak dapat dibuat.',
   NOT_STARTED: 'Sesi hanya bisa dibuka setelah waktu mulai.',
   SESSION_CLOSED: 'Sesi sudah ditutup. Pengajuan izin tidak dapat dibuat.',
@@ -25,4 +26,21 @@ const ERROR_MESSAGES: Record<AppErrorCode, string> = {
 
 export function getErrorMessage(code: AppErrorCode): string {
   return ERROR_MESSAGES[code];
+}
+
+export function mapFirestoreReadError(error: Error): {
+  code: 'FORBIDDEN' | 'UNAUTHENTICATED' | 'NETWORK_ERROR' | 'SERVICE_UNAVAILABLE';
+  retryable: boolean;
+} {
+  switch ('code' in error ? error.code : undefined) {
+    case 'permission-denied':
+      return { code: 'FORBIDDEN', retryable: false };
+    case 'unauthenticated':
+      return { code: 'UNAUTHENTICATED', retryable: false };
+    case 'unavailable':
+    case 'deadline-exceeded':
+      return { code: 'NETWORK_ERROR', retryable: true };
+    default:
+      return { code: 'SERVICE_UNAVAILABLE', retryable: true };
+  }
 }

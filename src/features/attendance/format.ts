@@ -1,7 +1,9 @@
-export function formatAttendanceTimestamp(timestamp: string) {
-  const date = new Date(timestamp);
+import { timestampToDate } from '@/utils/format';
 
-  if (Number.isNaN(date.getTime())) {
+export function formatAttendanceTimestamp(timestamp: string) {
+  const date = timestampToDate(timestamp);
+
+  if (!date) {
     return 'Waktu presensi tidak valid';
   }
 
@@ -12,9 +14,9 @@ export function formatAttendanceTimestamp(timestamp: string) {
 }
 
 export function formatAttendanceDate(timestamp: string) {
-  const date = new Date(timestamp);
+  const date = timestampToDate(timestamp);
 
-  if (Number.isNaN(date.getTime())) {
+  if (!date) {
     return 'Tanggal sesi tidak valid';
   }
 

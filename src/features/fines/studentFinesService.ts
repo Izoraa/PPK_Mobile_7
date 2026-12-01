@@ -1,19 +1,21 @@
-import { FirebaseError } from 'firebase/app';
-import { collection, doc, onSnapshot, query, Timestamp, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, where, type Unsubscribe } from 'firebase/firestore';
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { getConfirmedDocument } from '@/lib/firebase/serverRead';
 import type { Result } from '@/types';
+import { mapFirestoreReadError } from '@/utils/errors';
+import { timestampToDate } from '@/utils/format';
 
 type FineStatus = 'unpaid' | 'pending' | 'paid' | 'failed';
 
-type FineSession = {
+export type FineSession = {
   title: string | null;
   startsAt: Date | null;
 };
 
-type FineRecord = {
+export type StudentFine = {
   id: string;
+  sessionId: string;
   status: FineStatus;
   orderId: string | null;
   sessionTitle: string | null;
@@ -22,49 +24,43 @@ type FineRecord = {
   amount: number;
 };
 
-export type StudentFine = FineRecord & {
-  session: FineSession | null;
-};
-
-export type StudentFinesSnapshot = { fines: StudentFine[]; fromCache: boolean };
+export type StudentFinesSnapshot = { fines: StudentFine[]; fromCache: boolean; hasMore: boolean };
 
 function isFineStatus(value: unknown): value is FineStatus {
   return value === 'unpaid' || value === 'pending' || value === 'paid' || value === 'failed';
 }
 
-async function readFineSession(sessionId: string): Promise<FineSession | null> {
-  try {
-    const snapshot = await getConfirmedDocument(doc(getFirebaseFirestore(), 'sessions', sessionId));
-    const session = snapshot.data();
-    if (!session) return null;
-
-    return {
-      title: typeof session.title === 'string' ? session.title.trim() || null : null,
-      startsAt: session.startsAt instanceof Timestamp ? session.startsAt.toDate() : null,
-    };
-  } catch {
-    // Keep the fine visible when its linked session cannot be loaded.
-    return null;
-  }
+export function createFineSessionReader(studentId: string) {
+  const reads = new Map<string, Promise<FineSession | null>>();
+  return (sessionId: string) => {
+    const auth = getFirebaseAuth();
+    const user = auth.currentUser;
+    if (!user || user.uid !== studentId) return Promise.resolve(null);
+    const existing = reads.get(sessionId);
+    if (existing) return existing;
+    const read = getConfirmedDocument(doc(getFirebaseFirestore(), 'sessions', sessionId)).then((snapshot) => {
+      const session = snapshot.data();
+      if (auth.currentUser !== user || !session) return null;
+      return {
+        title: typeof session.title === 'string' ? session.title.trim() || null : null,
+        startsAt: timestampToDate(session.startsAt),
+      };
+    }).catch(() => {
+      reads.delete(sessionId);
+      return null;
+    });
+    reads.set(sessionId, read);
+    return read;
+  };
 }
 
 function readError(error: unknown): Extract<Result<never>, { ok: false }> {
-  if (error instanceof FirebaseError) {
-    switch (error.code) {
-      case 'unauthenticated':
-        return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
-      case 'permission-denied':
-        return { ok: false, error: { code: 'FORBIDDEN', retryable: false } };
-      case 'deadline-exceeded':
-      case 'unavailable':
-        return { ok: false, error: { code: 'NETWORK_ERROR', retryable: true } };
-    }
-  }
-  return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } };
+  return { ok: false, error: error instanceof Error ? mapFirestoreReadError(error) : { code: 'SERVICE_UNAVAILABLE', retryable: true } };
 }
 
 export function subscribeStudentFines(
   studentId: string,
+  visibleCount: number,
   onChange: (result: Result<StudentFinesSnapshot>) => void,
 ): Unsubscribe {
   try {
@@ -79,14 +75,13 @@ export function subscribeStudentFines(
     const finesQuery = query(
       collection(getFirebaseFirestore(), 'fines'),
       where('studentId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(visibleCount + 1),
     );
-    const sessionReads = new Map<string, Promise<FineSession | null>>();
-    let revision = 0;
-    const unsubscribe = onSnapshot(
+    return onSnapshot(
       finesQuery,
       { includeMetadataChanges: true },
       (snapshot) => {
-        const snapshotRevision = ++revision;
         if (auth.currentUser !== user) {
           onChange({ ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } });
           return;
@@ -97,8 +92,8 @@ export function subscribeStudentFines(
         }
 
         const { fromCache } = snapshot.metadata;
-        const records: (FineRecord & { sessionId: string })[] = [];
-        for (const fine of snapshot.docs) {
+        const fines: StudentFine[] = [];
+        for (const fine of snapshot.docs.slice(0, visibleCount)) {
           const {
             studentId: ownerId, sessionId, status, latestOrderId, orderId: legacyOrderId,
             sessionTitle, createdAt, lateMinutes, amount, currency,
@@ -115,44 +110,22 @@ export function subscribeStudentFines(
 
           // Older fine documents use orderId. An explicit null in the current field clears the link.
           const orderId: unknown = latestOrderId === undefined ? legacyOrderId : latestOrderId;
-          records.push({
+          fines.push({
             id: fine.id,
             sessionId,
             status,
             orderId: typeof orderId === 'string' && orderId ? orderId : null,
             sessionTitle: typeof sessionTitle === 'string' ? sessionTitle.trim() || null : null,
-            createdAt: createdAt instanceof Timestamp ? createdAt.toDate() : null,
+            createdAt: timestampToDate(createdAt),
             lateMinutes,
             amount,
           });
         }
 
-        void Promise.all(records.map(async ({ sessionId, ...record }) => {
-          let session = sessionReads.get(sessionId);
-          if (!session && !fromCache) {
-            session = readFineSession(sessionId);
-            sessionReads.set(sessionId, session);
-          }
-          return { ...record, session: session ? await session : null };
-        })).then((fines) => {
-          if (revision !== snapshotRevision || auth.currentUser !== user) return;
-          fines.sort((a, b) => {
-            const aTime = (a.session?.startsAt ?? a.createdAt)?.getTime() ?? -Infinity;
-            const bTime = (b.session?.startsAt ?? b.createdAt)?.getTime() ?? -Infinity;
-            return bTime - aTime || a.id.localeCompare(b.id);
-          });
-          onChange({ ok: true, data: { fines, fromCache } });
-        });
+        onChange({ ok: true, data: { fines, fromCache, hasMore: snapshot.size > visibleCount } });
       },
-      (error) => {
-        revision += 1;
-        onChange(readError(error));
-      },
+      (error) => onChange(readError(error)),
     );
-    return () => {
-      revision += 1;
-      unsubscribe();
-    };
   } catch (error) {
     onChange(readError(error));
     return () => undefined;
