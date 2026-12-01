@@ -23,6 +23,7 @@ import { AsyncState } from '@/components/common/AsyncState';
 import EmptyState from '@/components/common/EmptyState';
 import { useApp } from '@/state/AppContext';
 import type { AppErrorCode } from '@/types';
+import { mapFirestoreReadError } from '@/utils/errors';
 
 export default function AssistantClassDetailScreen() {
   const router = useRouter();
@@ -54,15 +55,7 @@ export default function AssistantClassDetailScreen() {
     const fail = (loadError: Error) => {
       if (!active || failed) return;
       failed = true;
-      const code = 'code' in loadError ? String(loadError.code) : '';
-      const mapped = code === 'permission-denied'
-        ? { code: 'FORBIDDEN' as const, retryable: false }
-        : code === 'unauthenticated'
-          ? { code: 'UNAUTHENTICATED' as const, retryable: false }
-          : code === 'unavailable' || code === 'deadline-exceeded'
-            ? { code: 'NETWORK_ERROR' as const, retryable: true }
-            : { code: 'SERVICE_UNAVAILABLE' as const, retryable: true };
-      setError(mapped);
+      setError(mapFirestoreReadError(loadError));
       setStatus('error');
     };
     const fetchClass = async () => {
@@ -139,21 +132,6 @@ export default function AssistantClassDetailScreen() {
   }, [classId, attempt, currentUser?.id, currentUser?.role]);
 
   const sortedSessions = useMemo(() => {
-    const getTime = (s: SessionDoc) => {
-      if (!s.startsAt) return 0;
-      if (typeof (s.startsAt as any).toMillis === 'function') {
-        return (s.startsAt as any).toMillis();
-      }
-      if (typeof (s.startsAt as any).toDate === 'function') {
-        return (s.startsAt as any).toDate().getTime();
-      }
-      if (s.startsAt instanceof Date) {
-        return s.startsAt.getTime();
-      }
-      const parsed = new Date(s.startsAt as any).getTime();
-      return Number.isNaN(parsed) ? 0 : parsed;
-    };
-
     return [...sessions].sort((a, b) => {
       const aClosed = a.status === 'closed';
       const bClosed = b.status === 'closed';
@@ -164,21 +142,17 @@ export default function AssistantClassDetailScreen() {
         return aClosed ? 1 : -1;
       }
 
-      const aTime = getTime(a);
-      const bTime = getTime(b);
-
-      // Jika keduanya belum ditutup (not_open atau open):
+      // Sesi yang sedang dibuka didahulukan sebelum pengurutan jadwal.
       if (!aClosed) {
-        // Sesi yang sedang dibuka ditaruh paling atas
         if (a.status === 'open' && b.status !== 'open') return -1;
         if (a.status !== 'open' && b.status === 'open') return 1;
-
-        // Untuk sesama not_open (atau sesama open), urutkan berdasarkan jadwal terdekat (startsAt menaik)
-        return aTime - bTime;
       }
 
       // Jika keduanya sudah ditutup: urutkan dari yang paling baru selesai/ditutup (startsAt menurun)
-      return bTime - aTime;
+      if (!a.startsAt) return b.startsAt ? 1 : 0;
+      if (!b.startsAt) return -1;
+      const difference = a.startsAt.toMillis() - b.startsAt.toMillis();
+      return aClosed ? -difference : difference;
     });
   }, [sessions]);
 
@@ -253,13 +227,13 @@ export default function AssistantClassDetailScreen() {
             </View>
             <Text style={styles.sessionRoom}>Ruang: {item.room}</Text>
             <Text style={styles.sessionTime}>
-              {item.startsAt?.toDate ? item.startsAt.toDate().toLocaleDateString('id-ID', {
+              {item.startsAt?.toDate().toLocaleString('id-ID', {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'short',
                 hour: '2-digit',
                 minute: '2-digit',
-              }) : ''}
+              }) ?? 'Jadwal belum tersedia'}
             </Text>
           </TouchableOpacity>
         )}

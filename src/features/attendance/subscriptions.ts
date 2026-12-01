@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -13,6 +14,8 @@ import {
   type Query,
 } from 'firebase/firestore';
 import { useCallback, useEffect, useState } from 'react';
+
+import { timestampToDate } from '@/utils/format';
 
 import {
   getAttendanceAuth,
@@ -37,6 +40,8 @@ type SubscriptionState<T> = {
   retry: () => void;
 };
 
+const ATTENDANCE_HISTORY_PAGE_SIZE = 20;
+
 function mapListenerError(error: FirestoreError): AttendanceError {
   switch (error.code) {
     case 'permission-denied':
@@ -56,10 +61,7 @@ function deferStateUpdate(update: () => void): void {
 }
 
 function timestampToIso(value: unknown): string | null {
-  if (value && typeof value === 'object' && 'toDate' in value) {
-    return (value as { toDate: () => Date }).toDate().toISOString();
-  }
-  return value instanceof Date ? value.toISOString() : null;
+  return timestampToDate(value)?.toISOString() ?? null;
 }
 
 function readAttendanceRecord(
@@ -160,11 +162,17 @@ export function summarizeParticipationData(records: DocumentData[]): SessionPart
 function useAttendanceSubscription(
   buildQuery: () => Query<DocumentData>,
   enabled: boolean,
-): SubscriptionState<FirestoreAttendanceRecord> {
+  maxRecords?: number,
+): SubscriptionState<FirestoreAttendanceRecord> & { snapshotSize: number; resolvedQuery: typeof buildQuery | null } {
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<SubscriptionState<FirestoreAttendanceRecord>, 'retry'>>({
+  const [state, setState] = useState<Omit<SubscriptionState<FirestoreAttendanceRecord>, 'retry'> & {
+    snapshotSize: number;
+    resolvedQuery: typeof buildQuery | null;
+  }>({
     status: enabled ? 'loading' : 'ready',
     records: [],
+    snapshotSize: 0,
+    resolvedQuery: null,
     error: null,
     fromCache: false,
     hasPendingWrites: false,
@@ -175,12 +183,14 @@ function useAttendanceSubscription(
     let unsubscribe = () => {};
 
     if (!enabled) {
-        deferStateUpdate(() => {
+      deferStateUpdate(() => {
         if (!active) return;
 
         setState({
           status: 'ready',
           records: [],
+          snapshotSize: 0,
+          resolvedQuery: null,
           error: null,
           fromCache: false,
           hasPendingWrites: false,
@@ -195,12 +205,15 @@ function useAttendanceSubscription(
         buildQuery(),
         { includeMetadataChanges: true },
         (snapshot) => {
-          const records = snapshot.docs
+          const documents = maxRecords === undefined ? snapshot.docs : snapshot.docs.slice(0, maxRecords);
+          const records = documents
             .map(readAttendanceRecord)
             .filter((record): record is FirestoreAttendanceRecord => record !== null);
           if (active) setState({
             status: 'ready',
             records,
+            snapshotSize: snapshot.size,
+            resolvedQuery: buildQuery,
             error: null,
             fromCache: snapshot.metadata.fromCache,
             hasPendingWrites: snapshot.metadata.hasPendingWrites
@@ -218,6 +231,8 @@ function useAttendanceSubscription(
         setState({
           status: 'error',
           records: [],
+          snapshotSize: 0,
+          resolvedQuery: null,
           fromCache: false,
           hasPendingWrites: false,
           error: {
@@ -235,7 +250,7 @@ function useAttendanceSubscription(
       active = false;
       unsubscribe();
     };
-  }, [buildQuery, enabled, attempt]);
+  }, [buildQuery, enabled, attempt, maxRecords]);
 
   const retry = useCallback(() => {
     setState((previous) => ({ ...previous, status: 'loading', error: null }));
@@ -348,23 +363,32 @@ export function useSessionFines(sessionId: string | null, enabled = true): FineS
   return { ...state, retry };
 }
 
-export function useMyAttendanceHistory(enabled = true): SubscriptionState<FirestoreAttendanceRecord> {
+export function useMyAttendanceHistory(studentId: string) {
+  const [pageSize, setPageSize] = useState(ATTENDANCE_HISTORY_PAGE_SIZE);
   const buildQuery = useCallback(() => {
     const uid = getAttendanceAuth().currentUser?.uid;
-    if (!uid) throw new Error('unauthenticated');
+    if (uid !== studentId) throw new Error('unauthenticated');
 
     return query(
       collectionGroup(getAttendanceFirestore(), 'participations'),
       where('studentId', '==', uid),
       orderBy('createdAt', 'desc'),
+      limit(pageSize + 1),
     );
-  }, []);
+  }, [pageSize, studentId]);
 
-  const state = useAttendanceSubscription(buildQuery, enabled);
+  const { snapshotSize, resolvedQuery, records, ...state } = useAttendanceSubscription(buildQuery, true, pageSize);
+  const hasMore = snapshotSize > pageSize;
+  const loadingMore = state.status === 'ready' && resolvedQuery !== buildQuery;
   return {
     ...state,
-    // Approved/pending/rejected leave belongs to the leave history, not attendance history.
-    records: state.records.filter((record) => record.kind === 'attendance'),
+    hasMore,
+    loadingMore,
+    loadMore: () => {
+      if (hasMore && !loadingMore) setPageSize(pageSize + ATTENDANCE_HISTORY_PAGE_SIZE);
+    },
+    // Leave documents still count toward the query window, even if no attendance is displayed.
+    records: records.filter((record) => record.kind === 'attendance'),
   };
 }
 

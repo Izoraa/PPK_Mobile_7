@@ -8,13 +8,8 @@ export function getSessionControlState(
   now = Date.now(),
 ) {
   const listenerReady = listenerStatus === 'ready';
-  const startsAt = session?.startsAt;
-  const startTime = startsAt
-    ? typeof (startsAt as any)?.toDate === 'function'
-      ? (startsAt as any).toDate().getTime()
-      : new Date(startsAt as any).getTime()
-    : null;
-  const isStarted = startTime === null || Number.isNaN(startTime) || now >= startTime;
+  const startTime = session?.startsAt?.toDate().getTime();
+  const isStarted = Boolean(session?.endsAt) && startTime !== undefined && now >= startTime;
 
   return {
     listenerReady,

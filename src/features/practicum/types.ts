@@ -52,8 +52,8 @@ export interface SessionDoc {
   assistantId: string;
   title: string;
   room: string;
-  startsAt: Timestamp;
-  endsAt: Timestamp;
+  startsAt: Timestamp | null;
+  endsAt: Timestamp | null;
   timeZone: string;
   status: SessionStatus;
   isArchived: boolean;

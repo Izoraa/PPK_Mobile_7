@@ -18,6 +18,26 @@ import { colors, radius, shadows, spacing } from '@/theme';
 
 const LOCAL_MAP_URI = 'file:///android_asset/labcheckin-map/index.html';
 const MAP_USER_AGENT = 'LabCheckInMobile/1.0 (Android; educational app)';
+const MAP_ATTRIBUTION_URL = 'https://www.openstreetmap.org/copyright';
+
+const mapWebViewProps = {
+  source: { uri: LOCAL_MAP_URI },
+  // A rejected originWhitelist entry is handed to Linking by react-native-webview.
+  // Route every navigation through the exact URL check instead.
+  originWhitelist: ['*'],
+  onShouldStartLoadWithRequest: ({ url }: { url: string }) => {
+    if (url === MAP_ATTRIBUTION_URL) {
+      void Linking.openURL(MAP_ATTRIBUTION_URL).catch(() => undefined);
+    }
+    return url === LOCAL_MAP_URI;
+  },
+  allowFileAccess: false,
+  allowFileAccessFromFileURLs: false,
+  allowUniversalAccessFromFileURLs: false,
+  domStorageEnabled: false,
+  setSupportMultipleWindows: false,
+  mixedContentMode: 'never' as const,
+};
 
 function formatSessionTime(date: Date, timeZone: string): string {
   return date.toLocaleString('id-ID', {
@@ -78,6 +98,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
   const [fullscreen, setFullscreen] = useState(false);
   const [selectedGeotagId, setSelectedGeotagId] = useState<GeotagId | null>(null);
   const [tileFailed, setTileFailed] = useState(false);
+  const [fullscreenTileFailed, setFullscreenTileFailed] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
 
   useEffect(() => {
@@ -125,22 +146,38 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
     fullscreenWebViewRef.current?.injectJavaScript(`window.selectGeotag(${JSON.stringify(selectedPoint.geotagId)}); true;`);
   }, [selectedPoint, fullscreenMapReady]);
 
-  const handleMapMessage = useCallback((event: WebViewMessageEvent) => {
+  const handleMapMessage = useCallback((event: WebViewMessageEvent, fullScreen: boolean) => {
     try {
-      const message = JSON.parse(event.nativeEvent.data) as { type?: string; geotagId?: GeotagId };
-      if (message.type === 'map-ready') setMapReady(true);
-      if (message.type === 'geotag-select' && message.geotagId) setSelectedGeotagId(message.geotagId);
-      if (message.type === 'tile-error') setTileFailed(true);
-      if (message.type === 'tile-ready') setTileFailed(false);
+      const message: unknown = JSON.parse(event.nativeEvent.data);
+      if (!message || typeof message !== 'object'
+        || !('documentUrl' in message) || message.documentUrl !== LOCAL_MAP_URI
+        || !('type' in message)) return;
+
+      if (message.type === 'map-ready') {
+        if (fullScreen) setFullscreenMapReady(true);
+        else setMapReady(true);
+      }
+      if (message.type === 'geotag-select' && 'geotagId' in message) {
+        const { geotagId } = message;
+        const point = geotags.points.find((point) => point.geotagId === geotagId);
+        if (point) setSelectedGeotagId(point.geotagId);
+      }
+      const setFailed = fullScreen ? setFullscreenTileFailed : setTileFailed;
+      if (message.type === 'tile-error') setFailed(true);
+      if (message.type === 'tile-ready') setFailed(false);
     } catch {
       // Ignore malformed messages from the embedded map document.
     }
-  }, []);
+  }, [geotags.points]);
 
-  const retryTiles = useCallback(() => {
-    setTileFailed(false);
-    webViewRef.current?.injectJavaScript('window.retryMapTiles(); true;');
-  }, []);
+  const retryMap = (fullScreen: boolean) => {
+    const view = fullScreen ? fullscreenWebViewRef.current : webViewRef.current;
+    const ready = fullScreen ? fullscreenMapReady : mapReady;
+    const setFailed = fullScreen ? setFullscreenTileFailed : setTileFailed;
+    setFailed(false);
+    if (ready) view?.injectJavaScript('window.retryMapTiles(); true;');
+    else view?.reload();
+  };
 
   if (geotags.status === 'loading') {
     return <StatePanel title="Memuat titik laboratorium…" loading />;
@@ -259,31 +296,27 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
         <InlineNotice
           message="Peta dasar gagal dimuat. Periksa koneksi internet."
           actionLabel="Muat ulang peta"
-          onAction={retryTiles}
+          onAction={() => retryMap(false)}
         />
       ) : null}
 
       <View style={[styles.mapFrame, embedded && styles.embeddedMapFrame]}>
         <WebView<{}>
+          {...mapWebViewProps}
           ref={webViewRef}
-          source={{ uri: LOCAL_MAP_URI }}
           style={styles.map}
           nestedScrollEnabled
-          originWhitelist={['*']}
           javaScriptEnabled
-          domStorageEnabled
           cacheEnabled
           cacheMode="LOAD_DEFAULT"
           userAgent={MAP_USER_AGENT}
-          allowFileAccess
-          mixedContentMode="never"
-          onMessage={handleMapMessage}
-          onLoadEnd={() => setMapReady(true)}
+          onMessage={(event) => handleMapMessage(event, false)}
+          onLoadStart={() => setMapReady(false)}
           onError={() => setTileFailed(true)}
           onHttpError={() => setTileFailed(true)}
           accessibilityLabel="Peta interaktif OpenStreetMap titik laboratorium"
         />
-        {!mapReady ? (
+        {!mapReady && !tileFailed ? (
           <View style={styles.mapLoading} pointerEvents="none">
             <ActivityIndicator color={colors.primary} />
             <Text style={styles.mutedText}>Menyiapkan peta…</Text>
@@ -297,6 +330,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
         accessibilityLabel="Tampilkan peta layar penuh"
         onPress={() => {
           setFullscreenMapReady(false);
+          setFullscreenTileFailed(false);
           setFullscreen(true);
         }}
         style={({ pressed }) => [styles.fullscreenButton, pressed && styles.fullscreenButtonPressed]}
@@ -313,34 +347,30 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
               <Text style={styles.fullscreenCloseText}>×</Text>
             </Pressable>
           </View>
+          {fullscreenTileFailed ? (
+            <InlineNotice
+              message="Peta dasar gagal dimuat. Periksa koneksi internet."
+              actionLabel="Muat ulang peta"
+              onAction={() => retryMap(true)}
+            />
+          ) : null}
           <View style={styles.fullscreenMapFrame}>
             <WebView<{}>
+              {...mapWebViewProps}
               ref={fullscreenWebViewRef}
-              source={{ uri: LOCAL_MAP_URI }}
               style={styles.map}
               nestedScrollEnabled
-              originWhitelist={['*']}
               javaScriptEnabled
-              domStorageEnabled
               cacheEnabled
               cacheMode="LOAD_DEFAULT"
               userAgent={MAP_USER_AGENT}
-              allowFileAccess
-              mixedContentMode="never"
-              onMessage={(event) => {
-                handleMapMessage(event);
-                try {
-                  if ((JSON.parse(event.nativeEvent.data) as { type?: string }).type === 'map-ready') setFullscreenMapReady(true);
-                } catch {
-                  // Ignore malformed map messages.
-                }
-              }}
-              onLoadEnd={() => setFullscreenMapReady(true)}
-              onError={() => setTileFailed(true)}
-              onHttpError={() => setTileFailed(true)}
+              onMessage={(event) => handleMapMessage(event, true)}
+              onLoadStart={() => setFullscreenMapReady(false)}
+              onError={() => setFullscreenTileFailed(true)}
+              onHttpError={() => setFullscreenTileFailed(true)}
               accessibilityLabel="Peta interaktif OpenStreetMap layar penuh"
             />
-            {!fullscreenMapReady ? (
+            {!fullscreenMapReady && !fullscreenTileFailed ? (
               <View style={styles.mapLoading} pointerEvents="none">
                 <ActivityIndicator color={colors.primary} />
                 <Text style={styles.mutedText}>Menyiapkan petaâ€¦</Text>

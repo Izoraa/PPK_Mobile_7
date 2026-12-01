@@ -78,10 +78,10 @@ function StudentAttendanceSession({ sessionId }: { sessionId: string }) {
             <Text style={styles.roomBadge}>Ruang {session.room}</Text>
             <Text style={styles.metaBullet}>•</Text>
             <Text style={styles.metaText}>
-              {session.startsAt?.toDate?.().toLocaleString('id-ID', {
+              {session.startsAt?.toDate().toLocaleString('id-ID', {
                 dateStyle: 'medium',
                 timeStyle: 'short',
-              })}
+              }) ?? 'Jadwal belum tersedia'}
             </Text>
           </View>
 

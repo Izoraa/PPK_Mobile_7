@@ -25,6 +25,7 @@ import { ConfirmModal } from "@/components/common/ConfirmModal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import {
   archiveSession,
+  toSessionDoc,
   updateSession,
   type SessionDoc,
 } from "@/features/practicum";
@@ -199,23 +200,7 @@ export default function EditSessionScreen() {
           return;
         }
 
-        const d = snap.data();
-        const sess: SessionDoc = {
-          id: snap.id,
-          classId: d.classId ?? "",
-          assistantId: d.assistantId ?? "",
-          title: d.title ?? "",
-          room: d.room ?? "",
-          startsAt: d.startsAt,
-          endsAt: d.endsAt,
-          timeZone: d.timeZone ?? "Asia/Jakarta",
-          status: d.status ?? "not_open",
-          isArchived: Boolean(d.isArchived),
-          openedAt: d.openedAt ?? null,
-          closedAt: d.closedAt ?? null,
-          createdAt: d.createdAt ?? null,
-          updatedAt: d.updatedAt ?? null,
-        };
+        const sess = toSessionDoc(snap.id, snap.data());
 
         if (sess.assistantId !== currentUser.id) {
           setAccessDenied(true);
@@ -228,12 +213,12 @@ export default function EditSessionScreen() {
         setRoom(sess.room);
         setTimeZone(sess.timeZone);
 
-        if (sess.startsAt?.toDate) {
+        if (sess.startsAt) {
           const sDate = sess.startsAt.toDate();
           setDateStr(formatLocalDate(sDate));
           setStartTimeStr(sDate.toTimeString().substring(0, 5));
         }
-        if (sess.endsAt?.toDate) {
+        if (sess.endsAt) {
           const eDate = sess.endsAt.toDate();
           setEndTimeStr(eDate.toTimeString().substring(0, 5));
         }

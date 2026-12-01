@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 
 import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { timestampToDate } from '@/utils/format';
 import type {
   DashboardClass,
   DashboardFinanceSnapshot,
@@ -276,18 +277,7 @@ export function subscribeAslabFinance(
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
 }
 
-export function timestampToDate(value: unknown): Date | null {
-  if (value && typeof value === 'object' && 'toDate' in value) {
-    const date = (value as { toDate: () => Date }).toDate();
-    return Number.isNaN(date.getTime()) ? null : date;
-  }
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-  if (typeof value === 'string' || typeof value === 'number') {
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date;
-  }
-  return null;
-}
+export { timestampToDate };
 
 export function filterFinanceRecordsByPeriod<T extends { createdAt: unknown }>(records: T[], bounds: { start: Date; end: Date }) {
   return records.filter((record) => {

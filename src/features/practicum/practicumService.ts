@@ -19,6 +19,7 @@ import {
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
+import { timestampToDate } from '@/utils/format';
 import { readAttendancePolicy } from './attendancePolicy';
 import type {
   ClassDoc,
@@ -63,23 +64,33 @@ function toMembershipDoc(id: string, data: Record<string, any>): MembershipDoc {
   };
 }
 
-// Helper to map Firestore session doc
-function toSessionDoc(id: string, data: Record<string, any>): SessionDoc {
+function toSessionTimestamp(value: unknown): Timestamp | null {
+  if (value instanceof Timestamp) return value;
+  const date = timestampToDate(value);
+  if (!date) return null;
+  try {
+    return Timestamp.fromDate(date);
+  } catch {
+    return null;
+  }
+}
+
+export function toSessionDoc(id: string, data: DocumentData): SessionDoc {
   return {
     id,
     classId: data.classId ?? '',
     assistantId: data.assistantId ?? '',
     title: data.title ?? '',
     room: data.room ?? '',
-    startsAt: data.startsAt ?? Timestamp.now(),
-    endsAt: data.endsAt ?? Timestamp.now(),
+    startsAt: toSessionTimestamp(data.startsAt),
+    endsAt: toSessionTimestamp(data.endsAt),
     timeZone: data.timeZone ?? 'Asia/Jakarta',
     status: data.status ?? 'not_open',
     isArchived: Boolean(data.isArchived),
-    openedAt: data.openedAt ?? null,
-    closedAt: data.closedAt ?? null,
-    createdAt: data.createdAt ?? null,
-    updatedAt: data.updatedAt ?? null,
+    openedAt: toSessionTimestamp(data.openedAt),
+    closedAt: toSessionTimestamp(data.closedAt),
+    createdAt: toSessionTimestamp(data.createdAt),
+    updatedAt: toSessionTimestamp(data.updatedAt),
   };
 }
 

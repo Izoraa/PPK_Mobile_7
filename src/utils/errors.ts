@@ -26,3 +26,17 @@ const ERROR_MESSAGES: Record<AppErrorCode, string> = {
 export function getErrorMessage(code: AppErrorCode): string {
   return ERROR_MESSAGES[code];
 }
+
+export function mapFirestoreReadError(error: Error): { code: AppErrorCode; retryable: boolean } {
+  switch ('code' in error ? error.code : undefined) {
+    case 'permission-denied':
+      return { code: 'FORBIDDEN', retryable: false };
+    case 'unauthenticated':
+      return { code: 'UNAUTHENTICATED', retryable: false };
+    case 'unavailable':
+    case 'deadline-exceeded':
+      return { code: 'NETWORK_ERROR', retryable: true };
+    default:
+      return { code: 'SERVICE_UNAVAILABLE', retryable: true };
+  }
+}
