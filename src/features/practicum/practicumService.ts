@@ -414,6 +414,48 @@ export function subscribeMembers(
 // S2-SRS-16, 17, 18, 19, 20: SESSION OPERATIONS
 // -------------------------------------------------------------
 
+async function checkRoomAvailability(
+  user: User,
+  classId: string,
+  room: string,
+  startsAt: Date,
+  endsAt: Date,
+): Promise<Result<boolean>> {
+  const result = await requestLabCheckInApi('/api/v1/sessions/availability', {
+    method: 'POST',
+    body: {
+      classId,
+      room,
+      startsAt: startsAt.toISOString(),
+      endsAt: endsAt.toISOString(),
+    },
+    successStatus: 200,
+    user,
+  });
+  if (!result.ok) {
+    const { code, message, retryable } = result.error;
+    return { ok: false, error: { code, message: message ?? 'Ketersediaan ruang belum dapat diperiksa.', retryable } };
+  }
+
+  const response = result.data;
+  if (
+    response && typeof response === 'object' && 'ok' in response && response.ok === true &&
+    'data' in response && response.data && typeof response.data === 'object' &&
+    'available' in response.data && typeof response.data.available === 'boolean'
+  ) {
+    return { ok: true, data: response.data.available };
+  }
+
+  return {
+    ok: false,
+    error: {
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'Ketersediaan ruang belum dapat diperiksa. Coba lagi.',
+      retryable: true,
+    },
+  };
+}
+
 export async function createSession(input: CreateSessionInput): Promise<Result<{ sessionId: string }>> {
   const auth = getFirebaseAuth();
   const db = getFirebaseFirestore();
@@ -432,7 +474,12 @@ export async function createSession(input: CreateSessionInput): Promise<Result<{
     return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Judul, ruang, dan kelas wajib diisi.', retryable: false } };
   }
 
-  if (input.endsAt.getTime() <= input.startsAt.getTime()) {
+  const startTime = input.startsAt.getTime();
+  const endTime = input.endsAt.getTime();
+  if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) {
+    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Format tanggal atau jam tidak valid.', retryable: false } };
+  }
+  if (endTime <= startTime) {
     return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Waktu selesai harus sesudah waktu mulai.', retryable: false } };
   }
 
@@ -463,21 +510,20 @@ export async function createSession(input: CreateSessionInput): Promise<Result<{
         };
       }
 
-      const conflict = await findConflictingSession(room, input.startsAt, input.endsAt);
-      if (conflict) {
-        const fmtStart = conflict.startsAt.toTimeString().substring(0, 5);
-        const fmtEnd = conflict.endsAt.toTimeString().substring(0, 5);
+      const availability = await checkRoomAvailability(user, classId, room, input.startsAt, input.endsAt);
+      if (!availability.ok) return availability;
+      if (!availability.data) {
         return {
           ok: false,
           error: {
             code: 'CONFLICT',
-            message: `Ruangan "${room}" sudah digunakan oleh sesi "${conflict.title}" pada ${fmtStart}–${fmtEnd}. Pilih ruangan atau waktu lain.`,
+            message: `Ruangan "${room}" sudah digunakan pada waktu yang dipilih. Pilih ruangan atau waktu lain.`,
             retryable: false,
           },
         };
       }
 
-      if (input.startsAt.getTime() < Date.now()) {
+      if (startTime < Date.now()) {
         return {
           ok: false,
           error: {
@@ -831,42 +877,4 @@ export async function getStudentUsers(): Promise<Result<StudentUserItem[]>> {
       error: { code: 'NETWORK_ERROR', message: err.message, retryable: true },
     };
   }
-}
-
-async function findConflictingSession(
-  room: string,
-  startsAt: Date,
-  endsAt: Date,
-): Promise<{ title: string; startsAt: Date; endsAt: Date } | null> {
-  const db = getFirebaseFirestore();
-
-  // 1. Ambil semua sesi aktif di ruangan yang sama (lintas kelas & asisten)
-  const q = query(
-    collection(db, 'sessions'),
-    where('room', '==', room),
-    where('isArchived', '==', false),
-  );
-
-  const snapshot = await getDocs(q);
-
-  for (const docSnap of snapshot.docs) {
-    const data = docSnap.data();
-    const existingStart: Date = data.startsAt?.toDate?.() ?? new Date(0);
-    const existingEnd: Date = data.endsAt?.toDate?.() ?? new Date(0);
-
-    // Cek apakah ada irisan jam (overlap)
-    const isOverlap =
-      startsAt.getTime() < existingEnd.getTime() &&
-      existingStart.getTime() < endsAt.getTime();
-
-    if (isOverlap) {
-      return {
-        title: data.title ?? 'Sesi tanpa judul',
-        startsAt: existingStart,
-        endsAt: existingEnd,
-      };
-    }
-  }
-
-  return null;
 }

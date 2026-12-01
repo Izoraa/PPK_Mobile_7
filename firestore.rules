@@ -247,10 +247,8 @@ service cloud.firestore {
         isActiveMember(resource.data.classId)
         || exists(/databases/$(database)/documents/sessions/$(sessionId)/participations/$(request.auth.uid))
       ));
-      // Existing client-side room conflict checks query active sessions across classes.
       allow list: if isCoordinator()
-        || (hasRole('assistant') && (resource.data.isArchived == false
-          || classData(resource.data.classId).assistantId == request.auth.uid))
+        || (hasRole('assistant') && classData(resource.data.classId).assistantId == request.auth.uid)
         || (isStudent() && isActiveMember(resource.data.classId));
       allow create: if hasRole('assistant')
         && hasExactFields(request.resource.data, ['classId', 'assistantId', 'title', 'room', 'startsAt',
