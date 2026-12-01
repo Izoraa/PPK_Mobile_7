@@ -163,7 +163,7 @@ export default function EditSessionScreen() {
     setLoading(true);
     setSession(null);
     setTitle("");
-    setRoom("");
+    setLabId("");
     setTimeZone("Asia/Jakarta");
     setDateStr("");
     setStartTimeStr("");
@@ -181,8 +181,8 @@ export default function EditSessionScreen() {
       };
     }
 
-    if (!currentUser) {
-      setErrorMsg("Sesi login tidak tersedia. Silakan masuk kembali.");
+    if (currentUser?.role !== "assistant") {
+      setErrorMsg("Masuk sebagai Asprak untuk mengubah sesi.");
       setLoading(false);
       return () => {
         active = false;
@@ -201,12 +201,6 @@ export default function EditSessionScreen() {
         }
 
         const sess = toSessionDoc(snap.id, snap.data());
-
-        if (sess.assistantId !== currentUser.id) {
-          setAccessDenied(true);
-          setErrorMsg("Anda tidak memiliki akses untuk mengubah sesi ini.");
-          return;
-        }
 
         setSession(sess);
         setTitle(sess.title);
@@ -273,10 +267,9 @@ export default function EditSessionScreen() {
     if (
       !sessionId ||
       !session ||
-      !currentUser ||
+      currentUser?.role !== "assistant" ||
       accessDenied ||
       session.id !== sessionId ||
-      session.assistantId !== currentUser.id ||
       requiresRefresh
     ) {
       setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
@@ -363,10 +356,9 @@ export default function EditSessionScreen() {
     if (
       !sessionId ||
       !session ||
-      !currentUser ||
+      currentUser?.role !== "assistant" ||
       accessDenied ||
-      session.id !== sessionId ||
-      session.assistantId !== currentUser.id
+      session.id !== sessionId
     ) {
       setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
       return;
@@ -413,9 +405,8 @@ export default function EditSessionScreen() {
 
   if (
     accessDenied ||
-    !currentUser ||
-    session.id !== sessionId ||
-    session.assistantId !== currentUser.id
+    currentUser?.role !== "assistant" ||
+    session.id !== sessionId
   ) {
     return (
       <SafeAreaView
@@ -435,7 +426,7 @@ export default function EditSessionScreen() {
     );
   }
 
-  const isLocked = session.status !== "not_open";
+  const isLocked = session.isArchived || session.status !== "not_open";
 
   return (
     <SafeAreaView

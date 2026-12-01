@@ -128,11 +128,11 @@ export async function submitLeave(
       const membership = readDocument(membershipSnapshot);
       if (!classData) throw new LeaveSubmitError('NOT_FOUND');
       if (classData.isArchived === true) throw new LeaveSubmitError('CLASS_ARCHIVED');
-      if (classData.isArchived !== false || classData.assistantId !== assistantId) {
+      if (classData.isArchived !== false) {
         throw new LeaveSubmitError('SERVICE_UNAVAILABLE');
       }
       if (!membership || membership.classId !== classId || membership.studentId !== uid
-        || membership.isActive !== true || membership.assistantId !== assistantId) {
+        || membership.isActive !== true) {
         throw new LeaveSubmitError('NOT_ENROLLED');
       }
       if (membership.studentName !== userData.name

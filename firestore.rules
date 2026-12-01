@@ -234,10 +234,6 @@ service cloud.firestore {
           && data.startsAt is timestamp && data.endsAt is timestamp && data.startsAt < data.endsAt;
       }
 
-      function isSessionOwner() {
-        return isAssignedAssistant(resource.data.classId) && resource.data.assistantId == request.auth.uid;
-      }
-
       function validSessionUpdate() {
         let next = request.resource.data;
         let previous = resource.data;
@@ -269,7 +265,7 @@ service cloud.firestore {
         && request.resource.data.openedAt == null && request.resource.data.closedAt == null
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
         && validSessionDetails(request.resource.data);
-      allow update: if isSessionOwner() && validSessionUpdate();
+      allow update: if isAssignedAssistant(resource.data.classId) && validSessionUpdate();
 
       match /participations/{studentId} {
         function parentSession() {
@@ -295,9 +291,9 @@ service cloud.firestore {
             'studentNumber', 'kind', 'createdAt', 'updatedAt', 'reason', 'status',
             'reviewedBy', 'reviewedAt', 'reviewNote', 'ai'];
           return data.studentId == studentId && data.sessionId == sessionId && data.classId == session.classId
-            && data.assistantId == session.assistantId && session.assistantId == course.assistantId
+            && isDocumentId(data.assistantId) && data.assistantId == session.assistantId
             && membership.classId == session.classId && membership.studentId == studentId
-            && membership.assistantId == course.assistantId && membership.isActive == true
+            && membership.isActive == true
             && data.studentName == membership.studentName && data.studentNumber == membership.studentNumber
             && data.createdAt == request.time && data.updatedAt == request.time
             && session.isArchived == false && course.isArchived == false

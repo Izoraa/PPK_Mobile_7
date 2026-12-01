@@ -14,7 +14,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SessionAttendanceQr } from "@/features/attendance/components/SessionAttendanceQr";
 import { SessionLeaveReviewList } from "@/features/leave-review/components/SessionLeaveReviewList";
 import { subscribeSession, type SessionDoc } from "@/features/practicum";
-import { isAssistantOwner } from "@/features/practicum/assistantAccess";
 import type { AppErrorCode } from "@/types";
 import { AsyncState } from "../components/common/AsyncState";
 import { StatusBadge } from "../components/common/StatusBadge";
@@ -117,7 +116,6 @@ export default function SessionDetailScreen() {
     startTime: string;
     endTime: string;
     status: "not_open" | "open" | "closed";
-    assistantId: string;
   } | null = null;
 
   if (liveSession) {
@@ -148,13 +146,13 @@ export default function SessionDetailScreen() {
       startTime: startStr,
       endTime: endStr,
       status: liveSession.status,
-      assistantId: liveSession.assistantId,
     };
   }
 
   const session = currentUser.role === "assistant" && metadata.fromCache ? null : sessionData;
-  const canManageSession = session && status === "ready"
-    && isAssistantOwner(currentUser.role, currentUser.id, session.assistantId);
+  // A server-backed assistant session read is scoped to the current class assignment.
+  const canManageSession = currentUser.role === "assistant" && Boolean(session)
+    && status === "ready" && !liveSession?.isArchived && !metadata.hasPendingWrites;
 
   return (
     <SafeAreaView

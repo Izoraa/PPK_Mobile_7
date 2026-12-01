@@ -696,13 +696,21 @@ export async function archiveSession(sessionId: string): Promise<Result<void>> {
     }
 
     const current = snap.data();
-    if (current.assistantId !== user.uid) {
-      return { ok: false, error: { code: 'FORBIDDEN', message: 'Anda bukan pemilik sesi ini.', retryable: false } };
+    const course = typeof current.classId === 'string' && current.classId
+      ? await getDoc(doc(db, 'classes', current.classId))
+      : null;
+    if (!course?.exists() || course.data().assistantId !== user.uid) {
+      return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya Asprak yang ditugaskan pada kelas ini yang dapat mengarsipkan sesi.', retryable: false } };
     }
 
-    // S2-SRS-19: Open session must be closed first before archiving
-    if (current.status === 'open') {
-      return { ok: false, error: { code: 'CONFLICT', message: 'Sesi terbuka harus ditutup terlebih dahulu sebelum diarsipkan.', retryable: false } };
+    if (current.isArchived || current.status !== 'not_open') {
+      return { ok: false, error: { code: 'CONFLICT', message: 'Hanya sesi aktif yang belum dibuka yang dapat diarsipkan.', retryable: false } };
+    }
+    if (course.data().isArchived !== false) {
+      return { ok: false, error: { code: 'CLASS_ARCHIVED', message: 'Kelas sudah diarsipkan.', retryable: false } };
+    }
+    if (auth.currentUser !== user) {
+      return { ok: false, error: { code: 'UNAUTHENTICATED', message: getErrorMessage('UNAUTHENTICATED'), retryable: false } };
     }
 
     await updateDoc(sessionRef, {
@@ -711,8 +719,9 @@ export async function archiveSession(sessionId: string): Promise<Result<void>> {
     });
 
     return { ok: true, data: undefined };
-  } catch (err: any) {
-    return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message, retryable: true } };
+  } catch (error) {
+    const mapped = mapFirestoreReadError(error instanceof Error ? error : new Error());
+    return { ok: false, error: { ...mapped, message: getErrorMessage(mapped.code) } };
   }
 }
 
@@ -739,23 +748,29 @@ export async function closeSession(sessionId: string): Promise<Result<void>> {
   try {
     const sessionRef = doc(db, 'sessions', sessionId);
 
-    await runTransaction(db, async (txn) => {
+    return await runTransaction<Result<void>>(db, async (txn) => {
       const snap = await txn.get(sessionRef);
       if (!snap.exists()) {
-        throw new Error('NOT_FOUND: Sesi tidak ditemukan.');
+        return { ok: false, error: { code: 'NOT_FOUND', message: 'Sesi tidak ditemukan.', retryable: false } };
       }
 
       const data = snap.data();
-      if (data.assistantId !== user.uid) {
-        throw new Error('FORBIDDEN: Anda bukan pemilik sesi ini.');
+      const course = typeof data.classId === 'string' && data.classId
+        ? await txn.get(doc(db, 'classes', data.classId))
+        : null;
+      if (!course?.exists() || course.data().assistantId !== user.uid) {
+        return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya Asprak yang ditugaskan pada kelas ini yang dapat menutup sesi.', retryable: false } };
       }
 
       if (data.isArchived) {
-        throw new Error('SESSION_ARCHIVED: Sesi sudah diarsipkan.');
+        return { ok: false, error: { code: 'SESSION_ARCHIVED', message: 'Sesi sudah diarsipkan.', retryable: false } };
       }
 
       if (data.status !== 'open') {
-        throw new Error(`CONFLICT: Sesi tidak sedang dibuka (status: ${data.status}).`);
+        return { ok: false, error: { code: 'CONFLICT', message: 'Sesi harus berstatus terbuka untuk dapat ditutup.', retryable: false } };
+      }
+      if (auth.currentUser !== user) {
+        return { ok: false, error: { code: 'UNAUTHENTICATED', message: getErrorMessage('UNAUTHENTICATED'), retryable: false } };
       }
 
       txn.update(sessionRef, {
@@ -763,18 +778,11 @@ export async function closeSession(sessionId: string): Promise<Result<void>> {
         closedAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      return { ok: true, data: undefined };
     });
-
-    return { ok: true, data: undefined };
-  } catch (err: any) {
-    const msg = err.message || '';
-    if (msg.includes('FORBIDDEN')) {
-      return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya pemilik sesi yang dapat menutup sesi.', retryable: false } };
-    }
-    if (msg.includes('CONFLICT')) {
-      return { ok: false, error: { code: 'CONFLICT', message: 'Sesi harus berstatus terbuka untuk dapat ditutup.', retryable: false } };
-    }
-    return { ok: false, error: { code: 'NETWORK_ERROR', message: msg, retryable: true } };
+  } catch (error) {
+    const mapped = mapFirestoreReadError(error instanceof Error ? error : new Error());
+    return { ok: false, error: { ...mapped, message: getErrorMessage(mapped.code) } };
   }
 }
 

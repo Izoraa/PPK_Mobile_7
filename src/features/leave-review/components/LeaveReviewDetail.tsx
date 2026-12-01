@@ -36,7 +36,9 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
   const { currentUser } = useApp();
   if (!record) return null;
   const aiAvailable = record.ai.status === 'succeeded';
-  const canManage = currentUser?.role === 'assistant' && currentUser.id === record.assistantId;
+  const isAssistant = currentUser?.role === 'assistant';
+  const canDecide = isAssistant && record.status === 'pending';
+  const canClassify = isAssistant && currentUser.id === record.assistantId;
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -106,7 +108,7 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
                 <Text style={styles.metaError}>{failureMessage(record.ai.errorCode)}</Text>
               ) : null}
               {record.ai.classifiedAt ? <Text style={styles.meta}>Diklasifikasikan: {formatDate(record.ai.classifiedAt)}</Text> : null}
-              {canManage ? <ClassificationRetryButton
+              {canClassify ? <ClassificationRetryButton
                 sessionId={record.sessionId}
                 studentId={record.studentId}
                 ai={record.ai}
@@ -114,7 +116,7 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
               <AiSupportNotice />
             </View>
 
-            {canManage ? <LeaveReviewActions record={record} onError={onError} onSuccess={onSuccess} /> : null}
+            {canDecide ? <LeaveReviewActions record={record} onError={onError} onSuccess={onSuccess} /> : null}
           </ScrollView>
         </View>
       </View>
