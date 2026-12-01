@@ -15,10 +15,10 @@
 1. [Tentang Proyek](#1-tentang-proyek)
 2. [Identitas Anggota Kelompok](#2-identitas-anggota-kelompok)
 3. [Ringkasan Evolusi & Master Tabel SRS (Sprint 1 – Sprint 4)](#3-ringkasan-evolusi--master-tabel-srs-sprint-1--sprint-4)
-4. [Cara Reproduce & Menjalankan Proyek](#4-cara-reproduce--menjalankan-proyek)
+4. [Cara Reproduce & Menjalankan Proyek (Step-by-Step)](#4-cara-reproduce--menjalankan-proyek-step-by-step)
 5. [Arsitektur, Struktur Direktori & Dokumentasi Kontrak](#5-arsitektur-struktur-direktori--dokumentasi-kontrak)
 6. [Pengujian & Pemeriksaan Kualitas](#6-pengujian--pemeriksaan-kualitas)
-7. [Database Seeder & Data Uji (Tahap Akhir Sprint 4)](#7-database-seeder--data-uji-tahap-akhir-sprint-4)
+7. [Database Seeder & Data Uji](#7-database-seeder--data-uji)
 8. [Alur Kontribusi & Branching Git](#8-alur-kontribusi--branching-git)
 
 ---
@@ -176,14 +176,19 @@
 
 ---
 
-## 4. Cara Reproduce & Menjalankan Proyek
+## 4. Cara Reproduce & Menjalankan Proyek (Step-by-Step)
+
+Panduan berikut disusun berurutan agar tim maupun penguji (*assessor*) dapat mereplikasi **LabCheckIn** dari nol hingga siap diuji.
 
 ### Prasyarat
 * **Node.js** ≥ 20 & **npm** (proyek ini menggunakan `package-lock.json`, bukan `bun.lock`)
-* **Android Studio** (untuk emulator) atau **perangkat Android fisik** (wajib untuk pengujian kamera QR, GPS, dan push notification)
-* **Expo Dev Client** (aplikasi menggunakan modul native SDK 58 seperti `expo-camera`, `expo-location`, `expo-notifications`, `expo-crypto`, `react-native-webview`)
+* **Firebase Project** (Firebase Authentication Email/Password + Cloud Firestore) atau **Java JDK 11+** jika ingin menjalankan Firebase Emulator lokal
+* **Android Studio** (untuk emulator) atau **perangkat Android fisik** (wajib untuk pengujian kamera QR, GPS, peta offline Leaflet, dan push notification)
+* **Expo Dev Client** (aplikasi menggunakan modul native SDK 58 seperti `expo-camera`, `expo-location`, `expo-notifications`, `expo-crypto`, `react-native-webview`, dan custom plugin `withLeafletMapAssets`)
 
-### Langkah 1 — Clone & Install Dependensi
+---
+
+### Langkah 1 — Clone Repositori & Install Dependensi
 
 ```bash
 git clone https://github.com/Izoraa/PPK_Mobile_7.git
@@ -191,9 +196,23 @@ cd PPK_Mobile_7
 npm install
 ```
 
-### Langkah 2 — Konfigurasi Environment Lokal (`.env.local`)
+### Langkah 2 — Setup Firebase Project, Security Rules & Indexes
 
-Salin `.env.example` menjadi `.env.local` di root proyek, lalu isi dengan konfigurasi Firebase & endpoint API yang dibagikan secara internal kepada tim/penguji:
+*(Lewati langkah ini jika hanya menguji dengan Firebase Emulator lokal.)*
+
+1. Buka [Firebase Console](https://console.firebase.google.com/) dan buat (atau pilih) project Firebase.
+2. Aktifkan **Authentication → Sign-in method → Email/Password**.
+3. Buat **Cloud Firestore** database.
+4. Daftarkan aplikasi **Web** (untuk mengambil 4 nilai `EXPO_PUBLIC_FIREBASE_*`) dan aplikasi **Android** dengan package `com.izzatukhoirulfata.myapp`, lalu letakkan file `google-services.json` di root proyek.
+5. Deploy aturan keamanan dan composite indexes Firestore dari root proyek:
+   ```bash
+   npx firebase login
+   npx firebase deploy --only firestore:rules,firestore:indexes --project <firebase-project-id>
+   ```
+
+### Langkah 3 — Konfigurasi Environment Lokal (`.env.local`)
+
+Salin `.env.example` menjadi `.env.local` di root proyek, lalu isi konfigurasi Firebase & endpoint API:
 
 ```env
 EXPO_PUBLIC_FIREBASE_API_KEY=<firebase-web-api-key>
@@ -204,9 +223,27 @@ EXPO_PUBLIC_LABCHECKIN_API_URL=https://api.example.com
 EXPO_PUBLIC_LEAVE_AI_API_URL=https://leave-ai.example.workers.dev
 ```
 
-> ⚠️ **Keamanan Kredensial:** Jangan pernah menaruh `MIDTRANS_SERVER_KEY`, `AI_API_KEY`, atau file `firebase-adminsdk.json` di `.env.local` maupun repositori Git. Seluruh secret hanya disimpan di backend server & secret manager.
+> ⚠️ **Keamanan Kredensial:** Jangan pernah menaruh `MIDTRANS_SERVER_KEY`, `AI_API_KEY`, atau file `serviceAccountKey.json` di repositori Git. File `serviceAccountKey.json` dan `*-firebase-adminsdk-*.json` sudah di-ignore oleh `.gitignore`.
 
-### Langkah 3 — Menjalankan Aplikasi (Development)
+### Langkah 4 — Isi Database Awal Menggunakan Seeder
+
+Agar langsung tersedia akun **Koordinator (Aslab)**, **Asprak**, **Praktikan**, ruang lab (geotag), kelas, sesi (`open`/`not_open`/`closed`), izin + sentimen AI, serta denda (`unpaid` & `paid`):
+
+1. Cek preview data terlebih dahulu:
+   ```bash
+   npm run seed:dry-run
+   ```
+2. Jalankan seeder ke **Firebase Project** *(membutuhkan `GOOGLE_APPLICATION_CREDENTIALS=./serviceAccountKey.json` di `.env.local`)* atau **Firebase Emulator**:
+   ```bash
+   # Ke Firebase Project asli / staging
+   npm run seed
+
+   # Atau ke Firebase Emulator lokal (tanpa kredensial)
+   npm run seed:emulator
+   ```
+3. Lihat panduan langkah demi langkah, prasyarat, daftar akun demo, dan troubleshooting lengkap di **[`scripts/seeder/README.md`](scripts/seeder/README.md)**.
+
+### Langkah 5 — Menjalankan Aplikasi (Development)
 
 1. **Jalankan Metro Bundler (dengan *clear cache*):**
    ```bash
@@ -217,18 +254,22 @@ EXPO_PUBLIC_LEAVE_AI_API_URL=https://leave-ai.example.workers.dev
    npx expo start --dev-client --tunnel
    ```
 2. **Buka di Perangkat:**
-   * **Android (Dev Client APK):** Buka aplikasi dev client yang terpasang di HP lalu scan QR code dari terminal.
+   * **Android (Dev Client APK):** Buka aplikasi dev client yang terpasang di HP lalu scan QR code dari terminal. *(Jika belum punya APK dev client, bangun dulu lewat Langkah 6 atau `npx expo run:android`.)*
    * **Web (untuk pengujian multi-peran bersamaan di laptop):** Tekan tombol **`w`** pada terminal Metro untuk membuka `http://localhost:8081`.
+3. **Login dengan Akun Demo hasil Seeder** *(password semua akun: `Password123!`)*:
+   * **Koordinator (Aslab):** `koordinator@labcheckin.test`
+   * **Asprak:** `asprak1@labcheckin.test`
+   * **Praktikan:** `praktikan1@labcheckin.test` *(hadir & denda lunas)* / `praktikan2@labcheckin.test` *(denda belum bayar)* / `praktikan3@labcheckin.test` *(izin pending & approved)*
 
-### Langkah 4 — Build APK Menggunakan EAS Build
+### Langkah 6 — Build APK Menggunakan EAS Build
 
 Pastikan 6 variabel `EXPO_PUBLIC_*` sudah terdaftar di **EAS Environment Variables** dan **FCM V1 Service Account Key** sudah ter-upload di **EAS Credentials** sebelum melakukan build:
 
 ```bash
-# Development Client APK (untuk ngoding & hot reload)
+# Development Client APK (untuk ngoding & hot reload dengan npx expo start)
 npx eas-cli@latest build -p android --profile development
 
-# Preview APK Mandiri (untuk demo tanpa laptop)
+# Preview APK Mandiri (untuk demo/UAT tanpa laptop)
 npx eas-cli@latest build -p android --profile preview
 ```
 
@@ -249,7 +290,10 @@ PPK_Mobile_7/
 ├── docs/                       # Dokumentasi kontrak teknis, API, & arsip historis sprint
 │   └── sprints/                # Arsip kronologis Sprint 1–4 (user story, SRS, agreement)
 ├── plugins/                    # Custom Expo config plugin (withLeafletMapAssets)
-├── scripts/                    # Skrip utilitas (approve-assistant.ps1, reset-project.js)
+├── scripts/
+│   ├── seeder/                 # Database Seeder (seed.mjs, seed-data.mjs, README.md)
+│   ├── approve-assistant.ps1   # Skrip provisioning akun asisten
+│   └── reset-project.js        # Utilitas reset Expo
 ├── src/
 │   ├── app/                    # Expo Router screens & layouts ((auth), (tabs), (coordinator), (assistant), (student))
 │   ├── components/             # Komponen bersama (app-tabs, common/*, session/*)
@@ -308,16 +352,29 @@ npm run test:emulator
 
 ---
 
-## 7. Database Seeder & Data Uji (Tahap Akhir Sprint 4)
+## 7. Database Seeder & Data Uji
 
-> 🚧 **Status: Ditunda hingga akhir integrasi Sprint 4.**  
-> Skrip seeder database **sengaja disusun paling akhir setelah seluruh 4 programmer menyelesaikan merge ke `integration/sprint-4`** agar seluruh skema akhir koleksi Firestore (`users`, `laboratories` [ruang fisik & geotag], `classes` [course, `labId`, `gracePeriodMinutes`, `fineAmount`], `memberships`, `sessions`, `participations` + `ai.sentiment`, `fines`, dan `paymentTransactions`) sudah 100% stabil dan tidak perlu dirombak ulang.
+> ✅ **Status: Tersedia di [`scripts/seeder/`](scripts/seeder/README.md).**  
+> Skrip seeder otomatis dan *idempotent* untuk mengisi **Firebase Authentication** serta seluruh koleksi **Cloud Firestore** (`users`, `laboratories`, `classes`, `memberships`, `sessions`, `participations` + `ai.sentiment`, `fines`, `paymentTransactions`) tanpa dependensi eksternal.
 
-**Rencana Cakupan Seeder Final (`scripts/seed-demo-data.*`):**
-* [ ] Akun uji default untuk ketiga peran: **1 Aslab (`coordinator`)**, **2 Asprak (`assistant`)**, dan **3 Praktikan (`student`)** *(kredensial demo dicatat terpisah pada panduan UAT, tidak di-hardcode secret produksi)*.
-* [ ] 4 data ruang laboratorium fisik kanonik (`laboratories`) lengkap dengan `geotagId`, `geoPoint`, dan `radiusMeters`.
-* [ ] Sampel kelas (`classes` dengan `course`, `labId`, `gracePeriodMinutes`, & `fineAmount`), keanggotaan aktif, sesi `not_open` / `open` / `closed`, riwayat presensi (`on_time` & `late`), contoh tagihan denda (`unpaid` & `paid`), serta contoh pengajuan izin + hasil analisis sentimen AI.
-* [ ] 3 file contoh CSV bulk insert (Lab, Praktikan, Asprak) untuk demonstrasi cepat fitur *bulk insert* Aslab.
+```bash
+# Preview isi data dummy tanpa menulis ke database
+npm run seed:dry-run
+
+# Isi Firebase Emulator lokal (tanpa kredensial)
+npm run seed:emulator
+
+# Isi Firebase Project asli / staging (membutuhkan GOOGLE_APPLICATION_CREDENTIALS di .env.local)
+npm run seed
+```
+
+**Cakupan Data Dummy (`scripts/seeder/seed-data.mjs`):**
+* [x] **7 akun Auth & `users`:** 1 Aslab (`coordinator`), 2 Asprak aktif (`assistant`), 1 Asprak *pending* (demo approval), dan 3 Praktikan (`student`) dengan NIM 14 digit *(password demo: `Password123!`)*.
+* [x] **3 ruang lab (`laboratories`):** Lab A, Lab B, Lab C lengkap dengan `geotagId`, `geoPoint`, `radiusMeters`, & `capacity`.
+* [x] **2 kelas (`classes`), 5 `memberships`, & 5 `sessions`:** mencakup sesi `open` (langsung siap tes presensi QR), `not_open` (mendatang), dan `closed` (riwayat & denda).
+* [x] **5 `participations`, 2 `fines`, & 1 `paymentTransactions`:** mencakup hadir tepat waktu, hadir terlambat, izin `approved` (`excused_absence` + sentimen AI), izin `pending` (siap ditinjau Asprak), denda `unpaid` (siap tes Midtrans), serta denda `paid` + riwayat pembayaran.
+
+👉 **Panduan lengkap step-by-step, tabel akun demo, & troubleshooting:** **[`scripts/seeder/README.md`](scripts/seeder/README.md)**
 
 ---
 
