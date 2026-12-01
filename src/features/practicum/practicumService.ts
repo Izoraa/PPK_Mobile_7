@@ -2,11 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CryptoDigestAlgorithm, digestStringAsync, randomUUID } from 'expo-crypto';
 import type { User } from 'firebase/auth';
 import {
-  addDoc,
   collection,
   doc,
   getDoc,
-  getDocs,
   onSnapshot,
   query,
   runTransaction,
@@ -25,13 +23,9 @@ import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
 import { timestampToDate } from '@/utils/format';
 import type {
   ClassDoc,
-  CreateClassInput,
   CreateSessionInput,
-  MembershipDoc,
   Result,
   SessionDoc,
-  StudentUserItem,
-  UpdateClassInput,
   UpdateSessionInput,
   UpsertMembershipInput,
 } from './types';
@@ -51,20 +45,6 @@ function toClassDoc(id: string, data: Record<string, any>): ClassDoc {
   };
 }
 
-// Helper to map Firestore membership doc
-function toMembershipDoc(id: string, data: Record<string, any>): MembershipDoc {
-  return {
-    id,
-    classId: data.classId ?? '',
-    studentId: data.studentId ?? '',
-    assistantId: data.assistantId ?? '',
-    studentName: data.studentName ?? '',
-    studentNumber: data.studentNumber ?? '',
-    isActive: data.isActive ?? true,
-    createdAt: data.createdAt ?? null,
-    updatedAt: data.updatedAt ?? null,
-  };
-}
 
 function toSessionTimestamp(value: unknown): Timestamp | null {
   if (value instanceof Timestamp) return value;
@@ -103,117 +83,6 @@ export function toSessionDoc(id: string, data: DocumentData): SessionDoc {
 // S2-SRS-11, S2-SRS-12, S2-SRS-13, S2-SRS-14: CLASS OPERATIONS
 // -------------------------------------------------------------
 
-export async function createClass(input: CreateClassInput): Promise<Result<{ classId: string }>> {
-  const auth = getFirebaseAuth();
-  const db = getFirebaseFirestore();
-  const user = auth.currentUser;
-
-  if (!user) {
-    return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'User belum terautentikasi.', retryable: false } };
-  }
-
-  const name = input.name.trim();
-  const code = input.code.trim();
-  const course = input.course.trim();
-  const timeZone = (input.timeZone ?? 'Asia/Jakarta').trim();
-
-  if (!name || !code || !course) {
-    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Semua field kelas wajib diisi.', retryable: false } };
-  }
-
-  try {
-    const docRef = await addDoc(collection(db, 'classes'), {
-      name,
-      code,
-      course,
-      timeZone,
-      assistantId: user.uid,
-      isArchived: false,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    return { ok: true, data: { classId: docRef.id } };
-  } catch (err: any) {
-    return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message, retryable: true } };
-  }
-}
-
-export async function updateClass(classId: string, input: UpdateClassInput): Promise<Result<void>> {
-  const auth = getFirebaseAuth();
-  const db = getFirebaseFirestore();
-  const user = auth.currentUser;
-
-  if (!user) {
-    return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'User belum terautentikasi.', retryable: false } };
-  }
-
-  try {
-    const classRef = doc(db, 'classes', classId);
-    const snap = await getDoc(classRef);
-
-    if (!snap.exists()) {
-      return { ok: false, error: { code: 'NOT_FOUND', message: 'Kelas tidak ditemukan.', retryable: false } };
-    }
-
-    const current = snap.data();
-    if (current.assistantId !== user.uid) {
-      return { ok: false, error: { code: 'FORBIDDEN', message: 'Anda bukan pemilik kelas ini.', retryable: false } };
-    }
-
-    if (current.isArchived) {
-      return { ok: false, error: { code: 'CLASS_ARCHIVED', message: 'Kelas sudah diarsipkan.', retryable: false } };
-    }
-
-    const updates: Record<string, any> = { updatedAt: serverTimestamp() };
-    if (input.name !== undefined) updates.name = input.name.trim();
-    if (input.code !== undefined) updates.code = input.code.trim();
-    if (input.course !== undefined) updates.course = input.course.trim();
-    if (input.timeZone !== undefined) updates.timeZone = input.timeZone.trim();
-
-    await updateDoc(classRef, updates);
-    return { ok: true, data: undefined };
-  } catch (err: any) {
-    return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message, retryable: true } };
-  }
-}
-
-export async function archiveClass(classId: string): Promise<Result<void>> {
-  const auth = getFirebaseAuth();
-  const db = getFirebaseFirestore();
-  const user = auth.currentUser;
-
-  if (!user) {
-    return { ok: false, error: { code: 'UNAUTHENTICATED', message: 'User belum terautentikasi.', retryable: false } };
-  }
-
-  try {
-    const classRef = doc(db, 'classes', classId);
-    const snap = await getDoc(classRef);
-
-    if (!snap.exists()) {
-      return { ok: false, error: { code: 'NOT_FOUND', message: 'Kelas tidak ditemukan.', retryable: false } };
-    }
-
-    const current = snap.data();
-    if (current.assistantId !== user.uid) {
-      return { ok: false, error: { code: 'FORBIDDEN', message: 'Anda bukan pemilik kelas ini.', retryable: false } };
-    }
-
-    if (current.isArchived) {
-      return { ok: true, data: undefined };
-    }
-
-    await updateDoc(classRef, {
-      isArchived: true,
-      updatedAt: serverTimestamp(),
-    });
-
-    return { ok: true, data: undefined };
-  } catch (err: any) {
-    return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message, retryable: true } };
-  }
-}
 
 export function subscribeClasses(
   scope: { assistantId?: string; studentId?: string; includeArchived?: boolean },
@@ -388,32 +257,6 @@ export async function upsertMembership(input: UpsertMembershipInput): Promise<Re
   }
 }
 
-export function subscribeMembers(
-  classId: string,
-  onChange: (members: MembershipDoc[]) => void,
-  onError?: (err: Error) => void,
-  onMetadata?: (metadata: { fromCache: boolean; hasPendingWrites: boolean }) => void,
-): Unsubscribe {
-  const db = getFirebaseFirestore();
-  const q = query(collection(db, 'memberships'), where('classId', '==', classId));
-
-  return onSnapshot(
-    q,
-    { includeMetadataChanges: true },
-    (snapshot) => {
-      const list = snapshot.docs.map((docSnap) => toMembershipDoc(docSnap.id, docSnap.data()));
-      onChange(list);
-      onMetadata?.({
-        fromCache: snapshot.metadata.fromCache,
-        hasPendingWrites: snapshot.metadata.hasPendingWrites
-          || snapshot.docs.some((document) => document.metadata.hasPendingWrites),
-      });
-    },
-    (err) => {
-      if (onError) onError(err);
-    }
-  );
-}
 
 // -------------------------------------------------------------
 // S2-SRS-16, 17, 18, 19, 20: SESSION OPERATIONS
@@ -844,49 +687,4 @@ export function subscribeSession(
       if (onError) onError(err);
     }
   );
-}
-
-export async function getStudentUsers(): Promise<Result<StudentUserItem[]>> {
-  const auth = getFirebaseAuth();
-  const db = getFirebaseFirestore();
-
-  if (!auth.currentUser) {
-    return {
-      ok: false,
-      error: { code: 'UNAUTHENTICATED', message: 'Sesi berakhir.', retryable: false },
-    };
-  }
-
-  try {
-    // Query hanya user dengan role student
-    const q = query(
-      collection(db, 'users'),
-      where('role', '==', 'student')
-    );
-    const snapshot = await getDocs(q);
-
-    const students: StudentUserItem[] = [];
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data();
-      students.push({
-        uid: docSnap.id,
-        name: data.name || 'Tanpa Nama',
-        studentNumber: data.studentNumber || '-',
-        email: data.email || '',
-      });
-    });
-
-    // Urutkan berdasarkan NIM atau Nama secara alfabetis
-    students.sort((a, b) =>
-      (a.studentNumber || '').localeCompare(b.studentNumber || '') ||
-      a.name.localeCompare(b.name)
-    );
-
-    return { ok: true, data: students };
-  } catch (err: any) {
-    return {
-      ok: false,
-      error: { code: 'NETWORK_ERROR', message: err.message, retryable: true },
-    };
-  }
 }

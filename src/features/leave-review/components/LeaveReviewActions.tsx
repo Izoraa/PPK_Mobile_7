@@ -8,6 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { approveLeave, rejectLeave } from '../service';
@@ -128,7 +129,7 @@ export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewAc
       />
 
       <Modal visible={rejectVisible} transparent animationType="fade" onRequestClose={() => setRejectVisible(false)}>
-        <View style={styles.backdrop}>
+        <SafeAreaView style={styles.backdrop}>
           <View style={styles.dialog}>
             <Text style={styles.title}>Tolak Pengajuan Izin?</Text>
             <Text style={styles.message}>Masukkan alasan penolakan untuk praktikan (5–500 karakter).</Text>
@@ -153,7 +154,7 @@ export function LeaveReviewActions({ record, onSuccess, onError }: LeaveReviewAc
               </Pressable>
             </View>
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </>
   );

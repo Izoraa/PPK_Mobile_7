@@ -1,4 +1,5 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { leaveAiStatusLabels, type LeaveReviewMetadata, type LeaveReviewRecord } from '../types';
 import { colors, radius, spacing, shadows } from '@/theme';
@@ -41,7 +42,7 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <SafeAreaView style={styles.backdrop}>
         <Pressable style={styles.dismissArea} onPress={onClose} />
         <View style={styles.sheet}>
           <View style={styles.handleBar} />
@@ -119,7 +120,7 @@ export function LeaveReviewDetail({ record, metadata, onClose, onSuccess, onErro
             {canDecide ? <LeaveReviewActions record={record} onError={onError} onSuccess={onSuccess} /> : null}
           </ScrollView>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }

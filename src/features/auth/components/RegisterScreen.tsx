@@ -184,7 +184,7 @@ export default function RegisterScreen() {
   const isRegistrationForm = step.kind === 'credentials' || step.kind === 'profile';
 
   return (
-    <SafeAreaView edges={['top']} style={styles.screen}>
+    <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView
         style={styles.body}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

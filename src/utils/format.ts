@@ -28,3 +28,10 @@ export const formatDate = (yyyyMmDd: string) =>
     month: 'long',
     year: 'numeric',
   });
+
+export function formatSessionDateTime(value: unknown): string {
+  const date = timestampToDate(value);
+  return date?.toLocaleString('id-ID', {
+    weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  }) ?? 'Jadwal belum tersedia';
+}

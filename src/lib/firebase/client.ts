@@ -5,11 +5,6 @@ import {
   getFirestore,
   type Firestore,
 } from 'firebase/firestore';
-import {
-  connectFunctionsEmulator,
-  getFunctions,
-  type Functions,
-} from 'firebase/functions';
 
 import { getPlatformAuth } from './auth';
 
@@ -50,16 +45,5 @@ export function getFirebaseFirestore(): Firestore {
   return db;
 }
 
-let firebaseFunctions: Functions | null = null;
-
-export function getFirebaseFunctions(): Functions {
-  if (firebaseFunctions) return firebaseFunctions;
-  const region = process.env.EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION?.trim() || 'us-central1';
-  const functions = getFunctions(getFirebaseApp(), region);
-  const emulatorHost = process.env.EXPO_PUBLIC_FIREBASE_EMULATOR_HOST?.trim();
-  if (emulatorHost) connectFunctionsEmulator(functions, emulatorHost, 5001);
-  firebaseFunctions = functions;
-  return firebaseFunctions;
-}
 
 let firebaseAuth: Auth | null = null;

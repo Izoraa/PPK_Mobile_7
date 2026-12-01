@@ -67,6 +67,10 @@ export function supportsPushNotifications(): boolean {
   return (Platform.OS === 'android' || Platform.OS === 'ios') && Device.isDevice;
 }
 
+export function allowsPushNotifications(settings: Notifications.NotificationPermissionsStatus): boolean {
+  return settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+}
+
 async function flushDeviceDetaches(): Promise<void> {
   const baseUrl = getLabCheckInApiBaseUrl();
   if (!baseUrl) return;
@@ -123,12 +127,9 @@ async function requestNotificationPermissions(): Promise<boolean> {
     });
   }
 
-  const allowsNotifications = (settings: Notifications.NotificationPermissionsStatus) =>
-    settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
-
   const settings = await Notifications.getPermissionsAsync();
-  return allowsNotifications(settings)
-    || (settings.canAskAgain && allowsNotifications(await Notifications.requestPermissionsAsync()));
+  return allowsPushNotifications(settings)
+    || (settings.canAskAgain && allowsPushNotifications(await Notifications.requestPermissionsAsync()));
 }
 
 function inactiveRegistration(): Result<never> {

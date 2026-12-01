@@ -65,19 +65,6 @@ export interface SessionDoc {
   updatedAt: Timestamp | null;
 }
 
-export interface CreateClassInput {
-  name: string;
-  code: string;
-  course: string;
-  timeZone?: string;
-}
-
-export interface UpdateClassInput {
-  name?: string;
-  code?: string;
-  course?: string;
-  timeZone?: string;
-}
 
 export interface UpsertMembershipInput {
   classId: string;

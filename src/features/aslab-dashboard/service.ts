@@ -1,8 +1,12 @@
 import {
+  Bytes,
   collection,
+  endBefore,
   onSnapshot,
   orderBy,
   query,
+  startAt,
+  Timestamp,
   where,
   type DocumentData,
   type FirestoreError,
@@ -22,6 +26,7 @@ import type {
   DashboardSession,
   DashboardSnapshot,
   DashboardSource,
+  JakartaPeriodBounds,
 } from './types';
 
 const EMPTY_SNAPSHOT: DashboardSnapshot = {
@@ -137,23 +142,53 @@ function mapPaymentTransaction(id: string, data: DocumentData): DashboardPayment
   };
 }
 
-function listen<T>(
-  source: DashboardSource,
-  target: Query<DocumentData>,
-  mapper: (id: string, data: DocumentData) => T,
-  onData: (source: DashboardSource, data: T[]) => void,
-  onFailure: (source: DashboardSource, error: FirestoreError) => void,
+function dateQueries(
+  target: Query<DocumentData>, field: string, start: Date, end?: Date,
+): Query<DocumentData>[] {
+  const timestamp = query(target, where(field, '>=', Timestamp.fromDate(start)),
+    ...(end ? [where(field, '<', Timestamp.fromDate(end))] : []));
+  const milliseconds = query(target, where(field, '>=', start.getTime()),
+    ...(end ? [where(field, '<', end.getTime())] : []));
+  // Firestore sorts strings between the empty string and the first possible bytes value.
+  // Parse legacy text locally because its formats do not share one chronological string ordering.
+  const legacyText = query(target, orderBy(field), startAt(''), endBefore(Bytes.fromUint8Array(new Uint8Array(0))));
+  return [timestamp, milliseconds, legacyText];
+}
+
+function listen<T extends { id: string }>(
+  targets: Query<DocumentData>[],
+  mapper: (id: string, data: DocumentData) => T | null,
+  onData: (data: T[]) => void,
+  onFailure: (error: FirestoreError) => void,
 ): Unsubscribe {
-  return onSnapshot(
-    target,
-    { includeMetadataChanges: true },
-    (snapshot) => onData(source, snapshot.docs.map((item) => mapper(item.id, item.data()))),
-    (error) => onFailure(source, error),
-  );
+  const parts = new Map<number, T[]>();
+  const stops: Unsubscribe[] = [];
+  let failed = false;
+  function fail(error: FirestoreError) {
+    failed = true;
+    onFailure(error);
+  }
+  try {
+    targets.forEach((target, index) => {
+      stops.push(onSnapshot(target, { includeMetadataChanges: true }, (snapshot) => {
+        if (failed) return;
+        const records = snapshot.docs.map((item) => mapper(item.id, item.data()));
+        parts.set(index, records.filter((record): record is T => record !== null));
+        if (parts.size !== targets.length) return;
+        const merged = [...new Map([...parts.values()].flat().map((record) => [record.id, record])).values()];
+        if (targets.length > 1) merged.sort((a, b) => a.id === b.id ? 0 : a.id < b.id ? -1 : 1);
+        onData(merged);
+      }, fail));
+    });
+  } catch (error) {
+    fail(error as FirestoreError);
+  }
+  return () => stops.forEach((stop) => stop());
 }
 
 export function subscribeAslabDashboard(
   onChange: (snapshot: DashboardSnapshot) => void,
+  bounds?: JakartaPeriodBounds,
 ): Unsubscribe {
   const db = getFirebaseFirestore();
   const state: DashboardSnapshot = {
@@ -189,16 +224,28 @@ export function subscribeAslabDashboard(
     emit();
   };
 
-  const targets: Array<[DashboardSource, Query<DocumentData>, (id: string, data: DocumentData) => unknown]> = [
-    ['laboratories', query(collection(db, 'laboratories'), orderBy('name', 'asc')), mapLaboratory],
-    ['classes', query(collection(db, 'classes'), where('isArchived', '==', false)), mapClass],
-    ['sessions', query(collection(db, 'sessions'), where('isArchived', '==', false)), mapSession],
-    ['memberships', query(collection(db, 'memberships'), where('isActive', '==', true)), mapMembership],
+  const sessions = query(collection(db, 'sessions'), where('isArchived', '==', false));
+  const scheduleQueries = bounds ? [
+    ...dateQueries(query(sessions, where('status', '==', 'closed')), 'startsAt', bounds.start, bounds.end),
+    ...dateQueries(query(sessions, where('status', '==', 'not_open')), 'startsAt', bounds.start),
+    query(sessions, where('status', '==', 'open')),
+  ] : [sessions];
+  function readSchedule(id: string, data: DocumentData) {
+    const session = mapSession(id, data);
+    if (!bounds || session.status === 'open') return session;
+    const start = timestampToDate(session.startsAt);
+    return start && start >= bounds.start && (session.status !== 'closed' || start < bounds.end) ? session : null;
+  }
+  const targets: Array<[DashboardSource, Query<DocumentData>[], (id: string, data: DocumentData) => { id: string } | null]> = [
+    ['laboratories', [query(collection(db, 'laboratories'), orderBy('name', 'asc'))], mapLaboratory],
+    ['classes', [query(collection(db, 'classes'), where('isArchived', '==', false))], mapClass],
+    ['sessions', scheduleQueries, readSchedule],
+    ['memberships', [query(collection(db, 'memberships'), where('isActive', '==', true))], mapMembership],
   ];
 
   for (const [source, target, mapper] of targets) {
     try {
-      unsubscribers.push(listen(source, target, mapper, onData, onFailure));
+      unsubscribers.push(listen(target, mapper, (records) => onData(source, records), (error) => onFailure(source, error)));
     } catch (error) {
       onFailure(source, error as FirestoreError);
     }
@@ -227,6 +274,7 @@ function financeSourceError(error: FirestoreError) {
 
 export function subscribeAslabFinance(
   onChange: (snapshot: DashboardFinanceSnapshot) => void,
+  bounds: JakartaPeriodBounds,
 ): Unsubscribe {
   const db = getFirebaseFirestore();
   const state: DashboardFinanceSnapshot = {
@@ -242,37 +290,26 @@ export function subscribeAslabFinance(
     sourceErrors: { ...state.sourceErrors },
   });
 
-  const listen = <T,>(
+  const listenFinance = <T extends { id: string; createdAt: unknown }>(
     source: 'fines' | 'paymentTransactions',
     mapper: (id: string, data: DocumentData) => T,
     onData: (data: T[]) => void,
   ) => {
-    try {
-      unsubscribers.push(onSnapshot(
-        collection(db, source),
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          onData(snapshot.docs.map((item) => mapper(item.id, item.data())));
-          state.sourceStatus[source] = 'ready';
-          delete state.sourceErrors[source];
-          emit();
-        },
-        (error) => {
-          const mapped = financeSourceError(error);
-          state.sourceStatus[source] = mapped.status;
-          state.sourceErrors[source] = mapped.message;
-          emit();
-        },
-      ));
-    } catch (error) {
-      const mapped = financeSourceError(error as FirestoreError);
+    unsubscribers.push(listen(dateQueries(collection(db, source), 'createdAt', bounds.start, bounds.end), mapper, (records) => {
+      onData(filterFinanceRecordsByPeriod(records, bounds));
+      state.sourceStatus[source] = 'ready';
+      delete state.sourceErrors[source];
+      emit();
+    }, (error) => {
+      const mapped = financeSourceError(error);
       state.sourceStatus[source] = mapped.status;
       state.sourceErrors[source] = mapped.message;
-    }
+      emit();
+    }));
   };
 
-  listen('fines', mapFine, (data) => { state.fines = data; });
-  listen('paymentTransactions', mapPaymentTransaction, (data) => { state.paymentTransactions = data; });
+  listenFinance('fines', mapFine, (data) => { state.fines = data; });
+  listenFinance('paymentTransactions', mapPaymentTransaction, (data) => { state.paymentTransactions = data; });
   emit();
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
 }

@@ -21,7 +21,8 @@ import { AttendanceList } from "../components/session/AttendanceList";
 import { SessionControl } from "../components/session/SessionControl";
 import { useApp } from "../state/AppContext";
 import { colors, radius, spacing, shadows } from "../theme";
-import { formatDate } from "../utils/format";
+import { mapFirestoreReadError } from "../utils/errors";
+import { formatDate, timestampToDate } from "../utils/format";
 import { StudentSessionActions } from "./StudentSessionActions";
 
 export default function SessionDetailScreen() {
@@ -81,15 +82,7 @@ export default function SessionDetailScreen() {
       },
       (loadError) => {
         setLiveSession(null);
-        const code = "code" in loadError ? String(loadError.code) : "";
-        const mapped =
-          code === "permission-denied"
-            ? { code: "FORBIDDEN" as const, retryable: false }
-            : code === "unauthenticated"
-              ? { code: "UNAUTHENTICATED" as const, retryable: false }
-              : code === "unavailable" || code === "deadline-exceeded"
-                ? { code: "NETWORK_ERROR" as const, retryable: true }
-                : { code: "SERVICE_UNAVAILABLE" as const, retryable: true };
+        const mapped = mapFirestoreReadError(loadError);
         setError(mapped);
         setListenerErrorMessage(
           mapped.code === "FORBIDDEN"
@@ -122,16 +115,16 @@ export default function SessionDetailScreen() {
     let dateStr = "-";
     let startStr = "-";
     let endStr = "-";
-    if (liveSession.startsAt?.toDate) {
-      const s = liveSession.startsAt.toDate();
+    const s = timestampToDate(liveSession.startsAt);
+    if (s) {
       dateStr = s.toISOString().split("T")[0];
       startStr = s.toLocaleTimeString("id-ID", {
         hour: "2-digit",
         minute: "2-digit",
       });
     }
-    if (liveSession.endsAt?.toDate) {
-      const e = liveSession.endsAt.toDate();
+    const e = timestampToDate(liveSession.endsAt);
+    if (e) {
       endStr = e.toLocaleTimeString("id-ID", {
         hour: "2-digit",
         minute: "2-digit",
@@ -171,7 +164,7 @@ export default function SessionDetailScreen() {
             <TouchableOpacity
               style={styles.editButton}
               onPress={() =>
-                router.push(`/(assistant)/sessions/${session.id}/edit` as any)
+                router.push({ pathname: "/(assistant)/sessions/[sessionId]/edit", params: { sessionId: session.id } })
               }
               activeOpacity={0.8}
             >
@@ -275,7 +268,7 @@ export default function SessionDetailScreen() {
                     transparent={true}
                     onRequestClose={() => setShowAttendanceModal(false)}
                   >
-                    <View style={styles.sheetBackdrop}>
+                    <SafeAreaView style={styles.sheetBackdrop}>
                       <Pressable
                         style={styles.sheetDismissArea}
                         onPress={() => setShowAttendanceModal(false)}
@@ -297,7 +290,7 @@ export default function SessionDetailScreen() {
                           <AttendanceList sessionId={session.id} hideSummary />
                         </View>
                       </View>
-                    </View>
+                    </SafeAreaView>
                   </Modal>
 
                   {/* 4. Bottom Sheet: Daftar Pengajuan Izin */}
@@ -307,7 +300,7 @@ export default function SessionDetailScreen() {
                     transparent={true}
                     onRequestClose={() => setShowLeaveModal(false)}
                   >
-                    <View style={styles.sheetBackdrop}>
+                    <SafeAreaView style={styles.sheetBackdrop}>
                       <Pressable
                         style={styles.sheetDismissArea}
                         onPress={() => setShowLeaveModal(false)}
@@ -332,7 +325,7 @@ export default function SessionDetailScreen() {
                           <SessionLeaveReviewList sessionId={session.id} />
                         </ScrollView>
                       </View>
-                    </View>
+                    </SafeAreaView>
                   </Modal>
                 </>
               )}

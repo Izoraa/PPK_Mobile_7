@@ -22,6 +22,7 @@ import { AsyncState } from '@/components/common/AsyncState';
 import EmptyState from '@/components/common/EmptyState';
 import type { AppErrorCode } from '@/types';
 import { mapFirestoreReadError } from '@/utils/errors';
+import { formatSessionDateTime } from '@/utils/format';
 
 export default function StudentClassDetailScreen() {
   const router = useRouter();
@@ -186,7 +187,7 @@ export default function StudentClassDetailScreen() {
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.sessionCard}
-            onPress={() => router.push(`/(student)/sessions/${item.id}` as any)}
+            onPress={() => router.push({ pathname: '/(student)/sessions/[sessionId]', params: { sessionId: item.id } })}
             activeOpacity={0.7}
           >
             <View style={styles.sessionCardHeader}>
@@ -195,13 +196,7 @@ export default function StudentClassDetailScreen() {
             </View>
             <Text style={styles.sessionRoom}>Ruang: {item.room}</Text>
             <Text style={styles.sessionTime}>
-              {item.startsAt?.toDate().toLocaleString('id-ID', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-              }) ?? 'Jadwal belum tersedia'}
+              {formatSessionDateTime(item.startsAt)}
             </Text>
             <View style={styles.sessionCardFooter}>
               <Text style={styles.sessionHint}>

@@ -9,7 +9,7 @@ import { mergePaymentAttemptStatus, subscribePaymentStatus, type PaymentAttemptS
 import type { PaymentStatusCheck } from '@/features/payments/usePaymentStatusChecks';
 import { colors, radius, spacing } from '@/theme';
 
-import type { StudentFine } from '../studentFinesService';
+import type { createFineSessionReader, FineSession, StudentFine } from '../studentFinesService';
 
 type Props = {
   fine: StudentFine;
@@ -20,6 +20,7 @@ type Props = {
   creating: boolean;
   checkoutBusy: boolean;
   fromCache: boolean;
+  readSession: ReturnType<typeof createFineSessionReader>;
   check: PaymentStatusCheck | undefined;
   onPay: () => void;
   onOpenCheckout: (payment: PaymentCheckout) => void;
@@ -33,8 +34,8 @@ const fineStatusLabels: Record<StudentFine['status'], string> = {
   failed: 'Pembayaran gagal',
 };
 
-function formatFineDate(fine: StudentFine): string {
-  const sessionDate = fine.session?.startsAt;
+function formatFineDate(fine: StudentFine, session: FineSession | null): string {
+  const sessionDate = session?.startsAt;
   if (sessionDate) return sessionDate.toLocaleDateString('id-ID', { dateStyle: 'long' });
   if (fine.createdAt) {
     return `Tagihan dibuat ${fine.createdAt.toLocaleDateString('id-ID', { dateStyle: 'long' })}`;
@@ -44,10 +45,19 @@ function formatFineDate(fine: StudentFine): string {
 
 export function StudentFineCard({
   fine, studentId, orderId, checkoutLink, checkoutError, creating, checkoutBusy, fromCache,
-  check, onPay, onOpenCheckout, onCheckStatus,
+  check, readSession, onPay, onOpenCheckout, onCheckStatus,
 }: Props) {
   const [snapshotStatus, setSnapshotStatus] = useState<PaymentAttemptStatus>();
+  const [session, setSession] = useState<FineSession | null>(null);
   const fineId = fine.id;
+  const { sessionId } = fine;
+
+  useEffect(() => {
+    if (fromCache) return;
+    let active = true;
+    void readSession(sessionId).then((details) => { if (active) setSession(details); });
+    return () => { active = false; };
+  }, [fromCache, readSession, sessionId]);
 
   useEffect(() => {
     if (!orderId) return;
@@ -66,8 +76,8 @@ export function StudentFineCard({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.sessionTitle}>{fine.sessionTitle ?? fine.session?.title ?? 'Judul sesi tidak tersedia'}</Text>
-      <Text style={styles.body}>{formatFineDate(fine)}</Text>
+      <Text style={styles.sessionTitle}>{fine.sessionTitle ?? session?.title ?? 'Judul sesi tidak tersedia'}</Text>
+      <Text style={styles.body}>{formatFineDate(fine, session)}</Text>
       <Text style={styles.body}>Terlambat {fine.lateMinutes} menit</Text>
       <Text style={styles.amount}>{formatRupiah(fine.amount)}</Text>
       <Text style={styles.label}>Status tagihan</Text>

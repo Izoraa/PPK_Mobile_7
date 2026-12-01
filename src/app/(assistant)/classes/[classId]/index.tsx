@@ -24,6 +24,7 @@ import EmptyState from '@/components/common/EmptyState';
 import { useApp } from '@/state/AppContext';
 import type { AppErrorCode } from '@/types';
 import { mapFirestoreReadError } from '@/utils/errors';
+import { formatSessionDateTime } from '@/utils/format';
 
 export default function AssistantClassDetailScreen() {
   const router = useRouter();
@@ -170,7 +171,7 @@ export default function AssistantClassDetailScreen() {
         >
           <View />
         </AsyncState>
-        <TouchableOpacity onPress={() => router.replace('/' as any)} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.replace('/')} style={styles.backButton}>
           <Text style={styles.backText}>← Kembali ke Jadwal</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -180,7 +181,7 @@ export default function AssistantClassDetailScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.replace('/' as any)} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.replace('/')} style={styles.backButton}>
           <Text style={styles.backText}>← Semua Kelas</Text>
         </TouchableOpacity>
         <View style={styles.titleRow}>
@@ -200,7 +201,7 @@ export default function AssistantClassDetailScreen() {
         <View style={styles.actionsRow}>
           <TouchableOpacity
             style={styles.actionPrimaryBtn}
-            onPress={() => router.push(`/(assistant)/classes/${classId}/sessions/new` as any)}
+            onPress={() => router.push({ pathname: '/(assistant)/classes/[classId]/sessions/new', params: { classId } })}
             activeOpacity={0.8}
           >
             <Text style={styles.actionPrimaryText}>+ Sesi</Text>
@@ -218,7 +219,7 @@ export default function AssistantClassDetailScreen() {
         renderItem={({ item }) => (
           <TouchableOpacity
             style={styles.sessionCard}
-            onPress={() => router.push(`/(assistant)/assistant/sessions/${item.id}` as any)}
+            onPress={() => router.push({ pathname: '/(assistant)/assistant/sessions/[sessionId]', params: { sessionId: item.id } })}
             activeOpacity={0.7}
           >
             <View style={styles.sessionCardHeader}>
@@ -227,13 +228,7 @@ export default function AssistantClassDetailScreen() {
             </View>
             <Text style={styles.sessionRoom}>Ruang: {item.room}</Text>
             <Text style={styles.sessionTime}>
-              {item.startsAt?.toDate().toLocaleString('id-ID', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-              }) ?? 'Jadwal belum tersedia'}
+              {formatSessionDateTime(item.startsAt)}
             </Text>
           </TouchableOpacity>
         )}

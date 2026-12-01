@@ -119,7 +119,7 @@ export default function AttendanceScreen() {
         transparent
         animationType="slide"
         onRequestClose={() => setSelectedSession(null)}>
-        <View style={styles.modalBackdrop}>
+        <SafeAreaView style={styles.modalBackdrop}>
           <View style={styles.bottomSheet}>
             {selectedSession && (
               <>
@@ -152,7 +152,7 @@ export default function AttendanceScreen() {
               </>
             )}
           </View>
-        </View>
+        </SafeAreaView>
       </Modal>
     </ThemedView>
   );

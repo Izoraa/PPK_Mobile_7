@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { subscribeAslabDashboard, subscribeAslabFinance } from './service';
-import type { DashboardFinanceSnapshot, DashboardSnapshot } from './types';
+import type { DashboardFinanceSnapshot, DashboardSnapshot, JakartaPeriodBounds } from './types';
 
 const INITIAL: DashboardSnapshot = {
   laboratories: [],
@@ -24,44 +24,50 @@ const INITIAL_FINANCE: DashboardFinanceSnapshot = {
   sourceErrors: {},
 };
 
-export function useAslabDashboard() {
-  const [snapshot, setSnapshot] = useState<DashboardSnapshot>(INITIAL);
+export function useAslabDashboard({ start, end }: JakartaPeriodBounds) {
+  const [result, setResult] = useState<{ key: string; snapshot: DashboardSnapshot }>();
   const [attempt, setAttempt] = useState(0);
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+  const key = `${startMs}:${endMs}:${attempt}`;
 
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeAslabDashboard((next) => {
-      if (active) setSnapshot(next);
-    });
+      if (active) setResult({ key, snapshot: next });
+    }, { start: new Date(startMs), end: new Date(endMs) });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [attempt]);
+  }, [endMs, key, startMs]);
 
   return {
-    snapshot,
+    snapshot: result?.key === key ? result.snapshot : INITIAL,
     retry: () => setAttempt((value) => value + 1),
   };
 }
 
-export function useAslabFinance() {
-  const [snapshot, setSnapshot] = useState<DashboardFinanceSnapshot>(INITIAL_FINANCE);
+export function useAslabFinance({ start, end }: JakartaPeriodBounds) {
+  const [result, setResult] = useState<{ key: string; snapshot: DashboardFinanceSnapshot }>();
   const [attempt, setAttempt] = useState(0);
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+  const key = `${startMs}:${endMs}:${attempt}`;
 
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeAslabFinance((next) => {
-      if (active) setSnapshot(next);
-    });
+      if (active) setResult({ key, snapshot: next });
+    }, { start: new Date(startMs), end: new Date(endMs) });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [attempt]);
+  }, [endMs, key, startMs]);
 
   return {
-    snapshot,
+    snapshot: result?.key === key ? result.snapshot : INITIAL_FINANCE,
     retry: () => setAttempt((value) => value + 1),
   };
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ActivityIndicator, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
 import { useApp } from '@/state/AppContext';
@@ -214,7 +214,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
   }
 
   return (
-    <View style={[styles.screen, embedded && styles.embeddedScreen]}>
+    <SafeAreaView edges={embedded ? [] : ['top', 'left', 'right']} style={[styles.screen, embedded && styles.embeddedScreen]}>
       <View style={styles.header}>
         <Text style={styles.heading}>Peta Laboratorium</Text>
         <Text style={styles.subheading}>
@@ -340,44 +340,46 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
       </View>
 
       <Modal visible={fullscreen} animationType="fade" onRequestClose={() => setFullscreen(false)} statusBarTranslucent>
-        <View style={styles.fullscreenScreen}>
-          <View style={styles.fullscreenHeader}>
-            <Text style={styles.fullscreenTitle}>Peta Laboratorium</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Tutup peta layar penuh" onPress={() => setFullscreen(false)} style={styles.fullscreenCloseButton}>
-              <Text style={styles.fullscreenCloseText}>×</Text>
-            </Pressable>
-          </View>
-          {fullscreenTileFailed ? (
-            <InlineNotice
-              message="Peta dasar gagal dimuat. Periksa koneksi internet."
-              actionLabel="Muat ulang peta"
-              onAction={() => retryMap(true)}
-            />
-          ) : null}
-          <View style={styles.fullscreenMapFrame}>
-            <WebView<{}>
-              {...mapWebViewProps}
-              ref={fullscreenWebViewRef}
-              style={styles.map}
-              nestedScrollEnabled
-              javaScriptEnabled
-              cacheEnabled
-              cacheMode="LOAD_DEFAULT"
-              userAgent={MAP_USER_AGENT}
-              onMessage={(event) => handleMapMessage(event, true)}
-              onLoadStart={() => setFullscreenMapReady(false)}
-              onError={() => setFullscreenTileFailed(true)}
-              onHttpError={() => setFullscreenTileFailed(true)}
-              accessibilityLabel="Peta interaktif OpenStreetMap layar penuh"
-            />
-            {!fullscreenMapReady && !fullscreenTileFailed ? (
-              <View style={styles.mapLoading} pointerEvents="none">
-                <ActivityIndicator color={colors.primary} />
-                <Text style={styles.mutedText}>Menyiapkan petaâ€¦</Text>
-              </View>
+        <SafeAreaProvider>
+          <SafeAreaView style={styles.fullscreenScreen}>
+            <View style={styles.fullscreenHeader}>
+              <Text style={styles.fullscreenTitle}>Peta Laboratorium</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Tutup peta layar penuh" onPress={() => setFullscreen(false)} style={styles.fullscreenCloseButton}>
+                <Text style={styles.fullscreenCloseText}>×</Text>
+              </Pressable>
+            </View>
+            {fullscreenTileFailed ? (
+              <InlineNotice
+                message="Peta dasar gagal dimuat. Periksa koneksi internet."
+                actionLabel="Muat ulang peta"
+                onAction={() => retryMap(true)}
+              />
             ) : null}
-          </View>
-        </View>
+            <View style={styles.fullscreenMapFrame}>
+              <WebView<{}>
+                {...mapWebViewProps}
+                ref={fullscreenWebViewRef}
+                style={styles.map}
+                nestedScrollEnabled
+                javaScriptEnabled
+                cacheEnabled
+                cacheMode="LOAD_DEFAULT"
+                userAgent={MAP_USER_AGENT}
+                onMessage={(event) => handleMapMessage(event, true)}
+                onLoadStart={() => setFullscreenMapReady(false)}
+                onError={() => setFullscreenTileFailed(true)}
+                onHttpError={() => setFullscreenTileFailed(true)}
+                accessibilityLabel="Peta interaktif OpenStreetMap layar penuh"
+              />
+              {!fullscreenMapReady && !fullscreenTileFailed ? (
+                <View style={styles.mapLoading} pointerEvents="none">
+                  <ActivityIndicator color={colors.primary} />
+                  <Text style={styles.mutedText}>Menyiapkan petaâ€¦</Text>
+                </View>
+              ) : null}
+            </View>
+          </SafeAreaView>
+        </SafeAreaProvider>
       </Modal>
 
       {selectedPoint ? (
@@ -426,7 +428,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
           <Text style={styles.mutedText}>Pilih marker untuk melihat detail lokasi dan aktivitas.</Text>
         </View>
       )}
-    </View>
+    </SafeAreaView>
   );
 }
 

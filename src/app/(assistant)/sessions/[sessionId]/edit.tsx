@@ -29,6 +29,7 @@ import {
   updateSession,
   type SessionDoc,
 } from "@/features/practicum";
+import { SessionTimeField } from "@/features/practicum/components/SessionTimeField";
 import { getFirebaseFirestore } from "@/lib/firebase/client";
 import { useApp } from "@/state/AppContext";
 import { colors, radius, spacing } from "@/theme";
@@ -49,88 +50,6 @@ function parseLocalDate(value: string) {
   return year && month && day ? new Date(year, month - 1, day, 12) : new Date();
 }
 
-type TimeFieldProps = {
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-  minHour: number;
-  maxHour: number;
-  lastHourOnlyZeroMinutes?: boolean;
-};
-
-function TimeField({
-  value,
-  onChange,
-  disabled,
-  minHour,
-  maxHour,
-  lastHourOnlyZeroMinutes = false,
-}: TimeFieldProps) {
-  const [rawHour = "", rawMinute = ""] = value.split(":");
-
-  const hours = Array.from({ length: maxHour - minHour + 1 }, (_, index) =>
-    String(minHour + index).padStart(2, "0"),
-  );
-
-  const allMinutes = Array.from({ length: 60 }, (_, index) =>
-    String(index).padStart(2, "0"),
-  );
-
-  const selectedHour = hours.includes(rawHour) ? rawHour : hours[0];
-
-  const minutes =
-    lastHourOnlyZeroMinutes && Number(selectedHour) === maxHour
-      ? ["00"]
-      : allMinutes;
-
-  const selectedMinute = minutes.includes(rawMinute) ? rawMinute : "00";
-
-  return (
-    <View style={styles.timeInputRow}>
-      <Picker
-        selectedValue={selectedHour}
-        enabled={!disabled}
-        style={[
-          styles.input,
-          styles.timeSegment,
-          disabled && styles.disabledInput,
-        ]}
-        onValueChange={(value) => {
-          const nextHour = String(value);
-          const nextMinute =
-            lastHourOnlyZeroMinutes && Number(nextHour) === maxHour
-              ? "00"
-              : selectedMinute;
-
-          onChange(`${nextHour}:${nextMinute}`);
-        }}
-      >
-        {hours.map((hour) => (
-          <Picker.Item key={hour} label={hour} value={hour} />
-        ))}
-      </Picker>
-
-      <Text style={styles.timeSeparator}>:</Text>
-
-      <Picker
-        selectedValue={selectedMinute}
-        enabled={!disabled}
-        style={[
-          styles.input,
-          styles.timeSegment,
-          disabled && styles.disabledInput,
-        ]}
-        onValueChange={(value) => {
-          onChange(`${selectedHour}:${String(value)}`);
-        }}
-      >
-        {minutes.map((minute) => (
-          <Picker.Item key={minute} label={minute} value={minute} />
-        ))}
-      </Picker>
-    </View>
-  );
-}
 
 export default function EditSessionScreen() {
   const router = useRouter();
@@ -524,24 +443,21 @@ export default function EditSessionScreen() {
           <View style={styles.row}>
             <View style={[styles.formGroup, styles.flex1]}>
               <Text style={styles.label}>Jam Mulai (HH:mm)</Text>
-              <TimeField
+              <SessionTimeField
+                label="Jam Mulai"
                 value={startTimeStr}
                 onChange={setStartTimeStr}
                 disabled={isLocked}
-                minHour={7}
-                maxHour={19}
               />
             </View>
 
             <View style={[styles.formGroup, styles.flex1]}>
               <Text style={styles.label}>Jam Selesai (HH:mm)</Text>
-              <TimeField
+              <SessionTimeField
+                label="Jam Selesai"
                 value={endTimeStr}
                 onChange={setEndTimeStr}
                 disabled={isLocked}
-                minHour={8}
-                maxHour={21}
-                lastHourOnlyZeroMinutes
               />
             </View>
           </View>
@@ -739,19 +655,5 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: "center",
     marginTop: spacing.xs,
-  },
-  timeInputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  timeSegment: {
-    width: 72,
-    textAlign: "center",
-  },
-  timeSeparator: {
-    color: colors.text,
-    fontSize: 18,
-    fontWeight: "600",
   },
 });
