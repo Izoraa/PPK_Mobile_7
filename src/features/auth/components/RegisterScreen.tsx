@@ -357,12 +357,16 @@ export default function RegisterScreen() {
                 accessibilityState={{ busy: isSubmitting, disabled: isSubmitting }}
                 disabled={isSubmitting}
                 onPress={submitRegistration}
-                style={({ pressed }) => [styles.submitButton, pressed && !isSubmitting && styles.pressed]}
+                style={({ pressed }) => [styles.submitButton, (pressed || isSubmitting) && styles.inactiveButton]}
               >
-                {isSubmitting && <ActivityIndicator color={colors.onPrimary} />}
-                <Text style={[styles.submitLabel, fontsLoaded && styles.interMedium]}>
-                  {isSubmitting ? 'Memproses…' : step.kind === 'credentials' ? 'Daftar' : profileSubmitLabel}
-                </Text>
+                {({ pressed }) => (
+                  <>
+                    {isSubmitting && <ActivityIndicator color={colors.disabledText} />}
+                    <Text style={[styles.submitLabel, fontsLoaded && styles.interMedium, (pressed || isSubmitting) && styles.inactiveLabel]}>
+                      {isSubmitting ? 'Memproses…' : step.kind === 'credentials' ? 'Daftar' : profileSubmitLabel}
+                    </Text>
+                  </>
+                )}
               </Pressable>
             )}
 
@@ -444,7 +448,8 @@ const useStyles = createThemedStyles((colors) => ({
     gap: spacing.sm,
   },
   submitLabel: { ...typography.control, color: colors.onPrimary, textAlign: 'center', flexShrink: 1 },
-  pressed: { opacity: 0.85 },
+  inactiveButton: { backgroundColor: colors.disabledBg },
+  inactiveLabel: { color: colors.disabledText },
   backLink: {
     ...typography.body,
     minHeight: dimensions.touchTarget,

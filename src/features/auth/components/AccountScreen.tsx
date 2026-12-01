@@ -222,13 +222,23 @@ export default function AccountScreen() {
           onPress={() => setShowLogoutConfirmation(true)}
           style={({ pressed }) => [
             styles.logoutButton,
-            pressed && !isSigningOut && styles.pressed,
+            (pressed || isSigningOut) && styles.inactiveButton,
           ]}
         >
-          {isSigningOut && <ActivityIndicator color={colors.dangerText} />}
-          <Text style={[styles.logoutLabel, fontsLoaded && styles.interMedium]}>
-            {isSigningOut ? "Sedang keluar..." : "Keluar dari akun"}
-          </Text>
+          {({ pressed }) => (
+            <>
+              {isSigningOut && <ActivityIndicator color={colors.disabledText} />}
+              <Text
+                style={[
+                  styles.logoutLabel,
+                  fontsLoaded && styles.interMedium,
+                  (pressed || isSigningOut) && styles.inactiveLabel,
+                ]}
+              >
+                {isSigningOut ? "Sedang keluar..." : "Keluar dari akun"}
+              </Text>
+            </>
+          )}
         </Pressable>
       </ScrollView>
       <TabBarDivider />
@@ -354,7 +364,8 @@ const useStyles = createThemedStyles((colors) => ({
     textAlign: "center",
     flexShrink: 1,
   },
-  pressed: { opacity: 0.8 },
+  inactiveButton: { backgroundColor: colors.disabledBg, borderColor: colors.border },
+  inactiveLabel: { color: colors.disabledText },
   settingsAction: {
     minHeight: dimensions.touchTarget,
     justifyContent: "center",

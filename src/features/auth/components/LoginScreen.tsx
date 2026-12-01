@@ -209,12 +209,16 @@ export default function LoginScreen() {
               accessibilityState={{ busy: isSubmitting, disabled: isSubmitting }}
               disabled={isSubmitting}
               onPress={submitLogin}
-              style={({ pressed }) => [styles.submitButton, pressed && !isSubmitting && styles.pressed]}
+              style={({ pressed }) => [styles.submitButton, (pressed || isSubmitting) && styles.inactiveButton]}
             >
-              {isSubmitting && <ActivityIndicator color={colors.accent} />}
-              <Text style={[styles.submitLabel, fontsLoaded && styles.interMedium]}>
-                {isSubmitting ? 'Memeriksa akun' : 'Masuk'}
-              </Text>
+              {({ pressed }) => (
+                <>
+                  {isSubmitting && <ActivityIndicator color={colors.disabledText} />}
+                  <Text style={[styles.submitLabel, fontsLoaded && styles.interMedium, (pressed || isSubmitting) && styles.inactiveLabel]}>
+                    {isSubmitting ? 'Memeriksa akun' : 'Masuk'}
+                  </Text>
+                </>
+              )}
             </Pressable>
 
             {profileNotice === 'assistantPending' && (
@@ -306,7 +310,8 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: radius.sm,
     padding: spacing.md,
   },
-  pressed: { opacity: 0.82 },
+  inactiveButton: { backgroundColor: colors.disabledBg },
+  inactiveLabel: { color: colors.disabledText },
   link: {
     ...typography.control,
     minHeight: dimensions.touchTarget,

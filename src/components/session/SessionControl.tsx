@@ -236,14 +236,18 @@ export function SessionControl({
 }
 
 const useStyles = createThemedStyles((colors) => ({
-  container: { ...panelStyle(colors), padding: spacing.lg, marginBottom: spacing.md },
+  container: {
+    ...panelStyle(colors),
+    padding: spacing.lg,
+    gap: spacing.md,
+    marginVertical: spacing.md,
+  },
   headerRow: {
     flexWrap: 'wrap',
-    gap: spacing.xs,
+    gap: spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.sm,
   },
   header: { ...typography.sectionTitle, color: colors.text },
   roleTag: {
@@ -327,7 +331,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderWidth: 1,
     borderRadius: radius.md,
     padding: spacing.md,
-    marginBottom: spacing.sm,
   },
   errorText: {
     color: colors.dangerText,

@@ -335,7 +335,9 @@ export default function ScheduleScreen() {
           <Text accessibilityRole="header" style={styles.title}>
             {currentUser.name}
           </Text>
-          <Text style={styles.userName}>{currentUser.studentNumber}</Text>
+          <Text style={styles.userName}>
+            {currentUser.role === "assistant" ? "Asisten Praktikum" : currentUser.studentNumber}
+          </Text>
         </View>
       </View>
 
