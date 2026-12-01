@@ -37,7 +37,7 @@ Mengembalikan UID pengguna yang sudah terautentikasi. Permintaan hanya memerluka
 
 ### POST /api/v1/attendance/qr/issue
 
-Menerbitkan QR untuk asisten yang memiliki sesi dan kelas tersebut. Sesi dan kelas harus aktif, dengan status sesi `open`.
+Menerbitkan QR untuk Asprak yang saat ini ditugaskan pada kelas sesi. Sesi dan kelas harus aktif, dengan status sesi `open`.
 
 **Permintaan** dengan header `Authorization` dan `Content-Type: application/json`. Isi JSON hanya memuat `sessionId` bertipe `string`, sesuai ID dokumen sesi di Firestore.
 
@@ -61,7 +61,7 @@ Ketiga properti respons bertipe `string`. Gunakan nilai `qrPayload` langsung seb
 
 Memeriksa QR dan kelayakan mahasiswa dalam satu transaksi baca saja di Firestore. QR harus cocok dengan sesi yang diminta, sesuai dengan token aktif, dan belum kedaluwarsa menurut waktu server Firestore.
 
-API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` dan `requestedRole` bernilai `student`. Sesi dan kelas harus ada dan aktif, sesi harus berstatus `open`, dan keduanya harus memiliki asisten yang sama. Keanggotaan kelas harus aktif serta cocok dengan UID mahasiswa, kelas, dan asisten sesi.
+API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` dan `requestedRole` bernilai `student`. Sesi dan kelas harus ada dan aktif, dan sesi harus berstatus `open`. Keanggotaan `memberships/{classId}_{studentId}` harus aktif serta cocok dengan UID dan kelas.
 
 **Permintaan** dengan header `Authorization` dan `Content-Type: application/json`. Kirim tepat dua properti bertipe `string`. Ambil `sessionId` dari halaman presensi dan kirim teks mentah hasil pemindaian kamera sebagai `qrPayload`.
 
@@ -116,7 +116,7 @@ Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Uni
 
 Expo membuat sesi melalui `POST /api/v1/sessions` dengan bearer Firebase dan JSON `{ classId, labId, title, timeZone, startsAt, endsAt, requestId }`. Waktu awal dan akhir memakai UTC ISO 8601 dengan milidetik. Express memeriksa kelas dan lab, menyalin kebijakan presensi, serta memeriksa bentrok dan menyimpan sesi dalam satu transaksi. Respons sukses adalah `200 { ok: true, data: { sessionId } }`. Saat hasil belum diketahui, ulangi dengan data dan ID permintaan yang sama. Expo menyimpan ID sebelum mengirim, dan Express mengembalikan ID sesi yang sama untuk pengulangan tersebut. Bentrok jadwal menghasilkan `409 CONFLICT`.
 
-Expo membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}` atau mengubah jadwal melalui `PATCH /api/v1/sessions/:sessionId/schedule`. Untuk perubahan laboratorium, Expo mengirim `labId`. Express mengambil label ruangan dari dokumen laboratorium. Field jadwal lain adalah `title`, `timeZone`, `startsAt` dan `endsAt`. Kedua operasi memakai bearer Firebase, hanya berlaku pada sesi aktif berstatus `not_open`, dan dapat menghasilkan job notifikasi dalam transaksi yang sama. `notification.queuedJobs` menghitung job yang dibuat. Penutupan sesi memakai alur Firestore yang sudah ada. Lihat [kontrak notifikasi](push-notifications.md#events-routing-and-delivery).
+Expo membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}` atau mengubah jadwal melalui `PATCH /api/v1/sessions/:sessionId/schedule`. Untuk perubahan laboratorium, Expo mengirim `labId`. Express mengambil label ruangan dari dokumen laboratorium. Field jadwal lain adalah `title`, `timeZone`, `startsAt` dan `endsAt`. Kedua operasi memakai bearer Firebase dan berlaku pada sesi aktif berstatus `not_open` untuk Asprak yang saat ini ditugaskan. Transaksi yang membuka sesi atau mengubah jadwal menyimpan satu event notifikasi. `notification.queuedJobs` menghitung event yang tersimpan. Worker menentukan penerima dan membuat job per penerima secara asinkron. Penutupan sesi memakai alur Firestore yang sudah ada. [Kontrak notifikasi](push-notifications.md#events-routing-and-delivery)
 
 ### Pembayaran denda
 
@@ -127,6 +127,8 @@ Expo membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}` at
 | `POST /api/v1/payments/midtrans-webhook` | Callback dari Midtrans yang diverifikasi oleh Express | `200` dengan `{ ok: true }` setelah penanganan yang berhasil. |
 
 `amount` adalah bilangan bulat dalam IDR. Aplikasi memakai status dari Express dan Firestore sebagai dasar konfirmasi pembayaran. Handler webhook mencocokkan jumlah pembayaran dan memverifikasi status ke Midtrans.
+
+Jika checkout sebelumnya masih mungkin dibayar, Express dapat mengembalikan `409 PAYMENT_PENDING` saat membuat checkout pengganti. Aplikasi memuat ulang status pembayaran yang sudah dikenal. Jika ada dua pembayaran sukses untuk denda yang sama, Express mempertahankan pembayaran sukses pertama dan menandai transaksi duplikat untuk rekonsiliasi.
 
 ## Respons galat
 
@@ -149,7 +151,7 @@ Gunakan status HTTP dan `error.code` untuk menentukan tindakan di aplikasi.
 | 400  | `QR_SESSION_MISMATCH`                                 | QR berasal dari sesi lain.                                                                                        |
 | 401  | `UNAUTHENTICATED`                                     | ID token tidak dikirim atau ditolak.                                                                              |
 | 403  | `FORBIDDEN`                                           | Pengguna tidak berwenang menerbitkan QR atau profilnya tidak memenuhi syarat sebagai mahasiswa untuk validasi QR. |
-| 403  | `NOT_ENROLLED`                                        | Keanggotaan kelas tidak ditemukan, tidak aktif, atau tidak cocok dengan UID mahasiswa, kelas, atau asisten sesi.  |
+| 403  | `NOT_ENROLLED`                                        | Keanggotaan kelas tidak ditemukan, tidak aktif, atau tidak cocok dengan UID dan kelas.                           |
 | 403  | `OUTSIDE_GEOFENCE`                                    | Posisi perangkat berada di luar radius lab.                                                                        |
 | 404  | `NOT_FOUND`                                           | Rute, sesi, atau kelas tidak ditemukan.                                                                           |
 | 409  | `SESSION_NOT_OPEN`, `SESSION_CLOSED`                  | Sesi belum dibuka atau sudah ditutup.                                                                             |
@@ -158,9 +160,9 @@ Gunakan status HTTP dan `error.code` untuk menentukan tindakan di aplikasi.
 | 410  | `QR_EXPIRED`                                          | Masa berlaku QR telah habis.                                                                                      |
 | 413  | `PAYLOAD_TOO_LARGE`                                   | Isi JSON melebihi 16 KiB.                                                                                         |
 | 415  | `UNSUPPORTED_MEDIA_TYPE`, `UNSUPPORTED_ENCODING`      | Tipe konten atau encoding tidak didukung.                                                                         |
-| 422  | `LOCATION_UNAVAILABLE`                                | Lokasi perangkat wajib disertakan untuk check-in.                                                                 |
+| 422  | `LOCATION_UNAVAILABLE`                                | Waktu pengambilan lokasi hilang saat diwajibkan, lokasi terlalu lama, waktu perangkat terlalu maju, atau akurasi tidak memenuhi batas. |
 | 429  | `RATE_LIMITED`                                        | Batas permintaan tercapai. Periksa header `Retry-After`.                                                          |
-| 500  | `INTERNAL_ERROR`                                      | Terjadi galat pada server, misalnya data asisten sesi dan kelas tidak konsisten.                                  |
+| 500  | `INTERNAL_ERROR`                                      | Terjadi galat pada server, misalnya referensi kelas pada dokumen sesi tidak valid.                                 |
 | 503  | `SERVICE_UNAVAILABLE`                                 | Verifikasi Firebase Auth, verifikasi lokasi check-in, atau konfirmasi waktu presensi sedang tidak tersedia.       |
 
 Rute `/api/v1` dibatasi 120 permintaan per menit per IP yang dilihat API.

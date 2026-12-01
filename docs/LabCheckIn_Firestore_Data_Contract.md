@@ -22,7 +22,7 @@
 
 ## Implementasi yang terlihat di source
 
-Ringkasan ini berasal dari perubahan Expo Phase 2 dan Express `249d67f`. Bagian usulan Sprint 3 berikutnya dipertahankan sebagai riwayat desain. Status data dan aturan pada proyek yang sudah dideploy belum diverifikasi.
+Ringkasan ini mengikuti source Expo dan Express `b312790`. Bagian usulan Sprint 3 berikutnya dipertahankan sebagai riwayat desain. Status data dan aturan pada proyek yang sudah dideploy belum diverifikasi.
 
 | Area | Path dan perilaku saat ini |
 | --- | --- |
@@ -31,8 +31,9 @@ Ringkasan ini berasal dari perubahan Expo Phase 2 dan Express `249d67f`. Bagian 
 | Presensi dan izin | Keduanya memakai `sessions/{sessionId}/participations/{studentId}`. Check-in membuat `kind: attendance` atau mencatat presensi pada izin ditolak yang memenuhi syarat tanpa mengganti `kind: leave`. Izin yang masih menunggu atau disetujui menghalangi check-in. Riwayat presensi memakai `studentId` dan urutan `createdAt` menurun, lalu membedakan jenis hasil di klien. |
 | Denda | `fines/{sessionId}_{studentId}` menyimpan `amount` dalam IDR, `status`, `orderId`, `lateMinutes` dan referensi lab/sesi/kelas. Keterlambatan memakai `gracePeriodMinutes` dan `fineAmount` dari sesi, dengan nilai kelas untuk sesi lama yang belum menyimpannya. Presensi terlambat, denda, dan job notifikasi dicatat secara atomik. |
 | Pembayaran | `paymentTransactions/{orderId}` menyimpan `fineId`, `amount`, `currency`, `status`, dan referensi terkait. Express memeriksa status pembayaran dengan Midtrans dan menulis status denda serta transaksi. Respons checkout atau kembalinya browser ke aplikasi tidak membuktikan pembayaran selesai. |
-| Registrasi dan outbox | `deviceTokens` dan `notificationJobs` dikelola Express. Worker menangani notifikasi sesi, keputusan izin, denda dan status pembayaran. [Panduan push](push-notifications.md) |
-| AI izin | Hasil tersimpan dibaca dari `participations.ai`. [Kontrak AI klien dan status adapter](ai-api-contract.md) |
+| Penugasan Asprak | Akses dan operasi aktif mengikuti `classes/{classId}.assistantId`. Nilai `assistantId` pada sesi dan partisipasi tetap merekam penugasan saat dokumen dibuat. Praktikan memakai keanggotaan kelas aktif untuk operasi presensi dan izin. |
+| Registrasi dan outbox | Express mengelola `deviceTokens`, `sessionNotificationEvents`, dan `notificationJobs`. Registrasi baru menyimpan hash kredensial detachment dan `expiresAt` untuk lease tujuh hari. Pembukaan sesi dan perubahan jadwal menyimpan satu event. Worker membuat job per penerima dari snapshot keanggotaan pada waktu commit. [Panduan push](push-notifications.md) |
+| AI izin | Expo meminta analisis kepada `cloudflare/leave-ai` setelah penyimpanan izin dikonfirmasi. Worker menyimpan status dan hasil pada `sessions/{sessionId}/participations/{studentId}.ai`. Keputusan Asprak mengikuti alur peninjauan izin. [Kontrak AI](ai-api-contract.md) |
 
 ## 2. Proposed logical relationships
 

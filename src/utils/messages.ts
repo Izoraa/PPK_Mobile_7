@@ -7,9 +7,6 @@ export const CHECK_IN_ERROR_MESSAGES: Record<CheckInError, string> = {
   NOT_A_STUDENT: 'Hanya praktikan yang dapat melakukan presensi.',
 };
 
-export const CHECK_IN_SUCCESS_MESSAGE = (time: string) =>
-  `Presensi berhasil dicatat pukul ${time}.`;
-
 export const CONFIRM_OPEN_SESSION = {
   title: 'Buka sesi?',
   message: 'Setelah dibuka, praktikan dapat melakukan presensi.',

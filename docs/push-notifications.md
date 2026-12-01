@@ -53,13 +53,13 @@ All three event families carry uppercase `data.eventType`, `data.sessionId`, and
 
 | Events | Extra routing fields | Mobile behavior |
 | --- | --- | --- |
-| `SESSION_OPENED`, `SCHEDULE_CHANGED` | `classId` | An in-app tap opens the session detail for an eligible signed-in role. Cold-start recovery awaits a recipient binding in the push payload. |
+| `SESSION_OPENED`, `SCHEDULE_CHANGED` | `classId`, `recipientKey` | Live and cold-start taps open student session detail after Firebase restoration, navigation readiness, and a recipient match. Older alerts without a key retain live handling only. |
 | `LEAVE_APPROVED`, `LEAVE_REJECTED` | `leaveId`, the hex SHA-256 digest of the participation path | A tap opens the signed-in student's leave detail after auth recovery, navigation readiness, and a recipient match. This opaque ID differs from the encoded review route argument. |
 | `FINE_CREATED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED` | `fineId` and, for payment results, `orderId` | The app checks the fine ID against the signed-in student, then opens fines or payment history. A tap does not report settlement status. |
 
-### Session cold-start handoff
+### Session notification routing
 
-Proposed additive Express field for session alerts only, pending implementation and contract confirmation. Send `recipientKey` as the lowercase SHA-256 hex digest of UTF-8 `JSON.stringify([eventType, sessionId, timestamp, recipientUid])` using the existing job recipient UID. Preserve all current fields. This scope ties the new value to an event and recipient without adding the raw UID to the message. Expo can recompute the value after Firebase restores a student account. Firestore authorization still governs the destination data. Release the additive server payload before enabling Expo recovery. Older clients can ignore the field. Older pending session alerts without it retain the existing in-app behavior.
+Express sets `recipientKey` to the lowercase SHA-256 hex digest of UTF-8 `JSON.stringify([eventType, sessionId, timestamp, recipientUid])` using the job recipient UID. Expo recomputes it for the restored student and skips navigation when the key, timestamp or account does not match. Firestore rules still authorize access to the session. Roll out the Express payload before relying on cold-start navigation. Older clients can ignore the additive field. [Expo notification response handling](https://docs.expo.dev/versions/v58.0.0/sdk/notifications/) · [Expo SDK 58 Crypto](https://docs.expo.dev/versions/v58.0.0/sdk/crypto/)
 
 ## Expo configuration
 

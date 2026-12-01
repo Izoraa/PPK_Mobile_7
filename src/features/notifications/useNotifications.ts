@@ -33,27 +33,32 @@ if (Platform.OS !== 'web') {
   }
 }
 
-type NotificationTap = {
+type NotificationReference = {
   identifier: string;
   sessionId: string;
-} & (
+};
+
+type PendingNotification = NotificationReference & (
   | { kind: 'payment'; fineId: string; path: '/(student)/payments' | '/(student)/payments/history' }
   | { kind: 'leave'; leaveId: string }
-  | { kind: 'session' }
+  | { kind: 'session'; eventType: 'SESSION_OPENED' | 'SCHEDULE_CHANGED'; timestamp: number; recipientKey: string }
 );
 
-type PendingNotification = Exclude<NotificationTap, { kind: 'session' }>;
+type NotificationTap = PendingNotification | (NotificationReference & { kind: 'legacy-session' });
 
 function readNotificationTap(response: Notifications.NotificationResponse | null): NotificationTap | null {
   if (response?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
 
   const { identifier, content } = response.notification.request;
-  const { eventType, sessionId, leaveId, fineId, orderId } = content.data ?? {};
+  const { eventType, sessionId, leaveId, fineId, orderId, timestamp, recipientKey } = content.data ?? {};
   if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.includes('/')
     || sessionId === '.' || sessionId === '..') return null;
 
   if (eventType === 'SESSION_OPENED' || eventType === 'SCHEDULE_CHANGED') {
-    return { kind: 'session', identifier, sessionId };
+    if (recipientKey === undefined) return { kind: 'legacy-session', identifier, sessionId };
+    if (typeof recipientKey !== 'string' || !/^[a-f0-9]{64}$/.test(recipientKey)
+      || typeof timestamp !== 'number' || !Number.isSafeInteger(timestamp) || timestamp <= 0) return null;
+    return { kind: 'session', identifier, sessionId, eventType, timestamp, recipientKey };
   }
   if (eventType === 'LEAVE_APPROVED' || eventType === 'LEAVE_REJECTED') {
     return typeof leaveId === 'string' && /^[a-f0-9]{64}$/.test(leaveId)
@@ -165,10 +170,10 @@ export function useNotifications() {
     let processing: PendingNotification | null = null;
 
     function routeIsReady() {
-      const route = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
+      const root = navigation.isReady() ? navigation.getRootState() : undefined;
       // The auth screen can still be redirecting after identity restoration.
-      const routeName = (route as { name?: string } | undefined)?.name;
-      return Boolean(routeName && !routeName.startsWith('(auth)/'));
+      const routeName = root?.routes[root.index]?.name;
+      return Boolean(routeName && routeName !== '(auth)' && !routeName.startsWith('(auth)/'));
     }
 
     function consumeNotification(identifier: string) {
@@ -201,6 +206,14 @@ export function useNotifications() {
             if (tap.leaveId === leaveId) {
               path = { pathname: '/(student)/leaves/[sessionId]', params: { sessionId: tap.sessionId } };
             }
+          } else if (tap.kind === 'session') {
+            const recipientKey = await digestStringAsync(
+              CryptoDigestAlgorithm.SHA256,
+              JSON.stringify([tap.eventType, tap.sessionId, tap.timestamp, currentUser.id]),
+            );
+            if (tap.recipientKey === recipientKey) {
+              path = { pathname: '/(student)/sessions/[sessionId]', params: { sessionId: tap.sessionId } };
+            }
           }
         }
 
@@ -223,7 +236,7 @@ export function useNotifications() {
     const responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
       const tap = readNotificationTap(response);
       if (!tap || handledNotificationId.current === tap.identifier) return;
-      if (tap.kind !== 'session') {
+      if (tap.kind !== 'legacy-session') {
         rememberNotification(tap);
         return;
       }
@@ -232,7 +245,7 @@ export function useNotifications() {
         if (!currentUser || restoring || !routeIsReady() || getFirebaseAuth().currentUser?.uid !== currentUser.id) return;
         if (currentUser.role !== 'assistant' && currentUser.role !== 'student') return;
 
-        // Session push payloads have no account binding. Only handle the existing live action.
+        // Session pushes sent before recipient keys were added still support live taps.
         router.push({
           pathname: currentUser.role === 'assistant'
             ? '/(assistant)/assistant/sessions/[sessionId]'
@@ -249,7 +262,7 @@ export function useNotifications() {
 
     try {
       const tap = readNotificationTap(Notifications.getLastNotificationResponse());
-      if (tap && tap.kind !== 'session') rememberNotification(tap);
+      if (tap && tap.kind !== 'legacy-session') rememberNotification(tap);
       else void openPendingNotification();
     } catch (err) {
       console.error('Error reading the initial notification response:', err);
