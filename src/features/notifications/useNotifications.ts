@@ -1,13 +1,13 @@
-import { useEffect, useRef } from 'react';
-import { AppState, Platform } from 'react-native';
+import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import * as Notifications from 'expo-notifications';
 import { useNavigationContainerRef, useRouter, type Href } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { AppState, Platform } from 'react-native';
 
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { useAuthRestoration } from '@/providers/AuthProvider';
 import { useApp } from '@/state/AppContext';
 import { registerDeviceToken, supportsPushNotifications } from './tokenService';
-import type { NotificationPayload } from './types';
 
 // Configure foreground notification presentation (native mobile only)
 if (Platform.OS !== 'web') {
@@ -27,26 +27,41 @@ if (Platform.OS !== 'web') {
   }
 }
 
-type PaymentNotification = {
+type NotificationTap = {
   identifier: string;
   sessionId: string;
-  fineId: string;
-  path: '/(student)/payments' | '/(student)/payments/history';
-};
+} & (
+  | { kind: 'payment'; fineId: string; path: '/(student)/payments' | '/(student)/payments/history' }
+  | { kind: 'leave'; leaveId: string }
+  | { kind: 'session' }
+);
 
-function readPaymentNotification(response: Notifications.NotificationResponse | null): PaymentNotification | null {
+type PendingNotification = Exclude<NotificationTap, { kind: 'session' }>;
+
+function readNotificationTap(response: Notifications.NotificationResponse | null): NotificationTap | null {
   if (response?.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return null;
 
   const { identifier, content } = response.notification.request;
-  const { eventType, sessionId, fineId, orderId } = content.data ?? {};
-  if (typeof sessionId !== 'string' || !sessionId || typeof fineId !== 'string' || !fineId) return null;
+  const { eventType, sessionId, leaveId, fineId, orderId } = content.data ?? {};
+  if (typeof sessionId !== 'string' || !sessionId.trim() || sessionId.includes('/')
+    || sessionId === '.' || sessionId === '..') return null;
 
+  if (eventType === 'SESSION_OPENED' || eventType === 'SCHEDULE_CHANGED') {
+    return { kind: 'session', identifier, sessionId };
+  }
+  if (eventType === 'LEAVE_APPROVED' || eventType === 'LEAVE_REJECTED') {
+    return typeof leaveId === 'string' && /^[a-f0-9]{64}$/.test(leaveId)
+      ? { kind: 'leave', identifier, sessionId, leaveId }
+      : null;
+  }
+
+  if (typeof fineId !== 'string' || !fineId) return null;
   if (eventType === 'FINE_CREATED') {
-    return { identifier, sessionId, fineId, path: '/(student)/payments' };
+    return { kind: 'payment', identifier, sessionId, fineId, path: '/(student)/payments' };
   }
   if ((eventType === 'PAYMENT_SUCCEEDED' || eventType === 'PAYMENT_FAILED')
     && typeof orderId === 'string' && orderId.trim()) {
-    return { identifier, sessionId, fineId, path: '/(student)/payments/history' };
+    return { kind: 'payment', identifier, sessionId, fineId, path: '/(student)/payments/history' };
   }
   return null;
 }
@@ -58,8 +73,8 @@ export function useNotifications() {
   const navigation = useNavigationContainerRef();
   const restoring = state.status === 'initializing' || state.status === 'error';
   const uid = currentUser?.id;
-  const pendingPayment = useRef<PaymentNotification | null>(null);
-  const handledPaymentId = useRef<string | null>(null);
+  const pendingNotification = useRef<PendingNotification | null>(null);
+  const handledNotificationId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!uid || !supportsPushNotifications()) return;
@@ -96,86 +111,102 @@ export function useNotifications() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
 
-    function openPendingPayment() {
-      const payment = pendingPayment.current;
-      if (!payment || !currentUser || restoring) return;
+    let active = true;
+    let processing: PendingNotification | null = null;
 
+    function routeIsReady() {
+      const route = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
+      // The auth screen can still be redirecting after identity restoration.
+      const routeName = (route as { name?: string } | undefined)?.name;
+      return Boolean(routeName && !routeName.startsWith('(auth)/'));
+    }
+
+    function consumeNotification(identifier: string) {
+      handledNotificationId.current = identifier;
+      if (pendingNotification.current?.identifier === identifier) pendingNotification.current = null;
+      const lastResponse = Notifications.getLastNotificationResponse();
+      if (lastResponse?.notification.request.identifier === identifier) Notifications.clearLastNotificationResponse();
+    }
+
+    async function openPendingNotification() {
+      const tap = pendingNotification.current;
+      if (!tap || processing === tap || !currentUser || restoring || !routeIsReady()) return;
+
+      processing = tap;
       try {
-        const isRecipient = currentUser.role === 'student'
-          && payment.fineId === `${payment.sessionId}_${currentUser.id}`
-          && getFirebaseAuth().currentUser?.uid === currentUser.id;
+        const auth = getFirebaseAuth();
+        const firebaseUser = auth.currentUser;
+        if (firebaseUser?.uid !== currentUser.id) return;
 
-        if (isRecipient) {
-          const currentRoute = navigation.isReady() ? navigation.getCurrentRoute() : undefined;
-          // The auth screen can still be redirecting after the identity is restored.
-          const routeName = (currentRoute as { name?: string } | undefined)?.name;
-          if (!routeName || routeName.startsWith('(auth)/')) return;
-          router.push(payment.path as Href);
+        let path: Href | null = null;
+        if (currentUser.role === 'student') {
+          if (tap.kind === 'payment' && tap.fineId === `${tap.sessionId}_${currentUser.id}`) {
+            path = tap.path;
+          } else if (tap.kind === 'leave') {
+            // Express uses the hash of the canonical participation path as the opaque leave ID.
+            const leaveId = await digestStringAsync(
+              CryptoDigestAlgorithm.SHA256,
+              `sessions/${tap.sessionId}/participations/${currentUser.id}`,
+            );
+            if (tap.leaveId === leaveId) {
+              path = { pathname: '/(student)/leaves/[sessionId]', params: { sessionId: tap.sessionId } };
+            }
+          }
         }
 
-        pendingPayment.current = null;
-        handledPaymentId.current = payment.identifier;
-
-        const lastResponse = readPaymentNotification(Notifications.getLastNotificationResponse());
-        if (lastResponse?.identifier === payment.identifier) Notifications.clearLastNotificationResponse();
+        if (!active || auth.currentUser !== firebaseUser || pendingNotification.current !== tap || !routeIsReady()) return;
+        if (path) router.push(path);
+        consumeNotification(tap.identifier);
       } catch (err) {
-        console.error('Error handling payment notification tap:', err);
+        console.error('Error handling pending notification tap:', err);
+      } finally {
+        if (processing === tap) processing = null;
       }
     }
 
-    function rememberPayment(payment: PaymentNotification) {
-      if (handledPaymentId.current === payment.identifier) return;
-      pendingPayment.current = payment;
-      openPendingPayment();
+    function rememberNotification(tap: PendingNotification) {
+      if (handledNotificationId.current === tap.identifier) return;
+      if (pendingNotification.current?.identifier !== tap.identifier) pendingNotification.current = tap;
+      void openPendingNotification();
     }
 
     const responseListener = Notifications.addNotificationResponseReceivedListener((response) => {
-      const payment = readPaymentNotification(response);
-      if (payment) {
-        rememberPayment(payment);
+      const tap = readNotificationTap(response);
+      if (!tap || handledNotificationId.current === tap.identifier) return;
+      if (tap.kind !== 'session') {
+        rememberNotification(tap);
         return;
       }
 
-      if (!currentUser) return;
-      const data = response.notification.request.content.data as NotificationPayload['data'];
-
-      if (!data || !data.eventType) return;
-
       try {
-        if (data.eventType === 'SESSION_OPENED' && data.sessionId) {
-          const detailPath =
-            currentUser.role === 'assistant'
-              ? `/(assistant)/assistant/sessions/${data.sessionId}`
-              : `/(student)/sessions/${data.sessionId}`;
-          router.push(detailPath as any);
-        } else if (
-          (data.eventType === 'LEAVE_APPROVED' || data.eventType === 'LEAVE_REJECTED') &&
-          data.sessionId
-        ) {
-          router.push(`/(student)/leaves/${data.sessionId}` as any);
-        } else if (data.eventType === 'SCHEDULE_CHANGED' && data.sessionId) {
-          const detailPath =
-            currentUser.role === 'assistant'
-              ? `/(assistant)/assistant/sessions/${data.sessionId}`
-              : `/(student)/sessions/${data.sessionId}`;
-          router.push(detailPath as any);
-        }
+        if (!currentUser || restoring || !routeIsReady() || getFirebaseAuth().currentUser?.uid !== currentUser.id) return;
+        if (currentUser.role !== 'assistant' && currentUser.role !== 'student') return;
+
+        // Session push payloads have no account binding. Only handle the existing live action.
+        router.push({
+          pathname: currentUser.role === 'assistant'
+            ? '/(assistant)/assistant/sessions/[sessionId]'
+            : '/(student)/sessions/[sessionId]',
+          params: { sessionId: tap.sessionId },
+        });
+        consumeNotification(tap.identifier);
       } catch (err) {
-        console.error('Error handling notification tap navigation:', err);
+        console.error('Error handling session notification tap:', err);
       }
     });
 
-    const removeNavigationListener = navigation.addListener('state', openPendingPayment);
+    const removeNavigationListener = navigation.addListener('state', () => { void openPendingNotification(); });
 
     try {
-      const initialPayment = readPaymentNotification(Notifications.getLastNotificationResponse());
-      if (initialPayment) rememberPayment(initialPayment);
-      else openPendingPayment();
+      const tap = readNotificationTap(Notifications.getLastNotificationResponse());
+      if (tap && tap.kind !== 'session') rememberNotification(tap);
+      else void openPendingNotification();
     } catch (err) {
-      console.error('Error reading the initial payment notification response:', err);
+      console.error('Error reading the initial notification response:', err);
     }
 
     return () => {
+      active = false;
       responseListener.remove();
       removeNavigationListener();
     };

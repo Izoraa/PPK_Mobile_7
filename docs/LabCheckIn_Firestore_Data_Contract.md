@@ -20,6 +20,20 @@
 - Official names, coordinates, and radii of A–D **are not yet specified**. No example values may be treated as production data.
 - QR payloads must not contain personal data or server secrets. Firestore is the system of record; notifications are not.
 
+## Implementasi yang terlihat di source
+
+Ringkasan ini berasal dari Expo `a64de11` dan Express `16500b5`. Bagian usulan Sprint 3 berikutnya dipertahankan sebagai riwayat desain. Status data dan aturan pada proyek yang sudah dideploy belum diverifikasi.
+
+| Area | Path dan perilaku saat ini |
+| --- | --- |
+| Laboratorium dan sesi | `laboratories/{labId}` menyimpan `name`, `geoPoint`, `radiusMeters` dan `isActive`. Jalur pembuatan sesi menulis `sessions.room`. Check-in Express saat ini mencari tepat satu lab aktif berdasarkan nama ruangan. Rencana cutover ke `labId` masih menunggu perubahan API (AUD-005). |
+| QR sesi | Express memakai satu dokumen aktif di `sessions/{sessionId}/qrTokens/active` dengan `token`, `tokenDigest`, dan `expiresAt`. Aturan klien menutup akses langsung. Selama sesi terbuka, permintaan ulang memakai token yang valid sampai batas waktunya. [Kontrak QR](labcheckin-api.md#post-apiv1attendanceqrissue) |
+| Presensi dan izin | Keduanya memakai `sessions/{sessionId}/participations/{studentId}`. Check-in membuat `kind: attendance` atau mencatat presensi pada izin ditolak yang memenuhi syarat tanpa mengganti `kind: leave`. Izin yang masih menunggu atau disetujui menghalangi check-in. Riwayat presensi memakai `studentId` dan urutan `createdAt` menurun, lalu membedakan jenis hasil di klien. |
+| Denda | `fines/{sessionId}_{studentId}` menyimpan `amount` dalam IDR, `status`, `orderId`, `lateMinutes` dan referensi lab/sesi/kelas. Keterlambatan memakai `gracePeriodMinutes` dan `fineAmount` dari sesi, dengan nilai kelas untuk sesi lama yang belum menyimpannya. Presensi terlambat, denda, dan job notifikasi dicatat secara atomik. |
+| Pembayaran | `paymentTransactions/{orderId}` menyimpan `fineId`, `amount`, `currency`, `status`, dan referensi terkait. Express memeriksa status pembayaran dengan Midtrans dan menulis status denda serta transaksi. Respons checkout atau kembalinya browser ke aplikasi tidak membuktikan pembayaran selesai. |
+| Registrasi dan outbox | `deviceTokens` dan `notificationJobs` dikelola Express. Worker menangani notifikasi sesi, keputusan izin, denda dan status pembayaran. [Panduan push](push-notifications.md) |
+| AI izin | Hasil tersimpan dibaca dari `participations.ai`. [Kontrak AI klien dan status adapter](ai-api-contract.md) |
+
 ## 2. Proposed logical relationships
 
 ```mermaid

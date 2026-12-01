@@ -120,7 +120,7 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
         Tiket Presensi QR Sesi
       </Text>
       <Text style={styles.subtitle}>
-        Tampilkan kode QR dinamis ini kepada praktikan di dalam laboratorium untuk presensi kehadiran.
+        Tampilkan kode QR ini kepada praktikan di laboratorium. Memuat ulang tampilan akan menampilkan kode yang sama selama masih aktif.
       </Text>
 
       {display.status === "ready" && (
@@ -145,7 +145,7 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
 
       {display.status === "expired" && (
         <View style={styles.expiredBox}>
-          <Text style={styles.expiredText}>⏰ Masa aktif tiket QR telah berakhir. Perbarui untuk menampilkan tiket baru.</Text>
+          <Text style={styles.expiredText}>Tampilan kode QR telah berakhir. Tampilkan kembali untuk memeriksa kode yang aktif.</Text>
         </View>
       )}
 
@@ -171,7 +171,7 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
           {display.status === "loading"
             ? "Menyiapkan Kode QR…"
             : display.status === "ready"
-              ? "Perbarui Kode QR"
+              ? "Muat Ulang Tampilan QR"
               : "Tampilkan Kode QR Presensi"}
         </Text>
       </Pressable>

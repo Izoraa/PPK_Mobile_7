@@ -1,5 +1,7 @@
 # LabCheckIn leave classification Worker
 
+**Legacy source.** The team confirmed that the current sentiment adapter is external to this Worker. Use the [mobile AI contract](../../docs/ai-api-contract.md) for current client behavior and obtain the replacement adapter details from its owner. The instructions below document this checked-in Worker.
+
 This Worker replaces the local Express URL for AI classification. It accepts only an authenticated Firebase assistant who owns the session and class. It loads the saved leave reason from Firestore, calls Groq from the server, validates the category, then saves it to the existing participation record. Student submission no longer starts classification.
 
 ## Secrets and configuration
