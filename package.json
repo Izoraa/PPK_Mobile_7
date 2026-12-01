@@ -63,7 +63,10 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "test": "jest --runInBand --passWithNoTests",
-    "test:emulator": "firebase emulators:exec --project demo-labcheckin-test --only auth,firestore \"npm test\""
+    "test:emulator": "firebase emulators:exec --project demo-labcheckin-test --only auth,firestore \"npm test\"",
+    "seed": "node ./scripts/seeder/seed.mjs",
+    "seed:emulator": "node ./scripts/seeder/seed.mjs --emulator",
+    "seed:dry-run": "node ./scripts/seeder/seed.mjs --dry-run"
   },
   "private": true
 }

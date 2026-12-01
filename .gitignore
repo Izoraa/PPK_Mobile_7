@@ -35,6 +35,8 @@ yarn-error.*
 # local env files
 .env*
 !.env.example
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
 functions/.secret.local
 /functions/lib/
 
