@@ -242,9 +242,14 @@ Agar langsung tersedia akun **Koordinator (Aslab)**, **Asprak**, **Praktikan**, 
    # Ke Firebase Project asli / staging
    npm run seed
 
+   # Atau ke Firebase Emulator lokal (tanpa kredensial)
+   npm run seed:emulator
+   ```
+3. Lihat panduan langkah demi langkah, prasyarat, daftar akun demo, dan troubleshooting lengkap di **[`scripts/seeder/README.md`](scripts/seeder/README.md)**.
+
 Isi URL AI dari konfigurasi adapter yang dikonfirmasi tim. Rujuk [kontrak API](docs/labcheckin-api.md), [panduan push](docs/push-notifications.md), dan [ringkasan data dari source](docs/LabCheckIn_Firestore_Data_Contract.md#implementasi-yang-terlihat-di-source) untuk integrasi. Dokumen kesepakatan sprint merekam kebutuhan dan keputusan pada saat sprint berjalan.
 
-### Langkah 3 — Menjalankan Aplikasi (Development)
+### Langkah 5 — Menjalankan Aplikasi (Development)
 
 1. **Jalankan Metro Bundler (dengan *clear cache*):**
    ```bash

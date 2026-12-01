@@ -106,7 +106,7 @@ function PaymentHistoryList({ studentId }: { studentId: string }) {
             >
               <Text style={styles.loadMoreText}>{loadingMore ? 'Memuat riwayat…' : 'Muat riwayat lainnya'}</Text>
             </Pressable>
-          ) : null}
+          ) : undefined}
           renderItem={({ item }) => (
             <PaymentHistoryCard transaction={item} readFine={readFine} fromCache={fromCache} />
           )}

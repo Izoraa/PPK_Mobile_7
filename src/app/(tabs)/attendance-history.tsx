@@ -97,7 +97,7 @@ function StudentAttendanceHistory({ studentId }: { studentId: string }) {
                   {historyState.loadingMore ? 'Memuat riwayat…' : 'Muat riwayat lainnya'}
                 </Text>
               </Pressable>
-            ) : null}
+            ) : undefined}
             renderItem={({ item }) => {
               const metadata = sessionMetadata[item.sessionId];
               const attendanceTime = formatAttendanceTimestamp(item.checkedInAt ?? item.createdAt ?? '');

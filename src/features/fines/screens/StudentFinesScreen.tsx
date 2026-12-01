@@ -199,7 +199,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
               style={styles.loadMore}>
               <Text style={styles.historyLinkText}>{loadingMore ? 'Memuat tagihan…' : 'Muat tagihan lainnya'}</Text>
             </Pressable>
-          ) : null}
+          ) : undefined}
           renderItem={({ item }) => {
             const payment = (checkout?.kind === 'ready' || checkout?.kind === 'opened')
               && checkout.payment.fineId === item.id ? checkout.payment : null;
