@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/theme';
+import { timestampToDate } from '@/utils/format';
 import type { DashboardFine, DashboardPaymentTransaction } from './types';
 
 export type FinanceSummaryStatus = 'loading' | 'ready' | 'empty' | 'error';
@@ -38,17 +39,7 @@ function formatAmount(value: number) {
 }
 
 function timestampMillis(value: unknown): number {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'number' || typeof value === 'string') {
-    const millis = new Date(value).getTime();
-    return Number.isNaN(millis) ? -Infinity : millis;
-  }
-  if (value && typeof value === 'object' && 'toDate' in value
-    && typeof (value as { toDate?: unknown }).toDate === 'function') {
-    const date = (value as { toDate: () => Date }).toDate();
-    return date instanceof Date && !Number.isNaN(date.getTime()) ? date.getTime() : -Infinity;
-  }
-  return -Infinity;
+  return timestampToDate(value)?.getTime() ?? -Infinity;
 }
 
 export function getLinkedPaymentTransactions(

@@ -181,20 +181,14 @@ export function StudentQrScanner({
       );
       if (signal.aborted) return;
 
-      console.log(result);
-
       if (result.ok) {
         onConfirmed(result.data.checkedInAt);
       } else {
-        const { code, message, retryable } = result.error;
-        const feedback =
-          code === "NETWORK_ERROR" || code === "SERVICE_UNAVAILABLE"
-            ? `${message} Status presensi belum dapat dikonfirmasi.`
-            : message;
+        const { message, retryable } = result.error;
         setScan(
           retryable
-            ? { status: "location-ready", payload, message: feedback }
-            : { status: "submitted-error", message: feedback },
+            ? { status: "location-ready", payload, message }
+            : { status: "submitted-error", message },
         );
       }
     } finally {

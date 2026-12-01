@@ -11,6 +11,8 @@ LabCheckIn menggunakan **REST API** mandiri berbasis HTTP dengan format **JSON**
 
 Setelah pengguna masuk melalui Firebase Auth, ambil ID token dengan `user.getIdToken()`. Kirim header `Authorization: Bearer <firebase-id-token>` untuk setiap permintaan ke rute yang memerlukan autentikasi. API mengambil UID dari token yang telah diverifikasi. [Dokumentasi Firebase ID token](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
 
+Transport Expo memberi batas total 10 detik dan menerima sinyal pembatalan dari pemanggil presensi. Setelah respons `401`, transport memperbarui token dan mengirim ulang paling banyak satu kali selama pengguna Firebase yang sama masih aktif. Jika hasil check-in belum dapat dikonfirmasi karena respons terputus, tenggat habis, atau respons sukses tidak memenuhi kontrak, aplikasi meminta praktikan memeriksa riwayat sebelum mencoba kembali.
+
 ## Endpoint yang tersedia
 
 ### GET /health
@@ -53,7 +55,7 @@ Menerbitkan QR untuk asisten yang memiliki sesi dan kelas tersebut. Sesi dan kel
 }
 ```
 
-Ketiga properti respons bertipe `string`. Gunakan nilai `qrPayload` langsung sebagai teks QR. Isinya adalah versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR baru berlaku 15 menit berdasarkan waktu Firestore. Permintaan ulang pada sesi yang masih terbuka mengembalikan token aktif yang valid dengan waktu kedaluwarsa yang sama. Permintaan setelah kedaluwarsa menerbitkan token baru. Sesi yang ditutup menolak validasi meskipun waktu kedaluwarsa QR belum tercapai. API saat ini belum menyediakan operasi rotasi manual. Hindari mencatat `qrPayload` ke log.
+Ketiga properti respons bertipe `string`. Gunakan nilai `qrPayload` langsung sebagai teks QR. Isinya adalah versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR baru berlaku 15 menit berdasarkan waktu Firestore. Permintaan ulang pada sesi yang masih terbuka mengembalikan token aktif yang valid dengan waktu kedaluwarsa yang sama. Tampilan hitung mundur memakai header HTTP `Date` jika tersedia. Permintaan setelah kedaluwarsa menerbitkan token baru. Sesi yang ditutup menolak validasi meskipun waktu kedaluwarsa QR belum tercapai. API saat ini belum menyediakan operasi rotasi manual. Hindari mencatat `qrPayload` ke log.
 
 ### POST /api/v1/attendance/qr/validate
 

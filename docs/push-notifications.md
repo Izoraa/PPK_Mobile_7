@@ -47,7 +47,7 @@ The mobile app maps `400` to input validation, `401` to sign-in required, `403` 
 
 ## Events, routing and delivery
 
-The checked-in Express code queues `SESSION_OPENED` on opening and `SCHEDULE_CHANGED` on effective schedule edits. It captures eligible students in the session transaction. The worker resolves those students' device registrations, submits the pushes, then tracks tickets and provider receipts. Device receipt and display remain unverified. [Expo push tickets and receipts](https://docs.expo.dev/push-notifications/sending-notifications/)
+The checked-in Express source commits one outbox event with each opening or effective schedule edit. Its worker pages eligible students from the roster as of that commit and creates deterministic per-recipient jobs. The response's `queuedJobs` counts committed session events. The worker then resolves device registrations, submits pushes, and tracks Expo tickets and provider receipts. Device receipt and display remain unverified. [Expo push tickets and receipts](https://docs.expo.dev/push-notifications/sending-notifications/)
 
 All three event families carry uppercase `data.eventType`, `data.sessionId`, and `data.timestamp` in Unix milliseconds.
 

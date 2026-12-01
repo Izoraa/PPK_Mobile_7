@@ -1,4 +1,4 @@
-import { router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { formatRupiah, paymentAttemptStatusLabels } from '../paymentPresentation
 
 const dateFormatter = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' });
 const transactionTimeFormatter = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const HISTORY_PAGE_SIZE = 20;
 
 export default function PaymentHistoryScreen() {
   const { currentUser } = useApp();
@@ -30,12 +31,23 @@ export default function PaymentHistoryScreen() {
 
 function PaymentHistoryList({ studentId }: { studentId: string }) {
   const [attempt, setAttempt] = useState(0);
+  const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
+  const [loadedCount, setLoadedCount] = useState(0);
   const [result, setResult] = useState<Result<PaymentHistorySnapshot> | null>(null);
   const readFine = useMemo(() => createHistoryFineReader(studentId), [studentId]);
 
   useEffect(() => {
-    return subscribePaymentHistory(studentId, setResult);
-  }, [studentId, attempt]);
+    let active = true;
+    const unsubscribe = subscribePaymentHistory(studentId, visibleCount, (next) => {
+      if (!active) return;
+      setResult(next);
+      setLoadedCount(visibleCount);
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [studentId, attempt, visibleCount]);
 
   function reload() {
     setResult(null);
@@ -46,12 +58,13 @@ function PaymentHistoryList({ studentId }: { studentId: string }) {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/(student)/payments' as Href);
+      router.replace('/(student)/payments');
     }
   }
 
   const snapshot = result?.ok ? result.data : null;
   const fromCache = snapshot?.fromCache ?? false;
+  const loadingMore = visibleCount > loadedCount;
   const status = !result ? 'loading'
     : !result.ok ? 'error'
     : result.data.transactions.length === 0 ? 'empty' : 'ready';
@@ -83,6 +96,17 @@ function PaymentHistoryList({ studentId }: { studentId: string }) {
           keyExtractor={(transaction) => transaction.orderId}
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListFooterComponent={snapshot?.hasMore || (snapshot && loadingMore) ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: loadingMore, busy: loadingMore }}
+              disabled={loadingMore}
+              onPress={() => setVisibleCount((count) => count === loadedCount ? count + HISTORY_PAGE_SIZE : count)}
+              style={styles.loadMore}
+            >
+              <Text style={styles.loadMoreText}>{loadingMore ? 'Memuat riwayat…' : 'Muat riwayat lainnya'}</Text>
+            </Pressable>
+          ) : null}
           renderItem={({ item }) => (
             <PaymentHistoryCard transaction={item} readFine={readFine} fromCache={fromCache} />
           )}
@@ -156,6 +180,8 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: colors.primary, fontSize: 18, fontWeight: '700' },
   list: { padding: spacing.md, paddingBottom: spacing.xl },
   separator: { height: spacing.sm },
+  loadMore: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
+  loadMoreText: { color: colors.primary, fontWeight: '600' },
   card: {
     gap: spacing.sm,
     padding: spacing.md,

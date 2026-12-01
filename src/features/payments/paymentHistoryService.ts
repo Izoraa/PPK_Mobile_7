@@ -1,9 +1,9 @@
-import { FirebaseError } from 'firebase/app';
-import { collection, doc, onSnapshot, orderBy, query, Timestamp, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, orderBy, query, Timestamp, where, type Unsubscribe } from 'firebase/firestore';
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { getConfirmedDocument } from '@/lib/firebase/serverRead';
 import type { Result } from '@/types';
+import { mapFirestoreReadError } from '@/utils/errors';
 
 import { isPaymentAttemptStatus, type PaymentAttemptStatus } from './paymentStatusService';
 
@@ -16,26 +16,19 @@ export type PaymentHistoryTransaction = {
   status: PaymentAttemptStatus;
 };
 
-export type PaymentHistorySnapshot = { transactions: PaymentHistoryTransaction[]; fromCache: boolean };
+export type PaymentHistorySnapshot = { transactions: PaymentHistoryTransaction[]; fromCache: boolean; hasMore: boolean };
 export type PaymentHistoryFine = { sessionTitle: string | null; createdAt: Date | null };
 
 function readError(error: unknown): Extract<Result<never>, { ok: false }> {
-  if (error instanceof FirebaseError) {
-    switch (error.code) {
-      case 'unauthenticated':
-        return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
-      case 'permission-denied':
-        return { ok: false, error: { code: 'FORBIDDEN', retryable: false } };
-      case 'unavailable':
-      case 'deadline-exceeded':
-        return { ok: false, error: { code: 'NETWORK_ERROR', retryable: true } };
-    }
-  }
-  return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } };
+  return {
+    ok: false,
+    error: error instanceof Error ? mapFirestoreReadError(error) : { code: 'SERVICE_UNAVAILABLE', retryable: true },
+  };
 }
 
 export function subscribePaymentHistory(
   studentId: string,
+  visibleCount: number,
   onChange: (result: Result<PaymentHistorySnapshot>) => void,
 ): Unsubscribe {
   const unauthenticated = { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } } as const;
@@ -52,6 +45,7 @@ export function subscribePaymentHistory(
       collection(getFirebaseFirestore(), 'paymentTransactions'),
       where('studentId', '==', user.uid),
       orderBy('createdAt', 'desc'),
+      limit(visibleCount + 1),
     );
 
     return onSnapshot(historyQuery, { includeMetadataChanges: true }, (snapshot) => {
@@ -65,7 +59,7 @@ export function subscribePaymentHistory(
       }
 
       const transactions: PaymentHistoryTransaction[] = [];
-      for (const attempt of snapshot.docs) {
+      for (const attempt of snapshot.docs.slice(0, visibleCount)) {
         const { orderId, studentId: ownerId, fineId, sessionId, sessionTitle, amount, currency, createdAt, status } = attempt.data();
         if (ownerId !== user.uid || orderId !== attempt.id || typeof sessionId !== 'string'
           || !sessionId || sessionId.includes('/') || fineId !== `${sessionId}_${user.uid}`
@@ -85,7 +79,7 @@ export function subscribePaymentHistory(
         });
       }
 
-      onChange({ ok: true, data: { transactions, fromCache: snapshot.metadata.fromCache } });
+      onChange({ ok: true, data: { transactions, fromCache: snapshot.metadata.fromCache, hasMore: snapshot.size > visibleCount } });
     }, (error) => onChange(readError(error)));
   } catch (error) {
     onChange(readError(error));

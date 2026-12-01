@@ -178,6 +178,10 @@
 
 ## 4. Cara Reproduce & Menjalankan Proyek
 
+### Cakupan platform
+
+Android adalah target rilis untuk presensi QR dan GPS, peta interaktif, dan push. Web dipakai untuk pengembangan dan pemeriksaan alur multi-peran. Permintaan Express dari browser memerlukan origin yang sama dengan API atau konfigurasi CORS yang mengizinkan origin pengembangan. Peta interaktif dan push native tersedia pada build Android dalam cakupan rilis saat ini. Dukungan rilis iOS ditunda. [Konfigurasi Expo Camera SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/camera/) · [CORS Express](https://expressjs.com/en/resources/middleware/cors.html)
+
 ### Prasyarat
 * **Node.js** ≥ 20 & **npm** (proyek ini menggunakan `package-lock.json`, bukan `bun.lock`)
 * **Android Studio** (untuk emulator) atau **perangkat Android fisik** (wajib untuk pengujian kamera QR, GPS, dan push notification)

@@ -282,9 +282,7 @@ export default function DashboardOverview({ embedded = false }: { embedded?: boo
                 ? 'error'
                 : participationState.summaries[session.id]
                   ? 'ready'
-                  : participationState.status === 'error'
-                    ? 'error'
-                    : 'loading'}
+                  : 'loading'}
               errorMessage={participationState.errors[session.id]?.code === 'FORBIDDEN'
                 ? 'Akses ringkasan participation ditolak oleh aturan akses.'
                 : participationState.errors[session.id]
