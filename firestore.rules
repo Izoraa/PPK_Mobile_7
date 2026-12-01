@@ -113,10 +113,8 @@ service cloud.firestore {
           && profile.createdAt == request.time && profile.updatedAt == request.time;
       }
 
-      // The enrolment form looks up a registered practicum student by UID.
-      allow get: if isOwner() || isCoordinator() || (hasRole('assistant')
-        && resource.data.role == 'student' && resource.data.requestedRole == 'student');
-      allow list: if isCoordinator() || hasRole('assistant');
+      allow get: if isOwner() || isCoordinator();
+      allow list: if isCoordinator();
       allow create: if isOwner() && isInitialProfile();
       allow update: if isCoordinator()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'requestedRole', 'updatedAt'])
@@ -135,13 +133,12 @@ service cloud.firestore {
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'createdAt', 'updatedAt'];
         let requiredCoordinator = fields.concat(['gracePeriodMinutes', 'fineAmount']);
         let allowedCoordinator = requiredCoordinator.concat(['labId', 'aslabId']);
-        return (isCoordinator()
-            && data.keys().hasAll(requiredCoordinator)
-            && data.keys().hasOnly(allowedCoordinator)
-            && validAttendancePolicy(data)
-            && validOptionalId(data, 'labId')
-            && validOptionalId(data, 'aslabId'))
-          || (hasRole('assistant') && data.assistantId == request.auth.uid && hasExactFields(data, fields));
+        return isCoordinator()
+          && data.keys().hasAll(requiredCoordinator)
+          && data.keys().hasOnly(allowedCoordinator)
+          && validAttendancePolicy(data)
+          && validOptionalId(data, 'labId')
+          && validOptionalId(data, 'aslabId');
       }
 
       function canUpdateClass(data) {
@@ -149,13 +146,11 @@ service cloud.firestore {
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'updatedAt'];
         let policyFields = ['gracePeriodMinutes', 'fineAmount'];
         let coordinatorExtra = ['labId', 'aslabId'];
-        return (isCoordinator()
-            && changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
-            && (!changed.hasAny(policyFields) || validAttendancePolicy(data))
-            && (!changed.hasAny(['labId']) || validOptionalId(data, 'labId'))
-            && (!changed.hasAny(['aslabId']) || validOptionalId(data, 'aslabId')))
-          || (hasRole('assistant') && resource.data.assistantId == request.auth.uid
-            && data.assistantId == request.auth.uid && changed.hasOnly(fields));
+        return isCoordinator()
+          && changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
+          && (!changed.hasAny(policyFields) || validAttendancePolicy(data))
+          && (!changed.hasAny(['labId']) || validOptionalId(data, 'labId'))
+          && (!changed.hasAny(['aslabId']) || validOptionalId(data, 'aslabId'));
       }
 
       allow get: if isCoordinator()

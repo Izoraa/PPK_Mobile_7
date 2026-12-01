@@ -22,8 +22,11 @@ const initialState: State = {
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
-    case 'SET_AUTHENTICATED_USER':
-      return { ...(state.currentUser?.id === action.user.id ? state : initialState), currentUser: action.user };
+    case 'SET_AUTHENTICATED_USER': {
+      const { currentUser } = state;
+      const sameScope = currentUser?.id === action.user.id && currentUser.role === action.user.role;
+      return { ...(sameScope ? state : initialState), currentUser: action.user };
+    }
     case 'CLEAR_AUTHENTICATED_USER':
       return initialState;
     case 'OPEN_SESSION':
@@ -76,6 +79,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setAuthenticatedUser = useCallback((user: User) => {
     dispatch({ type: 'SET_AUTHENTICATED_USER', user });
   }, []);
+  const clearAuthenticatedUser = useCallback(() => {
+    dispatch({ type: 'CLEAR_AUTHENTICATED_USER' });
+  }, []);
 
   const value = useMemo<AppContextValue>(() => {
     const getSession = (id: string) => state.sessions.find((s) => s.id === id);
@@ -89,7 +95,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sessions: state.sessions,
 
       setAuthenticatedUser,
-      clearAuthenticatedUser: () => dispatch({ type: 'CLEAR_AUTHENTICATED_USER' }),
+      clearAuthenticatedUser,
 
       openSession: (sessionId) => {
         const s = getSession(sessionId);
@@ -133,7 +139,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       getAttendancesByStudent: (studentId) =>
         state.attendances.filter((a) => a.studentId === studentId),
     };
-  }, [state, setAuthenticatedUser]);
+  }, [state, setAuthenticatedUser, clearAuthenticatedUser]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

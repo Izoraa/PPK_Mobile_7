@@ -1,5 +1,6 @@
 import { FirebaseError } from 'firebase/app';
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import type { User as FirebaseUser } from 'firebase/auth';
+import { doc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { getConfirmedDocument } from '@/lib/firebase/serverRead';
@@ -8,6 +9,7 @@ import type { Result, User } from '@/types';
 import { validateProfile, type RegistrationProfileInput } from './validation';
 
 export type ProfileStatus = 'student' | 'assistantPending' | 'assistant' | 'coordinator';
+export type ProfileNotice = 'profileMissing' | 'profileIncomplete' | 'assistantPending';
 
 interface ProfileAccount {
   uid: string;
@@ -34,6 +36,28 @@ function readProfileStatus(data: Record<string, unknown>, uid: string, email: st
   return null;
 }
 
+function toProfileAccount(uid: string, email: string, data: Record<string, unknown> | undefined): ProfileAccount {
+  const profileStatus = data ? readProfileStatus(data, uid, email) : null;
+  const name = data?.name;
+  const studentNumber = data?.studentNumber;
+  const applicationUser: User | null =
+    profileStatus && profileStatus !== 'assistantPending' && typeof name === 'string'
+      ? {
+          id: uid,
+          name,
+          role: profileStatus,
+          ...(typeof studentNumber === 'string' && studentNumber.trim() ? { studentNumber } : {}),
+        }
+      : null;
+
+  return { uid, email, profileExists: data !== undefined, profileStatus, applicationUser };
+}
+
+export function getProfileNotice(account: ProfileAccount): ProfileNotice {
+  if (account.profileStatus === 'assistantPending') return 'assistantPending';
+  return account.profileExists ? 'profileIncomplete' : 'profileMissing';
+}
+
 export async function getActiveProfileAccount(expectedUid?: string): Promise<Result<ProfileAccount>> {
   try {
     const auth = getFirebaseAuth();
@@ -44,42 +68,38 @@ export async function getActiveProfileAccount(expectedUid?: string): Promise<Res
     }
 
     const profile = await getConfirmedDocument(doc(getFirebaseFirestore(), 'users', user.uid));
-    if (auth.currentUser?.uid !== user.uid) {
+    if (auth.currentUser !== user) {
       return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
     }
 
-    const data: Record<string, unknown> | undefined = profile.data();
-    const name = data?.name;
-    const studentNumber = data?.studentNumber;
-    const profileStatus = data ? readProfileStatus(data, user.uid, user.email) : null;
-    let applicationUser: User | null = null;
-    if (typeof name === 'string' && name.trim()) {
-      if (profileStatus === 'coordinator') {
-        applicationUser = {
-          id: user.uid,
-          name,
-          ...(typeof studentNumber === 'string' && studentNumber.trim() ? { studentNumber } : {}),
-          role: 'coordinator',
-        };
-      } else if (profileStatus === 'assistant') {
-        applicationUser = {
-          id: user.uid,
-          name,
-          ...(typeof studentNumber === 'string' && studentNumber.trim() ? { studentNumber } : {}),
-          role: 'assistant',
-        };
-      } else if (profileStatus === 'student' && typeof studentNumber === 'string' && studentNumber.trim()) {
-        applicationUser = { id: user.uid, name, studentNumber, role: 'student' };
-      }
-    }
-
-    return {
-      ok: true,
-      data: { uid: user.uid, email: user.email, profileExists: profile.exists(), profileStatus, applicationUser },
-    };
+    return { ok: true, data: toProfileAccount(user.uid, user.email, profile.data()) };
   } catch (error) {
     return profileFailure(error);
   }
+}
+
+export function subscribeActiveProfileAccount(
+  user: FirebaseUser,
+  onResult: (result: Result<ProfileAccount>) => void,
+): () => void {
+  const auth = getFirebaseAuth();
+  const { uid, email } = user;
+  if (!email) {
+    onResult({ ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } });
+    return () => {};
+  }
+
+  return onSnapshot(
+    doc(getFirebaseFirestore(), 'users', uid),
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      if (auth.currentUser !== user || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+      onResult({ ok: true, data: toProfileAccount(uid, email, snapshot.data()) });
+    },
+    (error) => {
+      if (auth.currentUser === user) onResult(profileFailure(error));
+    },
+  );
 }
 
 export async function saveRegistrationProfile(
