@@ -92,13 +92,20 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
 
     let active = true;
     let failed = false;
-    let classRevision = 0;
-    let subscribedClassIds: string | undefined;
-    let unsubscribeSessions: (() => void)[] = [];
+    const sessionListeners = new Map<string, {
+      unsubscribe: () => void;
+      sessions?: SessionDoc[];
+    }>();
 
+    const stopSessions = () => {
+      const listeners = [...sessionListeners.values()];
+      sessionListeners.clear();
+      for (const listener of listeners) listener.unsubscribe();
+    };
     const onFailure = (loadError: Error) => {
       if (!active || failed) return;
       failed = true;
+      stopSessions();
       setError(mapFirestoreReadError(loadError));
       setStatus("error");
     };
@@ -109,37 +116,55 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
       ? { assistantId: userId, includeArchived: false }
       : { studentId: userId };
 
+    const publish = () => {
+      const listeners = [...sessionListeners.values()];
+      const unique = new Map(listeners.flatMap(({ sessions }) =>
+        (sessions ?? []).map((session) => [session.id, session] as const)));
+      setSessions([...unique.values()]);
+      setSessionsReady(listeners.every(({ sessions }) => sessions !== undefined));
+    };
+
     const unsubscribeClasses = subscribeClasses(options, (classList) => {
       if (!active || failed) return;
       setClasses(classList);
       setStatus("ready");
-      const classIds = JSON.stringify(classList.map((item) => item.id).sort());
-      if (classIds === subscribedClassIds) return;
-      subscribedClassIds = classIds;
+      const classIds = new Set(classList.map((item) => item.id));
+      let changed = classIds.size !== sessionListeners.size;
+      for (const [classId, listener] of sessionListeners) {
+        if (classIds.has(classId)) continue;
+        sessionListeners.delete(classId);
+        listener.unsubscribe();
+        changed = true;
+      }
 
-      const revision = ++classRevision;
-      unsubscribeSessions.forEach((unsubscribe) => unsubscribe());
-      const sessionsByClass = new Map<string, SessionDoc[]>();
-      setSessions([]);
-      setSessionsReady(classList.length === 0);
-
-      unsubscribeSessions = classList.map((item) => subscribeSessions(item.id, (classSessions) => {
-        if (!active || failed || revision !== classRevision) return;
-        sessionsByClass.set(item.id, classSessions);
-        const unique = new Map([...sessionsByClass.values()].flat().map((session) => [session.id, session]));
-        setSessions([...unique.values()]);
-        setSessionsReady(sessionsByClass.size === classList.length);
-      }, (loadError) => {
-        if (revision === classRevision) onFailure(loadError);
-      }, (next) => {
-        if (revision === classRevision) onMetadata(next);
-      }));
+      for (const classId of classIds) {
+        if (sessionListeners.has(classId)) continue;
+        changed = true;
+        const listener: { unsubscribe: () => void; sessions?: SessionDoc[] } = { unsubscribe: () => {} };
+        sessionListeners.set(classId, listener);
+        const isCurrent = () => active && !failed && sessionListeners.get(classId) === listener;
+        const unsubscribe = subscribeSessions(classId, (classSessions) => {
+          if (!isCurrent()) return;
+          listener.sessions = classSessions;
+          publish();
+        }, (loadError) => {
+          if (isCurrent()) onFailure(loadError);
+        }, (next) => {
+          if (isCurrent()) onMetadata(next);
+        });
+        if (!isCurrent()) {
+          unsubscribe();
+          return;
+        }
+        listener.unsubscribe = unsubscribe;
+      }
+      if (changed || classIds.size === 0) publish();
     }, onFailure, onMetadata);
 
     return () => {
       active = false;
       unsubscribeClasses();
-      unsubscribeSessions.forEach((unsubscribe) => unsubscribe());
+      stopSessions();
     };
   }, [attempt, role, userId]);
 

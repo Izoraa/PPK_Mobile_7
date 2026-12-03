@@ -155,6 +155,7 @@ export function subscribeAccessibleLabSessions(
     ? query(
       collection(db, 'memberships'),
       where('studentId', '==', uid),
+      where('isActive', '==', true),
     )
     : role === 'coordinator'
       ? query(

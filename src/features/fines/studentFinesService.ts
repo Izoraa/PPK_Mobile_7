@@ -20,6 +20,7 @@ export type StudentFine = {
   orderId: string | null;
   sessionTitle: string | null;
   createdAt: Date | null;
+  updatedAt?: number | null;
   lateMinutes: number;
   amount: number;
 };
@@ -96,7 +97,7 @@ export function subscribeStudentFines(
         for (const fine of snapshot.docs.slice(0, visibleCount)) {
           const {
             studentId: ownerId, sessionId, status, latestOrderId, orderId: legacyOrderId,
-            sessionTitle, createdAt, lateMinutes, amount, currency,
+            sessionTitle, createdAt, updatedAt, lateMinutes, amount, currency,
           } = fine.data();
           if (ownerId !== uid || typeof sessionId !== 'string' || !sessionId
             || sessionId.includes('/') || sessionId === '.' || sessionId === '..'
@@ -117,6 +118,7 @@ export function subscribeStudentFines(
             orderId: typeof orderId === 'string' && orderId ? orderId : null,
             sessionTitle: typeof sessionTitle === 'string' ? sessionTitle.trim() || null : null,
             createdAt: timestampToDate(createdAt),
+            updatedAt: timestampToDate(updatedAt)?.getTime() ?? null,
             lateMinutes,
             amount,
           });

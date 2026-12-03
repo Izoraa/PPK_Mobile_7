@@ -9,20 +9,16 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function hasRole(role) {
-      return isSignedIn() && callerProfile().role == role;
+    function isCoordinator() {
+      return isSignedIn() && callerProfile().role == 'coordinator';
     }
 
-    function isCoordinator() {
-      return hasRole('coordinator');
+    function activeRole(profile, role) {
+      return profile.role == role && profile.requestedRole == role;
     }
 
     function isAssistant() {
-      return hasRole('assistant') && callerProfile().requestedRole == 'assistant';
-    }
-
-    function isStudent() {
-      return hasRole('student') && callerProfile().requestedRole == 'student';
+      return isSignedIn() && activeRole(callerProfile(), 'assistant');
     }
 
     function classData(classId) {
@@ -43,10 +39,6 @@ service cloud.firestore {
 
     function validOptionalId(data, key) {
       return !(key in data) || data[key] == null || isDocumentId(data[key]);
-    }
-
-    function classIsActiveAfterWrite(classId) {
-      return getAfter(/databases/$(database)/documents/classes/$(classId)).data.isArchived == false;
     }
 
     function membershipData(classId) {
@@ -87,10 +79,14 @@ service cloud.firestore {
     }
 
     match /fines/{fineId} {
-      allow get, list: if isCoordinator()
-        || (isStudent() && resource.data.studentId == request.auth.uid)
-        || (isAssistant()
-          && classData(sessionData(resource.data.sessionId).classId).assistantId == request.auth.uid);
+      function canReadFine(profile) {
+        return profile.role == 'coordinator'
+          || (activeRole(profile, 'student') && resource.data.studentId == request.auth.uid)
+          || (activeRole(profile, 'assistant')
+            && classData(sessionData(resource.data.sessionId).classId).assistantId == request.auth.uid);
+      }
+
+      allow get, list: if isSignedIn() && canReadFine(callerProfile());
       allow write: if false;
     }
 
@@ -109,16 +105,22 @@ service cloud.firestore {
           && (!('description' in data) || data.description is string);
       }
 
-      allow get, list: if isCoordinator() || ((isStudent() || isAssistant()) && resource.data.isActive == true);
-      allow create: if isCoordinator()
-        && request.resource.data.keys().hasOnly(['name', 'geotagId', 'geoPoint', 'radiusMeters',
+      function canReadLab(profile) {
+        return profile.role == 'coordinator'
+          || (resource.data.isActive == true
+            && (activeRole(profile, 'student') || activeRole(profile, 'assistant')));
+      }
+
+      allow get, list: if isSignedIn() && canReadLab(callerProfile());
+      allow create: if request.resource.data.keys().hasOnly(['name', 'geotagId', 'geoPoint', 'radiusMeters',
           'isActive', 'capacity', 'description', 'createdAt', 'updatedAt'])
         && validLab(request.resource.data)
-        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-      allow update: if isCoordinator()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'geotagId',
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
+        && isCoordinator();
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'geotagId',
           'geoPoint', 'radiusMeters', 'isActive', 'capacity', 'description', 'updatedAt'])
-        && validLab(request.resource.data) && request.resource.data.updatedAt == request.time;
+        && validLab(request.resource.data) && request.resource.data.updatedAt == request.time
+        && isCoordinator();
       // Reference checks and deletion run together in the API.
       allow delete: if false;
     }
@@ -144,12 +146,11 @@ service cloud.firestore {
       allow get: if isOwner() || isCoordinator();
       allow list: if isCoordinator();
       allow create: if isOwner() && isInitialProfile();
-      allow update: if isCoordinator()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'requestedRole', 'updatedAt'])
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'requestedRole', 'updatedAt'])
         && resource.data.role == 'student' && resource.data.requestedRole == 'assistant'
         && ((request.resource.data.role == 'assistant' && request.resource.data.requestedRole == 'assistant')
           || (request.resource.data.role == 'student' && request.resource.data.requestedRole == 'student'))
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time && isCoordinator();
     }
 
     match /classes/{classId} {
@@ -185,11 +186,10 @@ service cloud.firestore {
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'createdAt', 'updatedAt'];
         let requiredCoordinator = fields.concat(['gracePeriodMinutes', 'fineAmount']);
         let allowedCoordinator = requiredCoordinator.concat(['labId', 'aslabId']);
-        return isCoordinator()
-          && data.keys().hasAll(requiredCoordinator)
+        return data.keys().hasAll(requiredCoordinator)
           && data.keys().hasOnly(allowedCoordinator)
           && validAttendancePolicy(data)
-          && isDocumentId(data.assistantId) && eligibleAssistant(data.assistantId)
+          && isDocumentId(data.assistantId) && isCoordinator() && eligibleAssistant(data.assistantId)
           && validLabAssignment(data) && validAslabAssignment(data);
       }
 
@@ -198,37 +198,36 @@ service cloud.firestore {
         let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'updatedAt'];
         let policyFields = ['gracePeriodMinutes', 'fineAmount'];
         let coordinatorExtra = ['labId', 'aslabId'];
-        return isCoordinator()
-          && changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
+        return changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
           && (!changed.hasAny(policyFields) || validAttendancePolicy(data))
+          && isCoordinator()
           && (!changed.hasAny(['assistantId']) || (isDocumentId(data.assistantId) && eligibleAssistant(data.assistantId)))
           && (!changed.hasAny(['labId']) || validLabAssignment(data))
           && (!changed.hasAny(['aslabId']) || validAslabAssignment(data));
       }
 
-      allow get: if isCoordinator()
-        || (isAssistant() && resource.data.assistantId == request.auth.uid)
-        || (isStudent() && isActiveMember(classId));
-      allow list: if isCoordinator()
-        || (isAssistant() && resource.data.assistantId == request.auth.uid);
-      allow create: if canCreateClass(request.resource.data)
-        && request.resource.data.isArchived == false
+      function canReadClass(profile, allowMembership) {
+        return profile.role == 'coordinator'
+          || (activeRole(profile, 'assistant') && resource.data.assistantId == request.auth.uid)
+          || (allowMembership && activeRole(profile, 'student') && isActiveMember(classId));
+      }
+
+      allow get: if isSignedIn() && canReadClass(callerProfile(), true);
+      allow list: if isSignedIn() && canReadClass(callerProfile(), false);
+      allow create: if request.resource.data.isArchived == false
         && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
-        && validClassDetails(request.resource.data);
-      allow update: if canUpdateClass(request.resource.data)
-        && resource.data.isArchived == false && request.resource.data.isArchived is bool
-        && request.resource.data.updatedAt == request.time && validClassDetails(request.resource.data);
+        && validClassDetails(request.resource.data) && canCreateClass(request.resource.data);
+      allow update: if resource.data.isArchived == false && request.resource.data.isArchived is bool
+        && request.resource.data.updatedAt == request.time && validClassDetails(request.resource.data)
+        && canUpdateClass(request.resource.data);
     }
 
     match /memberships/{membershipId} {
-      function ownsMembershipClass() {
-        return isAssistant() && classData(resource.data.classId).assistantId == request.auth.uid;
-      }
-
-      function canReadMembership() {
+      function canReadMembership(profile) {
         // The assistant roster query constrains classId, so check the canonical class owner.
-        return isCoordinator() || (isStudent() && resource.data.studentId == request.auth.uid)
-          || ownsMembershipClass();
+        return profile.role == 'coordinator'
+          || (activeRole(profile, 'student') && resource.data.studentId == request.auth.uid)
+          || (activeRole(profile, 'assistant') && classData(resource.data.classId).assistantId == request.auth.uid);
       }
 
       function matchesStudentProfile(data) {
@@ -238,6 +237,11 @@ service cloud.firestore {
           && profile.name is string && profile.name.trim().size() > 0
           && profile.studentNumber is string && profile.studentNumber.trim().size() > 0
           && data.studentName == profile.name && data.studentNumber == profile.studentNumber;
+      }
+
+      function validMembershipClass(data) {
+        let course = getAfter(/databases/$(database)/documents/classes/$(data.classId)).data;
+        return course.assistantId == data.assistantId && course.isArchived == false;
       }
 
       function validMembershipWrite(data) {
@@ -250,39 +254,41 @@ service cloud.firestore {
           && isDocumentId(data.classId) && isDocumentId(data.studentId)
           && membershipId == data.classId + '_' + data.studentId
           && isDocumentId(data.assistantId)
-          && getAfter(/databases/$(database)/documents/classes/$(data.classId)).data.assistantId == data.assistantId
-          && classIsActiveAfterWrite(data.classId)
           && data.isActive is bool && data.createdAt is timestamp && data.updatedAt == request.time
-          && matchesStudentProfile(data);
+          && validMembershipClass(data) && matchesStudentProfile(data);
       }
 
       function validTransferOrigin(data) {
         let sourceId = data.transferredFromClassId + '_' + data.studentId;
         let source = get(/databases/$(database)/documents/memberships/$(sourceId)).data;
-        let nextSource = getAfter(/databases/$(database)/documents/memberships/$(sourceId)).data;
-        return data.transferredFromClassId != data.classId
-          && source.classId == data.transferredFromClassId && source.studentId == data.studentId
-          && source.isActive == true && nextSource.isActive == false;
+        return source.classId == data.transferredFromClassId && source.studentId == data.studentId
+          && source.isActive == true
+          && getAfter(/databases/$(database)/documents/memberships/$(sourceId)).data.isActive == false;
       }
 
       function noTransferOrigin(data) {
         return !('transferredFromClassId' in data) || data.transferredFromClassId == null;
       }
 
-      allow get, list: if canReadMembership();
+      function hasValidTransferSource(data) {
+        return data.transferredFromClassId != data.classId && validTransferOrigin(data);
+      }
+
+      allow get, list: if isSignedIn() && canReadMembership(callerProfile());
       allow create: if isCoordinator() && validMembershipWrite(request.resource.data)
         && request.resource.data.isActive == true && request.resource.data.createdAt == request.time
-        && (noTransferOrigin(request.resource.data) || validTransferOrigin(request.resource.data));
+        && (noTransferOrigin(request.resource.data) || hasValidTransferSource(request.resource.data));
       allow update: if isCoordinator() && (
         (resource.data.isActive == true && request.resource.data.isActive == false
           && request.resource.data.updatedAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isActive', 'updatedAt']))
-        || (request.resource.data.isActive == true && validMembershipWrite(request.resource.data)
+        || (request.resource.data.isActive == true
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['assistantId', 'isActive', 'studentName', 'studentNumber', 'transferredFromClassId', 'updatedAt'])
+          && validMembershipWrite(request.resource.data)
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['transferredFromClassId'])
             || (resource.data.isActive == false && !noTransferOrigin(request.resource.data)
-              && validTransferOrigin(request.resource.data))))
+              && hasValidTransferSource(request.resource.data))))
       );
     }
 
@@ -299,23 +305,28 @@ service cloud.firestore {
         );
       }
 
-      allow get: if isCoordinator() || isAssignedAssistant(resource.data.classId) || (isStudent() && (
-        isActiveMember(resource.data.classId)
-        || exists(/databases/$(database)/documents/sessions/$(sessionId)/participations/$(request.auth.uid))
-      ));
-      allow list: if isCoordinator()
-        || isAssignedAssistant(resource.data.classId)
-        || (isStudent() && isActiveMember(resource.data.classId));
+      function canReadSession(profile, allowParticipation) {
+        return profile.role == 'coordinator'
+          || (activeRole(profile, 'assistant') && classData(resource.data.classId).assistantId == request.auth.uid)
+          || (activeRole(profile, 'student') && (isActiveMember(resource.data.classId)
+            || (allowParticipation
+              && exists(/databases/$(database)/documents/sessions/$(sessionId)/participations/$(request.auth.uid)))));
+      }
+
+      allow get: if isSignedIn() && canReadSession(callerProfile(), true);
+      allow list: if isSignedIn() && canReadSession(callerProfile(), false);
       allow create: if false;
-      allow update: if isAssignedAssistant(resource.data.classId) && validSessionUpdate();
+      allow update: if validSessionUpdate() && isAssignedAssistant(resource.data.classId);
 
       match /participations/{studentId} {
         function parentSession() {
           return sessionData(sessionId);
         }
 
-        function ownsParentClass() {
-          return isAssignedAssistant(parentSession().classId);
+        function canReadParticipation(profile, allowOwner) {
+          return profile.role == 'coordinator'
+            || (allowOwner && request.auth.uid == studentId && activeRole(profile, 'student'))
+            || (activeRole(profile, 'assistant') && classData(parentSession().classId).assistantId == request.auth.uid);
         }
 
         function isInitialAi(ai) {
@@ -325,40 +336,56 @@ service cloud.firestore {
           } && ai.attemptCount is int;
         }
 
-        function validParticipation(data) {
-          let session = parentSession();
-          let course = classData(session.classId);
-          let membership = membershipData(session.classId);
+        function validLeaveFields(data) {
           let fields = ['sessionId', 'classId', 'assistantId', 'studentId', 'studentName',
             'studentNumber', 'kind', 'createdAt', 'updatedAt', 'reason', 'status',
             'reviewedBy', 'reviewedAt', 'reviewNote', 'ai'];
-          return data.studentId == studentId && data.sessionId == sessionId && data.classId == session.classId
-            && isDocumentId(data.assistantId) && data.assistantId == session.assistantId
-            && membership.classId == session.classId && membership.studentId == studentId
-            && membership.isActive == true
-            && data.studentName == membership.studentName && data.studentNumber == membership.studentNumber
-            && callerProfile().uid == studentId && data.studentName == callerProfile().name
-            && data.studentNumber == callerProfile().studentNumber
+          return hasExactFields(data, fields)
+            && data.studentId == studentId && data.sessionId == sessionId && isDocumentId(data.assistantId)
             && data.createdAt == request.time && data.updatedAt == request.time
-            && session.isArchived == false && course.isArchived == false
-            && data.kind == 'leave' && session.status in ['not_open', 'open']
-            && hasExactFields(data, fields)
+            && data.kind == 'leave' && data.status == 'pending'
             && validText(data.reason, 10, 1000) && data.reason == data.reason.trim()
-            && data.status == 'pending' && data.reviewedBy == null && data.reviewedAt == null
+            && data.reviewedBy == null && data.reviewedAt == null
             && data.reviewNote == null && isInitialAi(data.ai);
         }
 
-        allow get: if isCoordinator() || (isStudent() && request.auth.uid == studentId) || ownsParentClass();
-        allow list: if isCoordinator() || ownsParentClass();
-        allow create: if isStudent() && request.auth.uid == studentId
-          && validParticipation(request.resource.data);
+        function matchesLeaveMembership(data, classId) {
+          let membership = membershipData(classId);
+          return membership.classId == classId && membership.studentId == studentId
+            && membership.isActive == true
+            && data.studentName == membership.studentName && data.studentNumber == membership.studentNumber;
+        }
+
+        function matchesLeaveSession(data) {
+          let session = parentSession();
+          return data.classId == session.classId && data.assistantId == session.assistantId
+            && session.isArchived == false && session.status in ['not_open', 'open']
+            && classData(session.classId).isArchived == false
+            && matchesLeaveMembership(data, session.classId);
+        }
+
+        function canSubmitLeave(data, profile) {
+          return activeRole(profile, 'student') && profile.uid == studentId
+            && data.studentName == profile.name && data.studentNumber == profile.studentNumber
+            && matchesLeaveSession(data);
+        }
+
+        allow get: if isSignedIn() && canReadParticipation(callerProfile(), true);
+        allow list: if isSignedIn() && canReadParticipation(callerProfile(), false);
+        allow create: if isSignedIn() && request.auth.uid == studentId
+          && validLeaveFields(request.resource.data) && canSubmitLeave(request.resource.data, callerProfile());
       }
     }
 
     match /{path=**}/participations/{participationId} {
       // These fields are fixed at creation and protected from client updates.
-      allow list: if (isStudent() && resource.data.studentId == request.auth.uid)
-        || (resource.data.kind == 'leave' && isAssignedAssistant(resource.data.classId));
+      function canListParticipation(profile) {
+        return (activeRole(profile, 'student') && resource.data.studentId == request.auth.uid)
+          || (activeRole(profile, 'assistant') && resource.data.kind == 'leave'
+            && classData(resource.data.classId).assistantId == request.auth.uid);
+      }
+
+      allow list: if isSignedIn() && canListParticipation(callerProfile());
     }
   }
 }

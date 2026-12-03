@@ -1,7 +1,5 @@
 import type { User } from 'firebase/auth';
-import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
-
-import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { getFirebaseAuth } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import type { Result } from '@/types';
 
@@ -27,15 +25,15 @@ export function mergePaymentAttemptStatus(
   return incoming ?? current;
 }
 
-export function subscribePaymentStatus(
+export function watchPaymentStatus(
   { fineId, orderId }: PaymentOrder,
   studentId: string,
   onStatus: (status: PaymentAttemptStatus | undefined) => void,
-): Unsubscribe {
+): { refresh: () => void; stop: () => void } {
   const user = getFirebaseAuth().currentUser;
   if (!user || user.uid !== studentId || !isOrderId(orderId)) {
     onStatus(undefined);
-    return () => {};
+    return { refresh: () => {}, stop: () => {} };
   }
 
   const watch = watchPaymentReports(user, (signal) =>
@@ -43,18 +41,7 @@ export function subscribePaymentStatus(
     onStatus(result.ok ? result.data : undefined);
     if (result.ok && result.data === 'success') watch.stop();
   }, 60_000);
-  let unsubscribe: Unsubscribe;
-  try {
-    unsubscribe = onSnapshot(doc(getFirebaseFirestore(), 'fines', fineId),
-      () => watch.refresh(), () => watch.refresh());
-  } catch {
-    watch.refresh();
-    return watch.stop;
-  }
-  return () => {
-    unsubscribe();
-    watch.stop();
-  };
+  return watch;
 }
 
 export async function getPaymentStatus(
