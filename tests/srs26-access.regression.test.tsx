@@ -153,15 +153,17 @@ describe('S4-SRS-26 local session ownership guards', () => {
     });
   });
 
-  test('rejects participant management for a class owned by another assistant', async () => {
-    firestore.getDoc.mockResolvedValue({
-      exists: () => true,
-      data: () => ({ assistantId: 'assistant-2', isArchived: false }),
-    });
+  test('rejects participant management by an assistant', async () => {
+    const update = jest.fn();
+    firestore.runTransaction.mockImplementation(async (_db, callback) => callback({
+      get: async () => ({ exists: () => true, data: () => ({ assistantId: 'assistant-1', role: 'assistant' }) }),
+      update,
+    }));
 
     await expect(upsertMembership({ classId: 'foreign-class', studentId: 'student-1' })).resolves.toMatchObject({
       ok: false,
       error: { code: 'FORBIDDEN' },
     });
+    expect(update).not.toHaveBeenCalled();
   });
 });

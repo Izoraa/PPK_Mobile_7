@@ -125,6 +125,8 @@ Aslab dapat menonaktifkan laboratorium yang tertaut ke sesi. Pembukaan sesi, ope
 
 Saat Aslab menghapus lab yang memenuhi syarat, API juga menghapus permintaan jadwal yang masih menunggu dan mengusulkan lab itu. Permintaan yang sudah diputuskan tetap tersimpan. Penghapusan ditolak jika kelas, sesi, denda, atau transaksi pembayaran masih merujuk ke lab.
 
+Pembuatan serta pengubahan kelas dan lab oleh Aslab menggunakan `POST /api/v1/classes`, `PATCH /api/v1/classes/:classId`, `POST /api/v1/laboratories`, dan `PATCH /api/v1/laboratories/:labId`. Impor kelas memanggil endpoint pembuatan yang sama per baris. Express menolak kode kelas atau geotag yang sudah dipakai oleh record aktif dengan `409 CONFLICT`.
+
 ### Pembayaran denda
 
 | Rute | Isi atau parameter | Hasil |

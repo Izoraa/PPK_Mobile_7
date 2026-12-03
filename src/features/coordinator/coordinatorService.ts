@@ -1,11 +1,8 @@
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import {
-  addDoc,
   collection,
-  deleteField,
   doc,
   GeoPoint,
-  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -66,6 +63,37 @@ function mapFirestoreFailure(error: unknown, fallbackMessage: string): ServiceRe
     retryable: true,
     message: fallbackMessage,
   };
+}
+
+type Catalog = 'classes' | 'laboratories';
+type CatalogResult<T> = { ok: true; data: T } | Extract<Awaited<ReturnType<typeof requestLabCheckInApi>>, { ok: false }>;
+
+async function createCatalogRecord<Key extends 'classId' | 'labId'>(
+  catalog: Catalog, key: Key, body: Record<string, unknown>, expectedUid?: string | null,
+): Promise<CatalogResult<Record<Key, string>>> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user || (expectedUid !== undefined && user.uid !== expectedUid)) {
+    return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
+  }
+  const result = await requestLabCheckInApi(`/api/v1/${catalog}`, { method: 'POST', body, successStatus: 200, user });
+  if (!result.ok) return result;
+  const envelope = result.data;
+  if (envelope && typeof envelope === 'object' && 'ok' in envelope && envelope.ok === true
+    && 'data' in envelope && envelope.data && typeof envelope.data === 'object') {
+    const id = (envelope.data as Record<string, unknown>)[key];
+    if (typeof id === 'string' && id) return { ok: true, data: { [key]: id } as Record<Key, string> };
+  }
+  return { ok: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Hasil penyimpanan belum dapat dipastikan. Muat ulang daftar sebelum mencoba lagi.', retryable: false } };
+}
+
+async function updateCatalogRecord(catalog: Catalog, id: string, body: Record<string, unknown>): Promise<CatalogResult<void>> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
+  if (Object.keys(body).length === 0) return { ok: true, data: undefined };
+  const result = await requestLabCheckInApi(`/api/v1/${catalog}/${encodeURIComponent(id)}`, {
+    method: 'PATCH', body, successStatus: 204, user,
+  });
+  return result.ok ? { ok: true, data: undefined } : result;
 }
 
 function readCoordinates(rawGeoPoint: unknown): { latitude: number | null; longitude: number | null } {
@@ -189,37 +217,15 @@ export async function createLaboratory(
   }
 
   try {
-    const db = getFirebaseFirestore();
-    const activeLabsSnap = await getDocs(
-      query(collection(db, 'laboratories'), where('isActive', '==', true)),
-    );
-    const duplicateGeotag = activeLabsSnap.docs.some(
-      (existing) => String(existing.data().geotagId ?? '').trim().toUpperCase() === geotagId,
-    );
-    if (duplicateGeotag) {
-      return {
-        ok: false,
-        error: {
-          code: 'CONFLICT',
-          retryable: false,
-          message: `Kode geotag "${geotagId}" sudah dipakai oleh laboratorium aktif lain.`,
-        },
-      };
-    }
-
-    const docRef = await addDoc(collection(db, 'laboratories'), {
+    return await createCatalogRecord('laboratories', 'labId', {
       name,
       geotagId,
-      geoPoint: new GeoPoint(input.latitude, input.longitude),
+      latitude: input.latitude,
+      longitude: input.longitude,
       radiusMeters: input.radiusMeters,
       ...(input.capacity !== undefined ? { capacity: Math.round(Number(input.capacity)) } : {}),
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
-      isActive: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
     });
-
-    return { ok: true, data: { labId: docRef.id } };
   } catch (err) {
     console.error('Error createLaboratory:', err);
     return { ok: false, error: mapFirestoreFailure(err, 'Gagal menambahkan ruang laboratorium.') };
@@ -284,54 +290,28 @@ export async function updateLaboratory(
   }
 
   try {
-    const db = getFirebaseFirestore();
-    if (input.geotagId !== undefined) {
-      const normalizedGeotag = input.geotagId.trim().toUpperCase();
-      const activeLabsSnap = await getDocs(
-        query(collection(db, 'laboratories'), where('isActive', '==', true)),
-      );
-      const duplicateGeotag = activeLabsSnap.docs.some(
-        (existing) =>
-          existing.id !== cleanId &&
-          String(existing.data().geotagId ?? '').trim().toUpperCase() === normalizedGeotag,
-      );
-      if (duplicateGeotag && input.isActive !== false) {
-        return {
-          ok: false,
-          error: {
-            code: 'CONFLICT',
-            retryable: false,
-            message: `Kode geotag "${normalizedGeotag}" sudah dipakai oleh laboratorium aktif lain.`,
-          },
-        };
-      }
-    }
-
-    const labRef = doc(db, 'laboratories', cleanId);
-    const updateData: Record<string, unknown> = {
-      updatedAt: serverTimestamp(),
-    };
+    const updateData: Record<string, unknown> = {};
     if (input.name !== undefined) updateData.name = input.name.trim();
     if (input.geotagId !== undefined) updateData.geotagId = input.geotagId.trim().toUpperCase();
     if (input.capacity === null) {
-      updateData.capacity = deleteField();
+      updateData.capacity = null;
     } else if (input.capacity !== undefined) {
       updateData.capacity = Math.round(Number(input.capacity));
     }
     if (input.description !== undefined) {
       const trimmedDesc = input.description.trim();
-      updateData.description = trimmedDesc ? trimmedDesc : deleteField();
+      updateData.description = trimmedDesc || null;
     }
     if (hasLat && hasLng) {
-      updateData.geoPoint = new GeoPoint(input.latitude!, input.longitude!);
+      updateData.latitude = input.latitude;
+      updateData.longitude = input.longitude;
     }
     if (input.radiusMeters !== undefined) {
       updateData.radiusMeters = input.radiusMeters;
     }
     if (input.isActive !== undefined) updateData.isActive = input.isActive;
 
-    await updateDoc(labRef, updateData);
-    return { ok: true, data: undefined };
+    return await updateCatalogRecord('laboratories', cleanId, updateData);
   } catch (err) {
     console.error('Error updateLaboratory:', err);
     return { ok: false, error: mapFirestoreFailure(err, 'Gagal menyimpan perubahan laboratorium.') };
@@ -589,6 +569,7 @@ export function subscribeAllClasses(
 
 export async function createClassByCoordinator(
   input: CreateClassByCoordinatorInput,
+  expectedUid?: string | null,
 ): Promise<PracticumResult<{ classId: string }>> {
   const name = input.name.trim();
   const code = input.code.trim();
@@ -610,25 +591,19 @@ export async function createClassByCoordinator(
   if (!policy) return { ok: false, error: invalidAttendancePolicy };
 
   try {
-    const db = getFirebaseFirestore();
     const payload: Record<string, unknown> = {
       name,
       code,
       course,
       labId,
       ...policy,
-      timeZone: APP_TIME_ZONE,
       assistantId,
-      isArchived: false,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
     };
     if (input.aslabId?.trim()) {
       payload.aslabId = input.aslabId.trim();
     }
 
-    const docRef = await addDoc(collection(db, 'classes'), payload);
-    return { ok: true, data: { classId: docRef.id } };
+    return await createCatalogRecord('classes', 'classId', payload, expectedUid);
   } catch (err) {
     console.error('Error createClassByCoordinator:', err);
     const mapped = mapFirestoreFailure(err, 'Gagal membuka kelas praktikum baru.');
@@ -656,12 +631,7 @@ export async function updateClassByCoordinator(
   }
 
   try {
-    const db = getFirebaseFirestore();
-    const classRef = doc(db, 'classes', classId);
-
-    const updateData: Record<string, unknown> = {
-      updatedAt: serverTimestamp(),
-    };
+    const updateData: Record<string, unknown> = {};
     if (input.name !== undefined) updateData.name = input.name.trim();
     if (input.code !== undefined) updateData.code = input.code.trim();
     if (input.course !== undefined) updateData.course = input.course.trim();
@@ -674,8 +644,7 @@ export async function updateClassByCoordinator(
     }
     if (input.isArchived !== undefined) updateData.isArchived = input.isArchived;
 
-    await updateDoc(classRef, updateData);
-    return { ok: true, data: undefined };
+    return await updateCatalogRecord('classes', classId, updateData);
   } catch (err) {
     console.error('Error updateClassByCoordinator:', err);
     const mapped = mapFirestoreFailure(err, 'Gagal menyimpan perubahan kelas.');

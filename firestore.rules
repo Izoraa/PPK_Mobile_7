@@ -112,6 +112,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /catalogIdentifierReservations/{reservationId} {
+      allow read, write: if false;
+    }
+
     match /laboratories/{labId} {
       function validLab(data) {
         return data.keys().hasAll(['name', 'geotagId', 'geoPoint', 'radiusMeters', 'isActive'])
@@ -130,13 +134,10 @@ service cloud.firestore {
       }
 
       allow get, list: if isSignedIn() && canReadLab(callerProfile());
-      allow create: if request.resource.data.keys().hasOnly(['name', 'geotagId', 'geoPoint', 'radiusMeters',
-          'isActive', 'capacity', 'description', 'createdAt', 'updatedAt'])
-        && validLab(request.resource.data)
-        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
-        && isCoordinator();
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'geotagId',
-          'geoPoint', 'radiusMeters', 'isActive', 'capacity', 'description', 'updatedAt'])
+      // Express owns catalog creation and identifier or activity changes.
+      allow create: if false;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name',
+          'geoPoint', 'radiusMeters', 'capacity', 'description', 'updatedAt'])
         && validLab(request.resource.data) && request.resource.data.updatedAt == request.time
         && isCoordinator();
       // Reference checks and deletion run together in the API.
@@ -200,20 +201,9 @@ service cloud.firestore {
           && (!('aslabId' in data) || data.aslabId == null || eligibleAslab(data.aslabId));
       }
 
-      function canCreateClass(data) {
-        let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'createdAt', 'updatedAt'];
-        let requiredCoordinator = fields.concat(['gracePeriodMinutes', 'fineAmount']);
-        let allowedCoordinator = requiredCoordinator.concat(['labId', 'aslabId']);
-        return data.keys().hasAll(requiredCoordinator)
-          && data.keys().hasOnly(allowedCoordinator)
-          && validAttendancePolicy(data)
-          && isDocumentId(data.assistantId) && isCoordinator() && eligibleAssistant(data.assistantId)
-          && validLabAssignment(data) && validAslabAssignment(data);
-      }
-
       function canUpdateClass(data) {
         let changed = data.diff(resource.data).affectedKeys();
-        let fields = ['name', 'code', 'course', 'timeZone', 'assistantId', 'isArchived', 'updatedAt'];
+        let fields = ['name', 'course', 'timeZone', 'assistantId', 'updatedAt'];
         let policyFields = ['gracePeriodMinutes', 'fineAmount'];
         let coordinatorExtra = ['labId', 'aslabId'];
         return changed.hasOnly(fields.concat(policyFields).concat(coordinatorExtra))
@@ -232,18 +222,11 @@ service cloud.firestore {
 
       allow get: if isSignedIn() && canReadClass(callerProfile(), true);
       allow list: if isSignedIn() && canReadClass(callerProfile(), false);
-      allow create: if request.resource.data.isArchived == false
-        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time
-        && validClassDetails(request.resource.data) && canCreateClass(request.resource.data);
-      function isArchiveOnly(data) {
-        return data.isArchived == true
-          && data.diff(resource.data).affectedKeys().hasOnly(['isArchived', 'updatedAt']);
-      }
-
+      // Express owns class creation, code changes and archival.
+      allow create: if false;
       allow update: if resource.data.isArchived == false && request.resource.data.isArchived is bool
         && request.resource.data.updatedAt == request.time
-        && (isArchiveOnly(request.resource.data) ? isCoordinator()
-          : (validClassDetails(request.resource.data) && canUpdateClass(request.resource.data)));
+        && validClassDetails(request.resource.data) && canUpdateClass(request.resource.data);
     }
 
     match /memberships/{membershipId} {

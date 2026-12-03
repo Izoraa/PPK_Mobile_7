@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -23,45 +23,83 @@ import { dimensions, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, contentColumn, panelStyle, usePalette } from '@/theme/styles';
 
 export default function CoordinatorMembersScreen() {
-  const styles = useStyles();
-  const colors = usePalette();
-  const router = useRouter();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
   const [students, setStudents] = useState<StudentUserItem[]>([]);
-  const [members, setMembers] = useState<MembershipDoc[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
-  const [studentId, setStudentId] = useState('');
-  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
-  const [membersLoading, setMembersLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [classError, setClassError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const stopClasses = subscribeAllClasses((list) => {
-      const active = list.filter((item) => !item.isArchived);
-      setClasses(active);
+      if (!active) return;
+      const activeClasses = list.filter((item) => !item.isArchived);
+      setClasses(activeClasses);
+      setClassError(null);
       setLoading(false);
-      setSelectedClassId((current) => current && active.some((item) => item.id === current) ? current : active[0]?.id ?? '');
+      setSelectedClassId((current) => current && activeClasses.some((item) => item.id === current) ? current : activeClasses[0]?.id ?? '');
     }, (loadError) => {
-      setError(loadError.message ?? 'Gagal memuat daftar kelas.');
+      if (!active) return;
+      setClassError(loadError.message ?? 'Gagal memuat daftar kelas.');
       setLoading(false);
     });
-    const stopStudents = subscribeActiveStudents((list) => setStudents(list));
+    const stopStudents = subscribeActiveStudents((list) => {
+      if (active) setStudents(list);
+    });
     return () => {
+      active = false;
       stopClasses();
       stopStudents();
     };
   }, []);
 
+  return (
+    <ClassRoster
+      key={selectedClassId}
+      selectedClassId={selectedClassId}
+      onSelectClass={setSelectedClassId}
+      classes={classes}
+      students={students}
+      loading={loading}
+      classError={classError}
+    />
+  );
+}
+
+function ClassRoster({ selectedClassId, onSelectClass, classes, students, loading, classError }: {
+  selectedClassId: string;
+  onSelectClass: (id: string) => void;
+  classes: CoordinatorClassDoc[];
+  students: StudentUserItem[];
+  loading: boolean;
+  classError: string | null;
+}) {
+  const styles = useStyles();
+  const colors = usePalette();
+  const router = useRouter();
+  const [members, setMembers] = useState<MembershipDoc[]>([]);
+  const [studentId, setStudentId] = useState('');
+  const [search, setSearch] = useState('');
+  const [rosterStatus, setRosterStatus] = useState<'loading' | 'unconfirmed' | 'ready' | 'error'>('loading');
+  const [submitting, setSubmitting] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const saveInFlight = useRef(false);
+  const mounted = useRef(false);
+
   useEffect(() => {
-    if (!selectedClassId) {
-      return;
-    }
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedClassId) return;
+    let active = true;
     const stop = onSnapshot(
       query(collection(getFirebaseFirestore(), 'memberships'), where('classId', '==', selectedClassId)),
+      { includeMetadataChanges: true },
       (snapshot) => {
+        if (!active) return;
         const list = snapshot.docs.map((item) => {
           const data = item.data();
           return {
@@ -78,17 +116,23 @@ export default function CoordinatorMembersScreen() {
         });
         list.sort((a, b) => a.studentName.localeCompare(b.studentName, 'id'));
         setMembers(list);
-        setMembersLoading(false);
+        setRosterStatus(snapshot.metadata.fromCache ? 'unconfirmed' : 'ready');
       },
       () => {
-        setError('Gagal memuat anggota kelas.');
-        setMembersLoading(false);
+        if (!active) return;
+        setMembers([]);
+        setRosterStatus('error');
       },
     );
-    return stop;
+    return () => {
+      active = false;
+      stop();
+    };
   }, [selectedClassId]);
 
   const selectedClass = classes.find((item) => item.id === selectedClassId);
+  const membersLoading = Boolean(selectedClass && rosterStatus === 'loading');
+  const rosterReady = Boolean(selectedClass && !classError && rosterStatus === 'ready');
   const memberIds = useMemo(() => new Set(members.filter((item) => item.isActive).map((item) => item.studentId)), [members]);
   const filteredMembers = useMemo(() => {
     if (!selectedClassId) return [];
@@ -96,14 +140,17 @@ export default function CoordinatorMembersScreen() {
     if (!keyword) return members;
     return members.filter((item) => `${item.studentName} ${item.studentNumber}`.toLowerCase().includes(keyword));
   }, [members, search, selectedClassId]);
-  const availableStudents = students.filter((item) => !memberIds.has(item.uid));
+  const availableStudents = rosterReady ? students.filter((item) => !memberIds.has(item.uid)) : [];
 
   const saveMembership = async (nextStudentId: string, isActive: boolean) => {
-    if (!selectedClassId || !nextStudentId || submitting) return;
+    if (!rosterReady || !nextStudentId || saveInFlight.current) return;
+    saveInFlight.current = true;
     setSubmitting(true);
     setError(null);
     setMessage(null);
     const result = await upsertMembership({ classId: selectedClassId, studentId: nextStudentId, isActive });
+    saveInFlight.current = false;
+    if (!mounted.current) return;
     setSubmitting(false);
     if (result.ok) {
       setStudentId('');
@@ -130,7 +177,7 @@ export default function CoordinatorMembersScreen() {
         ListHeaderComponent={(
           <View>
             <View style={styles.section}>
-              <Dropdown label="Kelas" selectedValue={selectedClassId} onValueChange={(value) => { setSelectedClassId(String(value)); setSearch(''); }}>
+              <Dropdown label="Kelas" selectedValue={selectedClassId} onValueChange={(value) => onSelectClass(String(value))}>
                 <Dropdown.Item label={loading ? 'Memuat kelas...' : 'Pilih kelas'} value="" />
                 {classes.map((item) => <Dropdown.Item key={item.id} label={`${item.code} · ${item.name}`} value={item.id} />)}
               </Dropdown>
@@ -139,15 +186,18 @@ export default function CoordinatorMembersScreen() {
 
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Tambah praktikan</Text>
-              <Dropdown label="Praktikan terdaftar" selectedValue={studentId} onValueChange={(value) => setStudentId(String(value))}>
+              <Dropdown label="Praktikan terdaftar" selectedValue={studentId} onValueChange={(value) => setStudentId(String(value))} enabled={rosterReady && !submitting}>
                 <Dropdown.Item label="Pilih praktikan..." value="" />
                 {availableStudents.map((item) => <Dropdown.Item key={item.uid} label={`${item.name} (${item.studentNumber})`} value={item.uid} />)}
               </Dropdown>
-              <TouchableOpacity style={styles.addButton} disabled={!studentId || submitting} onPress={() => void saveMembership(studentId, true)}>
+              <TouchableOpacity style={styles.addButton} disabled={!rosterReady || !availableStudents.some((item) => item.uid === studentId) || submitting} onPress={() => void saveMembership(studentId, true)}>
                 {submitting ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={styles.addButtonText}>Tambahkan ke Kelas</Text>}
               </TouchableOpacity>
             </View>
 
+            {classError ? <Text style={styles.error}>{classError}</Text> : null}
+            {rosterStatus === 'unconfirmed' ? <Text style={styles.empty}>Daftar tersimpan belum dikonfirmasi oleh server.</Text> : null}
+            {rosterStatus === 'error' ? <Text style={styles.error}>Gagal memuat anggota kelas.</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
             {message ? <Text style={styles.message}>{message}</Text> : null}
             <TextInput style={styles.search} placeholder="Cari nama atau NIM praktikan" placeholderTextColor={colors.textMuted} value={search} onChangeText={setSearch} />
@@ -161,12 +211,12 @@ export default function CoordinatorMembersScreen() {
               <Text style={styles.memberName}>{item.studentName || 'Nama belum tersedia'}</Text>
               <Text style={styles.memberMeta}>NIM: {item.studentNumber || '-'} · {item.isActive ? 'Boleh mengikuti kelas' : 'Tidak aktif'}</Text>
             </View>
-            <TouchableOpacity style={styles.toggleButton} onPress={() => void saveMembership(item.studentId, !item.isActive)} disabled={submitting}>
+            <TouchableOpacity style={styles.toggleButton} onPress={() => void saveMembership(item.studentId, !item.isActive)} disabled={!rosterReady || submitting}>
               <Text style={styles.toggleText}>{item.isActive ? 'Nonaktifkan' : 'Aktifkan'}</Text>
             </TouchableOpacity>
           </View>
         )}
-        ListEmptyComponent={membersLoading ? undefined : <Text style={styles.empty}>Belum ada praktikan di kelas ini.</Text>}
+        ListEmptyComponent={rosterReady ? <Text style={styles.empty}>{search.trim() ? 'Tidak ada praktikan yang cocok dengan pencarian.' : 'Belum ada praktikan di kelas ini.'}</Text> : undefined}
       />
     </SafeAreaView>
   );

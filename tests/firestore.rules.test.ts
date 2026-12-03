@@ -225,7 +225,7 @@ describe('Firestore Security Rules: attendance policy', () => {
     const policy = { gracePeriodMinutes: 0, fineAmount: 10000 };
     const newClass = { ...classOne, ...policy, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
     await assertFails(setDoc(doc(db, 'classes', 'new-class'), newClass));
-    await assertSucceeds(setDoc(doc(coordinatorDb, 'classes', 'new-class'), newClass));
+    await assertFails(setDoc(doc(coordinatorDb, 'classes', 'new-class'), newClass));
     await assertSucceeds(updateDoc(classRef, { ...policy, updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(db, 'classes', 'class-1'), {
       fineAmount: 1,
@@ -439,20 +439,27 @@ describe('Firestore Security Rules: laboratories CRUD (S4-SRS-11)', () => {
     await assertFails(
       setDoc(doc(studentDb('student-1'), 'laboratories', 'lab-e'), labPayload),
     );
-    await assertSucceeds(setDoc(labRefCoordinator, labPayload));
+    await assertFails(setDoc(labRefCoordinator, labPayload));
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'laboratories', 'lab-e'), labPayload);
+    });
     await assertSucceeds(getDoc(doc(studentDb('student-1'), 'laboratories', 'lab-e')));
     await assertSucceeds(
       updateDoc(labRefCoordinator, {
         radiusMeters: 75,
-        isActive: false,
         updatedAt: serverTimestamp(),
       }),
     );
+    await assertFails(updateDoc(labRefCoordinator, { geotagId: 'F', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(labRefCoordinator, { isActive: false, updatedAt: serverTimestamp() }));
     await assertFails(
       updateDoc(doc(assistantDb('assistant-1'), 'laboratories', 'lab-e'), {
         radiusMeters: 90,
       }),
     );
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), 'laboratories', 'lab-e'), { isActive: false });
+    });
     await assertFails(getDoc(doc(studentDb('student-1'), 'laboratories', 'lab-e')));
     await assertFails(getDocs(collection(studentDb('student-1'), 'laboratories')));
     await assertSucceeds(getDocs(query(collection(studentDb('student-1'), 'laboratories'), where('isActive', '==', true))));
@@ -481,17 +488,22 @@ describe('Firestore Security Rules: classes labId & aslabId assignment (S4-SRS-1
       updatedAt: serverTimestamp(),
     };
 
-    await assertSucceeds(setDoc(doc(coordinatorDb, 'classes', 'class-new'), classPayload));
+    await assertFails(setDoc(doc(coordinatorDb, 'classes', 'class-new'), classPayload));
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'classes', 'class-new'), classPayload);
+    });
     await assertFails(updateDoc(doc(coordinatorDb, 'classes', 'class-new'), {
       assistantId: 'student-1',
       updatedAt: serverTimestamp(),
     }));
     await assertFails(
-      setDoc(doc(coordinatorDb, 'classes', 'class-bad-lab'), {
-        ...classPayload,
+      updateDoc(doc(coordinatorDb, 'classes', 'class-new'), {
         labId: '',
+        updatedAt: serverTimestamp(),
       }),
     );
+    await assertFails(updateDoc(doc(coordinatorDb, 'classes', 'class-new'), { code: 'PPK-F', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(coordinatorDb, 'classes', 'class-new'), { isArchived: true, updatedAt: serverTimestamp() }));
     await assertSucceeds(
       updateDoc(doc(coordinatorDb, 'classes', 'class-new'), {
         assistantId: 'assistant-2',

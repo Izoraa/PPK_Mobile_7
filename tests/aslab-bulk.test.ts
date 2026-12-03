@@ -1,13 +1,13 @@
 import {
   collection,
   doc,
-  getDocs,
   getDocsFromServer,
   query,
   runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import type { CoordinatorClassDoc, CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
 import type { MembershipDoc, StudentUserItem } from '@/features/practicum';
 import {
@@ -54,6 +54,8 @@ jest.mock('@/lib/firebase/client', () => ({
   getFirebaseFirestore: jest.fn(),
   getFirebaseAuth: jest.fn(),
 }));
+
+jest.mock('@/lib/labCheckInApi', () => ({ requestLabCheckInApi: jest.fn() }));
 
 jest.mock('firebase/firestore', () => {
   const actual = jest.requireActual('firebase/firestore');
@@ -232,15 +234,7 @@ describe('aslab-bulk classes staging & commit (S4-SRS-14, S4-SRS-15, S4-SRS-20)'
     staged = revalidateClassRows(staged, refs);
     expect(staged[2].errors).toEqual([]);
 
-    (getDocs as jest.Mock).mockResolvedValue({
-      docs: [{ data: () => ({ code: 'PPK-A' }) }],
-    });
-
-    const writes: unknown[] = [];
-    (runTransaction as jest.Mock).mockImplementation(async (_db, callback) => {
-      const txn = { set: jest.fn((ref, payload) => writes.push({ ref, payload })) };
-      return callback(txn);
-    });
+    jest.mocked(requestLabCheckInApi).mockResolvedValueOnce({ ok: true, data: { ok: true, data: { classId: 'class-new' } } });
 
     const { summary } = await commitBulkClasses(staged);
     expect(summary).toMatchObject({
@@ -250,17 +244,17 @@ describe('aslab-bulk classes staging & commit (S4-SRS-14, S4-SRS-15, S4-SRS-20)'
       deniedCount: 1,
       failedCount: 0,
     });
-    expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({
-      payload: {
+    expect(requestLabCheckInApi).toHaveBeenCalledTimes(1);
+    expect(requestLabCheckInApi).toHaveBeenCalledWith('/api/v1/classes', expect.objectContaining({
+      body: expect.objectContaining({
         code: 'BD-A',
         labId: 'lab-a',
         aslabId: 'aslab-1',
         assistantId: 'ast-1',
         gracePeriodMinutes: 10,
         fineAmount: 15000,
-      },
-    });
+      }),
+    }));
   });
 });
 
@@ -307,7 +301,7 @@ describe('aslab-bulk students & assistants commit (S4-SRS-16, S4-SRS-17, S4-SRS-
           if (ref.path === 'users/stu-1') {
             return {
               exists: () => true,
-              data: () => ({ role: 'student', requestedRole: 'student', name: 'Dina Praktikan', studentNumber: '240601001' }),
+              data: () => ({ uid: 'stu-1', role: 'student', requestedRole: 'student', name: 'Dina Praktikan', studentNumber: '240601001' }),
             };
           }
           return { exists: () => false };

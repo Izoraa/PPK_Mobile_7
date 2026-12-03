@@ -11,7 +11,7 @@ import {
 } from 'firebase/firestore';
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
-import { APP_TIME_ZONE } from '@/utils/timeZone';
+import { createClassByCoordinator } from '@/features/coordinator/coordinatorService';
 import type {
   CoordinatorClassDoc,
   CoordinatorUserItem,
@@ -19,6 +19,7 @@ import type {
 } from '@/features/coordinator/types';
 import type { MembershipDoc, StudentUserItem } from '@/features/practicum';
 import { isFineAmount, isGracePeriodMinutes } from '@/features/practicum/attendancePolicy';
+import { activeMembershipFields } from '@/features/practicum/membershipFields';
 import { parseCsvText, pickCell } from './csv';
 import type {
   BulkAssistantRowData,
@@ -86,15 +87,19 @@ function savedRowResult<TData>(row: BulkStagedRow<TData>, label: string): BulkCo
   };
 }
 
-function resolveLabMatch(input: string, labs: LaboratoryDoc[]): LaboratoryDoc | null {
-  const needle = input.trim().toLowerCase();
-  if (!needle) return null;
-  return (
-    labs.find((lab) => lab.id.toLowerCase() === needle) ??
-    labs.find((lab) => lab.geotagId.trim().toLowerCase() === needle) ??
-    labs.find((lab) => lab.name.trim().toLowerCase() === needle) ??
-    null
-  );
+function resolveClassOrLab<T extends { id: string; name: string }>(
+  input: string, records: T[], readCode: (record: T) => string,
+): { record: T | null; ambiguous: boolean } {
+  const trimmed = input.trim();
+  if (!trimmed) return { record: null, ambiguous: false };
+  const needle = trimmed.toLowerCase();
+  const direct = records.find((record) => record.id === trimmed);
+  if (direct) return { record: direct, ambiguous: false };
+
+  const byId = records.filter((record) => record.id.toLowerCase() === needle);
+  const byCode = byId.length ? byId : records.filter((record) => readCode(record).trim().toLowerCase() === needle);
+  const matches = byCode.length ? byCode : records.filter((record) => record.name.trim().toLowerCase() === needle);
+  return { record: matches.length === 1 ? matches[0] : null, ambiguous: matches.length > 1 };
 }
 
 function resolveAssistantMatch(input: string, assistants: AssistantOption[]): AssistantOption | null {
@@ -118,20 +123,6 @@ function resolveCoordinatorMatch(
     coordinators.find((coord) => coord.id.toLowerCase() === needle) ??
     coordinators.find((coord) => coord.email.trim().toLowerCase() === needle) ??
     coordinators.find((coord) => coord.name.trim().toLowerCase() === needle) ??
-    null
-  );
-}
-
-function resolveClassMatch(
-  input: string,
-  classes: CoordinatorClassDoc[],
-): CoordinatorClassDoc | null {
-  const needle = input.trim().toLowerCase();
-  if (!needle) return null;
-  return (
-    classes.find((cls) => cls.id.toLowerCase() === needle) ??
-    classes.find((cls) => cls.code.trim().toLowerCase() === needle) ??
-    classes.find((cls) => cls.name.trim().toLowerCase() === needle) ??
     null
   );
 }
@@ -271,7 +262,7 @@ export function revalidateClassRows(
     const course = row.data.course.trim();
     const name = row.data.name.trim();
     const code = row.data.code.trim();
-    const lab = resolveLabMatch(row.data.labInput, refs.labs);
+    const { record: lab, ambiguous: ambiguousLab } = resolveClassOrLab(row.data.labInput, refs.labs, (item) => item.geotagId);
     const assistant = resolveAssistantMatch(row.data.assistantInput, refs.assistants);
 
     if (!course) errors.push('Mata kuliah wajib diisi.');
@@ -284,6 +275,8 @@ export function revalidateClassRows(
 
     if (!row.data.labInput.trim()) {
       errors.push('Ruang laboratorium belum dipilih/diisi.');
+    } else if (ambiguousLab) {
+      errors.push(`Ruang lab "${row.data.labInput}" cocok dengan beberapa lab. Pilih lab atau gunakan ID yang tepat.`);
     } else if (!lab) {
       errors.push(`Ruang lab "${row.data.labInput}" tidak ditemukan.`);
     } else if (!lab.isActive) {
@@ -339,16 +332,9 @@ export function revalidateClassRows(
 export async function commitBulkClasses(
   rows: BulkStagedRow<BulkClassRowData>[],
 ): Promise<{ rows: BulkStagedRow<BulkClassRowData>[]; summary: BulkCommitSummary }> {
-  const db = getFirebaseFirestore();
   const auth = getFirebaseAuth();
   const currentUid = auth.currentUser?.uid ?? null;
-
-  const existingSnap = await getDocs(
-    query(collection(db, 'classes'), where('isArchived', '==', false)),
-  );
-  const liveCodes = new Set(
-    existingSnap.docs.map((d) => String(d.data().code ?? '').trim().toLowerCase()).filter(Boolean),
-  );
+  const savedCodes = new Set<string>();
 
   const details: BulkCommitItemResult[] = [];
   let savedCount = 0;
@@ -382,7 +368,7 @@ export async function commitBulkClasses(
     }
 
     const codeKey = row.data.code.trim().toLowerCase();
-    if (row.isDuplicate || (codeKey && liveCodes.has(codeKey))) {
+    if (row.isDuplicate || savedCodes.has(codeKey)) {
       duplicateCount += 1;
       const reason = row.duplicateReason ?? `Kode kelas "${row.data.code.trim()}" sudah terdaftar.`;
       details.push({
@@ -411,28 +397,28 @@ export async function commitBulkClasses(
     }
 
     try {
-      const targetRef = doc(collection(db, 'classes'));
-      await runTransaction(db, async (txn) => {
-        const payload: Record<string, unknown> = {
-          name: row.data.name.trim(),
-          code: row.data.code.trim(),
-          course: row.data.course.trim(),
-          labId: row.data.resolvedLabId,
-          gracePeriodMinutes: Number(row.data.gracePeriodMinutes.trim()),
-          fineAmount: Number(row.data.fineAmount.trim()),
-          timeZone: APP_TIME_ZONE,
-          assistantId: row.data.resolvedAssistantId,
-          isArchived: false,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        if (currentUid) {
-          payload.aslabId = currentUid;
+      const result = await createClassByCoordinator({
+        name: row.data.name,
+        code: row.data.code,
+        course: row.data.course,
+        labId: row.data.resolvedLabId,
+        gracePeriodMinutes: Number(row.data.gracePeriodMinutes.trim()),
+        fineAmount: Number(row.data.fineAmount.trim()),
+        assistantId: row.data.resolvedAssistantId,
+        aslabId: currentUid,
+      }, currentUid);
+      if (!result.ok) {
+        if (result.error.code === 'CONFLICT') {
+          duplicateCount += 1;
+          const reason = result.error.message ?? `Kode kelas "${label}" sudah terdaftar.`;
+          details.push({ rowKey: row.rowKey, rowNumber: row.rowNumber, label, status: 'duplicate', message: reason });
+          updatedRows.push({ ...row, isDuplicate: true, duplicateReason: reason, commitStatus: 'skipped_duplicate', commitMessage: reason });
+          continue;
         }
-        txn.set(targetRef, payload);
-      });
+        throw new Error(result.error.message ?? 'Gagal menyimpan kelas.');
+      }
 
-      liveCodes.add(codeKey);
+      savedCodes.add(codeKey);
       savedCount += 1;
       details.push({
         rowKey: row.rowKey,
@@ -558,7 +544,7 @@ export function revalidateStudentRows(
     let isDuplicate = false;
     let duplicateReason: string | undefined;
 
-    const targetClass = resolveClassMatch(row.data.classInput, refs.classes);
+    const { record: targetClass, ambiguous: ambiguousClass } = resolveClassOrLab(row.data.classInput, refs.classes, (item) => item.code);
     const { student, ambiguous } = resolveStudentMatch(
       row.data.studentUid,
       row.data.studentNumber,
@@ -568,6 +554,8 @@ export function revalidateStudentRows(
 
     if (!row.data.classInput.trim()) {
       errors.push('Kelas tujuan wajib dipilih/diisi.');
+    } else if (ambiguousClass) {
+      errors.push(`Kelas "${row.data.classInput}" cocok dengan beberapa kelas. Pilih kelas atau gunakan ID yang tepat.`);
     } else if (!targetClass) {
       errors.push(`Kelas "${row.data.classInput}" tidak ditemukan.`);
     } else if (targetClass.isArchived) {
@@ -727,7 +715,7 @@ export async function commitBulkStudents(
           txn.get(classRef),
           txn.get(userRef),
         ]);
-        if (!classSnap.exists() || classSnap.data().isArchived === true) {
+        if (!classSnap.exists() || classSnap.data().isArchived !== false) {
           throw new Error('Kelas tujuan tidak ditemukan atau sudah diarsipkan.');
         }
         if (!userSnap.exists() || userSnap.data().role !== 'student' || userSnap.data().requestedRole !== 'student') {
@@ -744,28 +732,17 @@ export async function commitBulkStudents(
           || (row.data.studentEmail.trim() && row.data.studentEmail.trim().toLowerCase() !== String(liveStudent.email ?? '').trim().toLowerCase())) {
           throw new Error('Identitas akun praktikan berubah. Periksa ulang sebelum menyimpan.');
         }
-        const liveAssistantId = classSnap.data().assistantId ?? targetClass.assistantId;
-        const liveStudentName = userSnap.data().name ?? row.data.resolvedStudentName ?? '';
-        const liveStudentNumber = userSnap.data().studentNumber ?? row.data.resolvedStudentNumber ?? '';
+        const fields = activeMembershipFields(classSnap.data(), liveStudent, studentId);
+        if (!fields) throw new Error('Akun praktikan atau penugasan kelas tidak valid.');
         if (snap.exists()) {
-          txn.update(memRef, {
-            isActive: true,
-            assistantId: liveAssistantId,
-            studentName: liveStudentName,
-            studentNumber: liveStudentNumber,
-            updatedAt: serverTimestamp(),
-          });
+          txn.update(memRef, fields);
         } else {
           txn.set(memRef, {
             classId,
             studentId,
-            assistantId: liveAssistantId,
-            studentName: liveStudentName,
-            studentNumber: liveStudentNumber,
-            isActive: true,
+            ...fields,
             transferredFromClassId: null,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
+            createdAt: fields.updatedAt,
           });
         }
         return 'saved' as const;
@@ -895,7 +872,7 @@ export function revalidateAssistantRows(
     let isDuplicate = false;
     let duplicateReason: string | undefined;
 
-    const targetClass = resolveClassMatch(row.data.classInput, refs.classes);
+    const { record: targetClass, ambiguous: ambiguousClass } = resolveClassOrLab(row.data.classInput, refs.classes, (item) => item.code);
     const assistant =
       resolveAssistantMatch(row.data.assistantUid, refs.assistants) ??
       resolveAssistantMatch(row.data.assistantEmail, refs.assistants);
@@ -905,6 +882,8 @@ export function revalidateAssistantRows(
 
     if (!row.data.classInput.trim()) {
       errors.push('Kelas tujuan wajib dipilih/diisi.');
+    } else if (ambiguousClass) {
+      errors.push(`Kelas "${row.data.classInput}" cocok dengan beberapa kelas. Pilih kelas atau gunakan ID yang tepat.`);
     } else if (!targetClass) {
       errors.push(`Kelas "${row.data.classInput}" tidak ditemukan.`);
     } else if (targetClass.isArchived) {
