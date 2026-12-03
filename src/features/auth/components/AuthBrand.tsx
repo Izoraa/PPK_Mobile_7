@@ -1,6 +1,6 @@
 import { Image, Text, View } from 'react-native';
 
-import { colors as lightColors, radius, spacing, typography } from '@/theme';
+import { mediaColors, radius, spacing, typography } from '@/theme';
 import { brandHeaderStyle, createThemedStyles } from '@/theme/styles';
 
 export function AuthBrand() {
@@ -25,7 +25,7 @@ const useStyles = createThemedStyles((colors) => ({
     gap: spacing.md,
     borderRadius: radius.lg,
   },
-  logoTile: { padding: spacing.sm, backgroundColor: lightColors.accentLight, borderRadius: radius.md },
+  logoTile: { padding: spacing.sm, backgroundColor: mediaColors.logoTile, borderRadius: radius.md },
   logo: { width: 30, height: 30 },
   name: { ...typography.sectionTitle, color: colors.text, flexShrink: 1 },
 }));

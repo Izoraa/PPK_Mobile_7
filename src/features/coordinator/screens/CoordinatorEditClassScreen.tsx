@@ -328,7 +328,7 @@ function Editor({ classId }: { classId: string }) {
               activeOpacity={0.8}
             >
               {submitting ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.disabledText} />
               ) : (
                 <Text style={styles.submitText}>Simpan Perubahan</Text>
               )}
@@ -387,6 +387,6 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
     marginTop: spacing.sm,
   },
-  disabledButton: { opacity: 0.6 },
+  disabledButton: { backgroundColor: colors.disabledBg },
   submitText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
 }));

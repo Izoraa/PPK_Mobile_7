@@ -21,7 +21,7 @@ import { login, restoreIdentity } from '@/features/auth/authService';
 import { validateCredentials } from '@/features/auth/validation';
 import { useAuthRestoration } from '@/providers/AuthProvider';
 import { useApp } from '@/state/AppContext';
-import { colors as lightColors, dimensions, radius, spacing, typography } from '@/theme';
+import { mediaColors, dimensions, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, fieldStyle, panelStyle, usePalette } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 
@@ -276,7 +276,7 @@ const useStyles = createThemedStyles((colors) => ({
   logoFrame: {
     alignSelf: 'center',
     borderRadius: radius.lg,
-    backgroundColor: lightColors.background,
+    backgroundColor: mediaColors.logoBackground,
   },
   logo: { width: 176, height: 152 },
   card: { ...panelStyle(colors), gap: spacing.md, padding: spacing.lg },

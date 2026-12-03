@@ -21,10 +21,11 @@ import {
 } from '@/features/coordinator/coordinatorService';
 import type { AssistantUser, ServiceResultError } from '@/features/coordinator/types';
 import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
+import { createThemedStyles, contentColumn, panelStyle, usePalette } from '@/theme/styles';
 
 export default function CoordinatorAssistantsScreen() {
   const styles = useStyles();
+  const colors = usePalette();
   const showSnackbar = useSnackbar();
   const router = useRouter();
   const [assistants, setAssistants] = useState<AssistantUser[]>([]);
@@ -207,7 +208,7 @@ export default function CoordinatorAssistantsScreen() {
                       activeOpacity={0.8}
                     >
                       {isProcessing ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
+                        <ActivityIndicator color={colors.successText} size="small" />
                       ) : (
                         <CoordinatorIconLabel icon="approve" style={styles.approveBtnText}>Setujui (ACC)</CoordinatorIconLabel>
                       )}

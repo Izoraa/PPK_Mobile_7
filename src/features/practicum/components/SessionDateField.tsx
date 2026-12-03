@@ -2,6 +2,7 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useState } from 'react';
 import { Platform, Pressable, Text } from 'react-native';
 
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { radius } from '@/theme';
 import { createThemedStyles, fieldStyle, usePalette } from '@/theme/styles';
 import { APP_TIME_ZONE, formatWibDateInput, parseWibDateTime } from '@/utils/timeZone';
@@ -13,6 +14,7 @@ export function SessionDateField({ value, onChange, disabled }: {
 }) {
   const styles = useStyles();
   const colors = usePalette();
+  const colorScheme = useColorScheme();
   const [draft, setDraft] = useState<Date | null>(null);
   const isAndroid = Platform.OS === 'android';
 
@@ -75,6 +77,7 @@ export function SessionDateField({ value, onChange, disabled }: {
           mode="date"
           presentation="dialog"
           timeZoneName={isAndroid ? undefined : APP_TIME_ZONE}
+          themeVariant={isAndroid ? undefined : colorScheme}
           onValueChange={(_event, date) => select(date)}
           onDismiss={() => setDraft(null)}
         />

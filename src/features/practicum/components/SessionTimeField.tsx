@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { radius, spacing, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
 import { APP_TIME_ZONE, formatWibDateInput, formatWibTimeInput, parseWibDateTime } from '@/utils/timeZone';
@@ -23,6 +24,7 @@ function toClockTime(date: Date): string {
 export function SessionTimeField({ label, value, onChange, disabled }: Props) {
   const styles = useStyles();
   const colors = usePalette();
+  const colorScheme = useColorScheme();
   const [draft, setDraft] = useState<Date | null>(null);
   const isAndroid = Platform.OS === 'android';
 
@@ -73,7 +75,7 @@ export function SessionTimeField({ label, value, onChange, disabled }: Props) {
             <View style={styles.dialog}>
               <Text accessibilityRole="header" style={styles.value}>{label}</Text>
               <DateTimePicker value={draft} mode="time" display="spinner" timeZoneName={APP_TIME_ZONE}
-                onValueChange={(_event, date) => setDraft(date)} />
+                themeVariant={colorScheme} onValueChange={(_event, date) => setDraft(date)} />
               <View style={styles.actions}>
                 <Pressable accessibilityRole="button" onPress={() => setDraft(null)} style={styles.action}>
                   <Text style={styles.actionLabel}>Batal</Text>

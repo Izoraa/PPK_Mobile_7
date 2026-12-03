@@ -12,7 +12,7 @@ import {
   requestSessionAttendanceCheckIn,
   verifySessionAttendanceQr,
 } from '@/features/attendance/qrService';
-import { radius, spacing, typography } from '@/theme';
+import { mediaColors, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
 import { ActionButton } from '@/components/common/ActionButton';
 import { APP_TIME_ZONE } from '@/utils/timeZone';
@@ -231,11 +231,11 @@ const useStyles = createThemedStyles((colors) => ({
   sessionTitle: { ...typography.control, color: colors.primary, marginTop: spacing.xs },
   permissionCard: { ...panelStyle(colors), margin: spacing.md, padding: spacing.lg, gap: spacing.md },
   bodyText: { color: colors.textMuted, fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  cameraFrame: { flex: 1, margin: spacing.md, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: '#101828' },
+  cameraFrame: { flex: 1, margin: spacing.md, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: mediaColors.cameraBackground },
   camera: { flex: 1 },
   scanOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: spacing.lg },
   scanFrame: { width: '76%', maxWidth: 250, maxHeight: '72%', aspectRatio: 1, borderWidth: 3, borderColor: colors.accent, borderRadius: radius.xl, backgroundColor: 'transparent' },
-  scanHint: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', textShadowColor: '#000000', textShadowRadius: 6 },
+  scanHint: { color: mediaColors.cameraText, fontSize: 15, fontWeight: '700', textShadowColor: mediaColors.cameraTextShadow, textShadowRadius: 6 },
   processingBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
   resultIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   confirmationCard: { alignItems: 'center', borderColor: colors.successBorder },

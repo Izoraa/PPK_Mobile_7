@@ -11,6 +11,7 @@ import { colors, darkColors } from '@/theme';
 export const Colors = {
   light: {
     text: colors.text,
+    link: colors.link,
     background: colors.background,
     backgroundElement: colors.surface,
     backgroundSelected: colors.primaryLight,
@@ -18,6 +19,7 @@ export const Colors = {
   },
   dark: {
     text: darkColors.text,
+    link: darkColors.link,
     background: darkColors.background,
     backgroundElement: darkColors.surface,
     backgroundSelected: darkColors.primaryLight,

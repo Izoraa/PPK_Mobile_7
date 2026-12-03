@@ -23,14 +23,22 @@ import {
   allowsPushNotifications,
   supportsPushNotifications,
 } from "@/features/notifications/tokenService";
+import { useAppTheme, type ThemePreference } from "@/providers/AppThemeProvider";
 import { useApp } from "@/state/AppContext";
 import { dimensions, radius, spacing, typography } from "@/theme";
 import { createThemedStyles, panelStyle, usePalette } from "@/theme/styles";
+
+const themeOptions: { value: ThemePreference; label: string; description?: string }[] = [
+  { value: "light", label: "Terang" },
+  { value: "system", label: "Sistem", description: "Ikuti tampilan perangkat" },
+  { value: "dark", label: "Gelap" },
+];
 
 export default function AccountScreen() {
   const styles = useStyles();
   const showSnackbar = useSnackbar();
   const colors = usePalette();
+  const { preference, isReady, setPreference } = useAppTheme();
   const [fontsLoaded] = useFonts({
     Poppins_600SemiBold,
     Inter_400Regular,
@@ -63,6 +71,12 @@ export default function AccountScreen() {
       subscription.remove();
     };
   }, []);
+
+  async function handleThemeChange(next: ThemePreference) {
+    if (!(await setPreference(next))) {
+      showSnackbar("error", "Preferensi tema belum tersimpan. Coba pilih kembali.");
+    }
+  }
 
   async function handleLogout(): Promise<void> {
     if (logoutLocked.current) return;
@@ -178,6 +192,49 @@ export default function AccountScreen() {
                 {roleLabel}
               </Text>
             </View>
+          </View>
+        </View>
+
+        <View style={styles.detailsCard}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionTitle, fontsLoaded && styles.poppins]}
+          >
+            Tema aplikasi
+          </Text>
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Tema aplikasi"
+            style={styles.themeOptions}
+          >
+            {themeOptions.map(({ value, label, description }) => {
+              const checked = isReady && value === preference;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="radio"
+                  accessibilityLabel={description ? `${label}, ${description}` : label}
+                  accessibilityState={{ checked, disabled: !isReady }}
+                  disabled={!isReady}
+                  onPress={() => void handleThemeChange(value)}
+                  style={({ pressed }) => [
+                    styles.themeOption,
+                    checked && styles.themeOptionSelected,
+                    pressed && styles.themeOptionPressed,
+                  ]}
+                >
+                  <View aria-hidden style={[styles.radio, checked && styles.radioSelected]}>
+                    {checked && <View style={styles.radioDot} />}
+                  </View>
+                  <View style={styles.themeOptionCopy}>
+                    <Text style={[styles.detailValue, fontsLoaded && styles.interMedium]}>{label}</Text>
+                    {description && (
+                      <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>{description}</Text>
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
@@ -331,6 +388,32 @@ const useStyles = createThemedStyles((colors) => ({
   },
   detailLabel: { ...typography.body, color: colors.textMuted },
   detailValue: { ...typography.control, color: colors.text },
+  themeOptions: { gap: spacing.xs },
+  themeOption: {
+    minHeight: dimensions.touchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    padding: spacing.sm,
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surface,
+  },
+  themeOptionPressed: { backgroundColor: colors.surfaceSubtle },
+  themeOptionSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+  themeOptionCopy: { flex: 1 },
+  radio: {
+    width: 20,
+    height: 20,
+    borderWidth: 2,
+    borderRadius: radius.full,
+    borderColor: colors.textMuted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radioSelected: { borderColor: colors.primary },
+  radioDot: { width: 10, height: 10, borderRadius: radius.full, backgroundColor: colors.primary },
   logoutButton: {
     minHeight: dimensions.touchTarget,
     padding: spacing.sm,

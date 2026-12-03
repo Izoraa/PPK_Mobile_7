@@ -5,7 +5,7 @@ import { encodeQR } from "qr";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
 
-import { radius, spacing, typography, dimensions } from "@/theme";
+import { mediaColors, radius, spacing, typography, dimensions } from "@/theme";
 import { createThemedStyles, panelStyle } from "@/theme/styles";
 import type { AppErrorCode } from "@/types";
 import { getErrorMessage } from "@/utils/errors";
@@ -184,7 +184,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   qrFrame: {
     padding: spacing.md,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: mediaColors.qrBackground,
     borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,

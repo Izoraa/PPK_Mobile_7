@@ -1,13 +1,24 @@
 import { NativeTabs } from "expo-router/native-tabs";
+import { DynamicColorIOS, Platform } from "react-native";
 
 import { useApp } from "@/state/AppContext";
+import { colors as lightColors, darkColors } from "@/theme";
 import { usePalette } from "@/theme/styles";
+
+// iOS resolves foreground colors against the tab bar material.
+const iosTabColors = Platform.OS === "ios"
+  ? {
+      selected: DynamicColorIOS({ light: lightColors.primary, dark: darkColors.primary }),
+      inactive: DynamicColorIOS({ light: lightColors.textMuted, dark: darkColors.textMuted }),
+    }
+  : null;
 
 export default function AppTabs() {
   const { currentUser } = useApp();
   const colors = usePalette();
-  const selectedIconColor = colors.onAccent;
-  const inactiveColor = colors.textMuted;
+  const selectedIconColor = iosTabColors?.selected ?? colors.onAccent;
+  const selectedLabelColor = iosTabColors?.selected ?? colors.primary;
+  const inactiveColor = iosTabColors?.inactive ?? colors.textMuted;
 
   return (
     <NativeTabs
@@ -16,7 +27,7 @@ export default function AppTabs() {
       indicatorColor={colors.accent}
       rippleColor={colors.accentLight}
       iconColor={{ default: inactiveColor, selected: selectedIconColor }}
-      labelStyle={{ default: { color: inactiveColor }, selected: { color: colors.primary } }}
+      labelStyle={{ default: { color: inactiveColor }, selected: { color: selectedLabelColor } }}
     >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Label>Beranda</NativeTabs.Trigger.Label>

@@ -252,7 +252,7 @@ export default function CoordinatorNewClassScreen() {
             activeOpacity={0.8}
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.disabledText} />
             ) : (
               <Text style={styles.submitText}>Buka Kelas Praktikum</Text>
             )}
@@ -298,6 +298,6 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
     marginTop: spacing.md,
   },
-  disabledButton: { opacity: 0.6 },
+  disabledButton: { backgroundColor: colors.disabledBg },
   submitText: { color: colors.onPrimary, fontSize: 16, fontWeight: '700' },
 }));

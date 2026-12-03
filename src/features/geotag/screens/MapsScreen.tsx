@@ -112,6 +112,24 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
   }, []);
 
   useEffect(() => {
+    if (!mapReady && !fullscreenMapReady) return;
+
+    const mapColors = {
+      background: colors.surfaceSubtle,
+      surface: colors.surface,
+      text: colors.text,
+      muted: colors.textMuted,
+      link: colors.link,
+      action: colors.infoBg,
+      border: colors.border,
+    };
+    const script = `window.setMapTheme?.(${JSON.stringify(mapColors)}); true;`;
+
+    if (mapReady) webViewRef.current?.injectJavaScript(script);
+    if (fullscreenMapReady) fullscreenWebViewRef.current?.injectJavaScript(script);
+  }, [colors, mapReady, fullscreenMapReady]);
+
+  useEffect(() => {
     if (!mapReady) return;
     const script = `window.setGeotagPoints(${JSON.stringify(geotags.points)}); true;`;
     webViewRef.current?.injectJavaScript(script);
@@ -585,9 +603,9 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    backgroundColor: '#FFFFFFE8',
+    backgroundColor: colors.surface,
   },
-  attributionText: { color: '#334155', fontSize: 10 },
+  attributionText: { color: colors.textMuted, fontSize: 10 },
   detailCard: { ...panelStyle(colors), gap: spacing.sm },
   detailHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   detailTitleWrap: { flex: 1 },

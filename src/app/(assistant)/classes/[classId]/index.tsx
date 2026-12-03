@@ -366,7 +366,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   errorText: {
     fontSize: 16,
-    color: colors.danger,
+    color: colors.dangerText,
     marginBottom: spacing.md,
   },
 }));
