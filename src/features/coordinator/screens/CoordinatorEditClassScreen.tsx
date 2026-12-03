@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
 import { Dropdown } from '@/components/common/Dropdown';
+import { AssistantDropdown } from '@/features/coordinator/components/AssistantDropdown';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import {
@@ -22,7 +23,7 @@ import {
   subscribeLaboratories,
   updateClassByCoordinator,
 } from '@/features/coordinator/coordinatorService';
-import type { CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
+import type { ActiveAssistantOption, CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
@@ -45,7 +46,7 @@ export default function CoordinatorEditClassScreen() {
   const [isArchived, setIsArchived] = useState(false);
 
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
@@ -271,16 +272,13 @@ export default function CoordinatorEditClassScreen() {
                   <Text style={styles.loadingText}>Memuat daftar Asprak...</Text>
                 </View>
               ) : (
-                <Dropdown
+                <AssistantDropdown
                   label="Asisten pengampu"
+                  placeholder="Pilih Asprak Pengampu..."
+                  assistants={assistants}
                   selectedValue={assistantId}
-                  onValueChange={(val) => setAssistantId(String(val))}
-                >
-                  <Dropdown.Item label="Pilih Asprak Pengampu..." value="" />
-                  {assistants.map((ast) => (
-                    <Dropdown.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
-                  ))}
-                </Dropdown>
+                  onValueChange={setAssistantId}
+                />
               )}
             </View>
 

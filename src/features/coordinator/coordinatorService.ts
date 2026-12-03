@@ -25,6 +25,7 @@ import {
   readAttendancePolicy,
 } from '@/features/practicum/attendancePolicy';
 import type {
+  ActiveAssistantOption,
   AssistantUser,
   CoordinatorClassDoc,
   CoordinatorUserItem,
@@ -434,7 +435,7 @@ export async function rejectAssistant(userId: string): Promise<ServiceResult<voi
 }
 
 export function subscribeActiveAssistants(
-  onChange: (assistants: Array<{ id: string; name: string; email: string }>) => void,
+  onChange: (assistants: ActiveAssistantOption[]) => void,
   onError?: (err: ServiceResultError) => void,
 ): Unsubscribe {
   const db = getFirebaseFirestore();
@@ -444,11 +445,15 @@ export function subscribeActiveAssistants(
   return onSnapshot(
     q,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        name: d.data().name ?? '',
-        email: d.data().email ?? '',
-      }));
+      const list = snapshot.docs.map((d): ActiveAssistantOption => {
+        const data = d.data();
+        return {
+          id: d.id,
+          name: data.name ?? '',
+          email: data.email ?? '',
+          studentNumber: typeof data.studentNumber === 'string' ? data.studentNumber : undefined,
+        };
+      });
       list.sort((a, b) => a.name.localeCompare(b.name, 'id'));
       onChange(list);
     },

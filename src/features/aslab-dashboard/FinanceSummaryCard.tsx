@@ -4,7 +4,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { HomeListHeading } from '@/features/home-lists/HomeListHeading';
 import { noSearchResults } from '@/features/home-lists/HomeListSearch';
 import { HOME_LIST_LIMIT } from '@/features/home-lists/priority';
-import { matchesSearch } from '@/features/home-lists/search';
+import { matchesSearch } from '@/utils/search';
 import { spacing, typography } from '@/theme';
 import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
 import { timestampToDate } from '@/utils/format';

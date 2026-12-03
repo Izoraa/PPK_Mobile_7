@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Dropdown } from '@/components/common/Dropdown';
+import { AssistantDropdown } from '@/features/coordinator/components/AssistantDropdown';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -22,6 +23,7 @@ import {
   subscribeLaboratories,
 } from '@/features/coordinator/coordinatorService';
 import type {
+  ActiveAssistantOption,
   CoordinatorClassDoc,
   CoordinatorUserItem,
   LaboratoryDoc,
@@ -51,7 +53,7 @@ export default function TransferScreen() {
 
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
@@ -581,23 +583,26 @@ export default function TransferScreen() {
                       <Text style={styles.label}>
                         Pilih {roleScope === 'assistant' ? 'Asprak' : 'Aslab'} Baru untuk Kelas Tujuan
                       </Text>
-                      <Dropdown
-                        label="Pengampu baru"
-                        selectedValue={selectedStaffId}
-                        onValueChange={(val) => setSelectedStaffId(String(val))}
-                      >
-                        <Dropdown.Item
-                          label={`Pilih ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'}...`}
-                          value=""
+                      {roleScope === 'assistant' ? (
+                        <AssistantDropdown
+                          label="Asprak baru"
+                          placeholder="Pilih Asprak..."
+                          assistants={assistants}
+                          selectedValue={selectedStaffId}
+                          onValueChange={setSelectedStaffId}
                         />
-                        {(roleScope === 'assistant' ? assistants : coordinators).map((person) => (
-                          <Dropdown.Item
-                            key={person.id}
-                            label={`${person.name} (${person.email})`}
-                            value={person.id}
-                          />
-                        ))}
-                      </Dropdown>
+                      ) : (
+                        <Dropdown
+                          label="Pengampu baru"
+                          selectedValue={selectedStaffId}
+                          onValueChange={setSelectedStaffId}
+                        >
+                          <Dropdown.Item label="Pilih Aslab..." value="" />
+                          {coordinators.map((person) => (
+                            <Dropdown.Item key={person.id} label={`${person.name} (${person.email})`} value={person.id} />
+                          ))}
+                        </Dropdown>
+                      )}
                     </View>
                   ) : null}
                 </View>

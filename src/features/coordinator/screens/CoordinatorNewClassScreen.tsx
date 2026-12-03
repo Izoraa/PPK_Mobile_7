@@ -12,15 +12,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Dropdown } from '@/components/common/Dropdown';
+import { AssistantDropdown } from '@/features/coordinator/components/AssistantDropdown';
 import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 
 import {
   createClassByCoordinator,
   subscribeActiveAssistants,
-  subscribeCoordinators,
   subscribeLaboratories,
 } from '@/features/coordinator/coordinatorService';
-import type { CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
+import type { ActiveAssistantOption, LaboratoryDoc } from '@/features/coordinator/types';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 
@@ -33,13 +33,11 @@ export default function CoordinatorNewClassScreen() {
   const [course, setCourse] = useState('');
   const [labId, setLabId] = useState('');
   const [assistantId, setAssistantId] = useState('');
-  const [aslabId, setAslabId] = useState('');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('15');
   const [fineAmount, setFineAmount] = useState('10000');
 
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
-  const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [loadingLabs, setLoadingLabs] = useState(true);
   const [loadingAssistants, setLoadingAssistants] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -57,16 +55,11 @@ export default function CoordinatorNewClassScreen() {
       setLabs(list);
       setLoadingLabs(false);
     });
-    const unsubCoordinators = subscribeCoordinators((list) => {
-      if (!active) return;
-      setCoordinators(list);
-    });
 
     return () => {
       active = false;
       unsubAssistants();
       unsubLabs();
-      unsubCoordinators();
     };
   }, []);
 
@@ -100,7 +93,6 @@ export default function CoordinatorNewClassScreen() {
       course: trimmedCourse,
       labId,
       assistantId,
-      aslabId: aslabId || null,
       gracePeriodMinutes: Number(gracePeriodMinutes.trim() || NaN),
       fineAmount: Number(fineAmount.trim() || NaN),
     });
@@ -235,36 +227,19 @@ export default function CoordinatorNewClassScreen() {
                 <Text style={styles.loadingText}>Memuat daftar Asprak...</Text>
               </View>
             ) : (
-              <Dropdown
+              <AssistantDropdown
                 label="Asisten pengampu"
+                placeholder="Pilih Asprak Pengampu..."
+                assistants={assistants}
                 selectedValue={assistantId}
-                onValueChange={(val) => setAssistantId(String(val))}
-              >
-                <Dropdown.Item label="Pilih Asprak Pengampu..." value="" />
-                {assistants.map((ast) => (
-                  <Dropdown.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
-                ))}
-              </Dropdown>
+                onValueChange={setAssistantId}
+              />
             )}
             {assistants.length === 0 && !loadingAssistants ? (
               <CoordinatorIconLabel icon="warning" style={styles.hintWarning}>
                 Belum ada Asprak aktif. Pastikan Anda telah meng-ACC pendaftaran Asprak terlebih dahulu.
               </CoordinatorIconLabel>
             ) : null}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Aslab Penanggung Jawab (Opsional)</Text>
-            <Dropdown
-              label="Aslab penanggung jawab"
-              selectedValue={aslabId}
-              onValueChange={(val) => setAslabId(String(val))}
-            >
-              <Dropdown.Item label="Tidak ditentukan" value="" />
-              {coordinators.map((coord) => (
-                <Dropdown.Item key={coord.id} label={`${coord.name} (${coord.email})`} value={coord.id} />
-              ))}
-            </Dropdown>
           </View>
 
           <TouchableOpacity

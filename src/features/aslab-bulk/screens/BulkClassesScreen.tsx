@@ -1,4 +1,5 @@
 import { Dropdown } from "@/components/common/Dropdown";
+import { AssistantDropdown } from "@/features/coordinator/components/AssistantDropdown";
 import { useEffect, useMemo, useState } from "react";
 import { Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 
@@ -8,6 +9,7 @@ import {
   subscribeLaboratories,
 } from "@/features/coordinator/coordinatorService";
 import type {
+  ActiveAssistantOption,
   CoordinatorClassDoc,
   LaboratoryDoc,
 } from "@/features/coordinator/types";
@@ -32,9 +34,7 @@ export default function BulkClassesScreen() {
   const styles = useStyles();
   const colors = usePalette();
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<
-    Array<{ id: string; name: string; email: string }>
-  >([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [existingClasses, setExistingClasses] = useState<CoordinatorClassDoc[]>(
     [],
   );
@@ -386,23 +386,16 @@ export default function BulkClassesScreen() {
                 ? `(${row.data.resolvedAssistantName})`
                 : ""}
             </Text>
-            <Dropdown
+            <AssistantDropdown
               enabled={!fieldsDisabled}
               label="Asisten Praktikum"
+              placeholder="Pilih Asprak Aktif..."
+              assistants={assistants}
               selectedValue={row.data.resolvedAssistantId ?? ""}
               onValueChange={(val) =>
                 updateRowData(row.rowKey, { assistantInput: String(val) })
               }
-            >
-              <Dropdown.Item label="Pilih Asprak Aktif..." value="" />
-              {assistants.map((ast) => (
-                <Dropdown.Item
-                  key={ast.id}
-                  label={`${ast.name} (${ast.email})`}
-                  value={ast.id}
-                />
-              ))}
-            </Dropdown>
+            />
           </View>
 
           <View style={styles.rowTwo}>

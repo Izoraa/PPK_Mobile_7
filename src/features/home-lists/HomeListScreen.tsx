@@ -13,7 +13,7 @@ import { spacing, typography } from '@/theme';
 import { brandHeaderStyle, contentColumn, createThemedStyles } from '@/theme/styles';
 import { homeListTitles } from './HomeListHeading';
 import { HomeListSearch } from './HomeListSearch';
-import { getSearchTerms } from './search';
+import { getSearchTerms } from '@/utils/search';
 
 const searchLabels: Record<DashboardList, string> = {
   laboratories: 'Cari lab, geotag, atau mata kuliah',

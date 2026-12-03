@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { HomeListHeading, type HomeListSection } from '@/features/home-lists/HomeListHeading';
 import { noSearchResults, searchEmptyMessage } from '@/features/home-lists/HomeListSearch';
 import { HOME_LIST_LIMIT, isUpcomingSession, orderBySessionActivity, orderSessions } from '@/features/home-lists/priority';
-import { matchesSearch } from '@/features/home-lists/search';
+import { matchesSearch } from '@/utils/search';
 import { EmptyState } from '@/components/common/EmptyState';
 import { useSessionParticipationSummaries } from '@/features/attendance/subscriptions';
 import { radius, spacing, typography, dimensions } from '@/theme';

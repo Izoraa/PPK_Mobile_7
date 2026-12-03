@@ -67,6 +67,13 @@ export interface CoordinatorUserItem {
   role: Role;
 }
 
+export interface ActiveAssistantOption {
+  id: string;
+  name: string;
+  email: string;
+  studentNumber?: string;
+}
+
 export interface CoordinatorClassDoc extends ClassDoc {
   labId: string;
   gracePeriodMinutes: number;

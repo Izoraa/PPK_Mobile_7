@@ -1,17 +1,19 @@
 import { Children, isValidElement, useState, type ReactNode } from 'react';
-import { FlatList, Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { dimensions, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, fieldStyle, panelStyle, usePalette } from '@/theme/styles';
+import { getSearchTerms, matchesSearch } from '@/utils/search';
 
-type Option = { label: string; value: string };
+type Option = { label: string; value: string; searchFields?: readonly (string | undefined)[] };
 
 type DropdownProps = {
   label: string;
   selectedValue: string;
   onValueChange: (value: string) => void;
   enabled?: boolean;
+  searchPlaceholder?: string;
   children: ReactNode;
 };
 
@@ -19,7 +21,7 @@ function DropdownItem(_props: Option) {
   return null;
 }
 
-export function Dropdown({ label, selectedValue, onValueChange, enabled = true, children }: DropdownProps) {
+export function Dropdown({ label, selectedValue, onValueChange, enabled = true, searchPlaceholder, children }: DropdownProps) {
   const items = Children.toArray(children).flatMap((child) =>
     isValidElement<Option>(child) && child.type === DropdownItem ? [child.props] : [],
   );
@@ -27,7 +29,7 @@ export function Dropdown({ label, selectedValue, onValueChange, enabled = true, 
   const disabled = !enabled || items.length === 0
     || (items.length === 1 && items[0].value === selectedValue);
 
-  if (Platform.OS === 'web') {
+  if (Platform.OS === 'web' && !searchPlaceholder) {
     return (
       <WebDropdown
         label={label}
@@ -40,12 +42,13 @@ export function Dropdown({ label, selectedValue, onValueChange, enabled = true, 
   }
 
   return (
-    <NativeDropdown
+    <ModalDropdown
       label={label}
       items={items}
       selectedValue={selected?.value}
       disabled={disabled}
       onValueChange={onValueChange}
+      searchPlaceholder={searchPlaceholder}
     />
   );
 }
@@ -100,14 +103,49 @@ function WebDropdown({ label, items, selectedValue, disabled, onValueChange }: C
   );
 }
 
-function NativeDropdown({ label, items, selectedValue, disabled, onValueChange }: ControlProps) {
+function ModalDropdown({ label, items, selectedValue, disabled, onValueChange, searchPlaceholder }: ControlProps & {
+  searchPlaceholder?: string;
+}) {
   const styles = useStyles();
+  const colors = usePalette();
   const [expanded, setExpanded] = useState(false);
+  const [search, setSearch] = useState('');
   const visible = expanded && !disabled;
   const current = items.find((item) => item.value === (selectedValue ?? ''));
   const valueLabel = current?.label ?? 'Belum ada pilihan';
+  const terms = getSearchTerms(search);
+  const isSearching = terms.length > 0;
+  const visibleItems = isSearching
+    ? items.filter((item) => item.value !== '' && matchesSearch(terms, ...(item.searchFields ?? [item.label])))
+    : items;
+  const emptyOption = isSearching && selectedValue ? items.find((item) => item.value === '') : undefined;
 
-  const close = () => setExpanded(false);
+  const close = () => {
+    setSearch('');
+    setExpanded(false);
+  };
+
+  const renderOption = (item: Option) => {
+    const selected = item.value === selectedValue;
+    return (
+      <Pressable
+        accessibilityRole="radio"
+        accessibilityState={{ checked: selected }}
+        onPress={() => {
+          close();
+          if (!selected) onValueChange(item.value);
+        }}
+        style={({ pressed }) => [
+          styles.option,
+          selected && styles.selectedOption,
+          pressed && styles.pressed,
+        ]}
+      >
+        <Text style={[styles.optionText, selected && styles.selectedText]}>{item.label}</Text>
+        {selected ? <Text aria-hidden style={styles.selectedText}>✓</Text> : null}
+      </Pressable>
+    );
+  };
 
   return (
     <>
@@ -129,40 +167,49 @@ function NativeDropdown({ label, items, selectedValue, disabled, onValueChange }
         <Modal visible transparent animationType="fade" onRequestClose={close}>
           <SafeAreaView style={styles.backdrop}>
             <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-            <View accessibilityViewIsModal style={styles.panel}>
-              <View style={styles.panelHeader}>
-                <Text accessibilityRole="header" style={styles.title}>{label}</Text>
-                <Pressable accessibilityRole="button" onPress={close} style={styles.closeButton}>
-                  <Text style={styles.closeText}>Tutup</Text>
-                </Pressable>
+            <KeyboardAvoidingView
+              behavior={searchPlaceholder && Platform.OS === 'ios' ? 'padding' : undefined}
+              pointerEvents="box-none"
+              style={styles.modalContent}
+            >
+              <View accessibilityViewIsModal style={styles.panel}>
+                <View style={styles.panelHeader}>
+                  <Text accessibilityRole="header" style={styles.title}>{label}</Text>
+                  <Pressable accessibilityRole="button" onPress={close} style={styles.closeButton}>
+                    <Text style={styles.closeText}>Tutup</Text>
+                  </Pressable>
+                </View>
+                {searchPlaceholder ? (
+                  <View style={styles.searchRow}>
+                    <TextInput
+                      accessibilityLabel={searchPlaceholder}
+                      placeholder={searchPlaceholder}
+                      placeholderTextColor={colors.textMuted}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      returnKeyType="search"
+                      value={search}
+                      onChangeText={setSearch}
+                      style={styles.searchInput}
+                    />
+                    {search ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel="Hapus kata kunci" style={styles.closeButton} onPress={() => setSearch('')}>
+                        <Text style={styles.closeText}>Hapus</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+                <FlatList
+                  data={visibleItems}
+                  keyExtractor={(item) => item.value}
+                  style={styles.options}
+                  keyboardShouldPersistTaps="handled"
+                  ListHeaderComponent={emptyOption ? renderOption({ ...emptyOption, label: 'Kosongkan pilihan' }) : undefined}
+                  ListEmptyComponent={isSearching ? <Text accessibilityLiveRegion="polite" style={styles.emptySearch}>Tidak ada hasil pencarian.</Text> : undefined}
+                  renderItem={({ item }) => renderOption(item)}
+                />
               </View>
-              <FlatList
-                data={items}
-                keyExtractor={(item) => item.value}
-                style={styles.options}
-                renderItem={({ item }) => {
-                  const selected = item.value === selectedValue;
-                  return (
-                    <Pressable
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: selected }}
-                      onPress={() => {
-                        close();
-                        if (!selected) onValueChange(item.value);
-                      }}
-                      style={({ pressed }) => [
-                        styles.option,
-                        selected && styles.selectedOption,
-                        pressed && styles.pressed,
-                      ]}
-                    >
-                      <Text style={[styles.optionText, selected && styles.selectedText]}>{item.label}</Text>
-                      {selected ? <Text aria-hidden style={styles.selectedText}>✓</Text> : null}
-                    </Pressable>
-                  );
-                }}
-              />
-            </View>
+            </KeyboardAvoidingView>
           </SafeAreaView>
         </Modal>
       ) : null}
@@ -189,6 +236,7 @@ const useStyles = createThemedStyles((colors) => ({
   backdrop: {
     flex: 1, justifyContent: 'center', padding: spacing.md, backgroundColor: colors.scrim,
   },
+  modalContent: { flex: 1, justifyContent: 'center' },
   panel: {
     ...panelStyle(colors), width: '100%', alignSelf: 'center', maxWidth: dimensions.formWidth,
     maxHeight: '90%', padding: 0, overflow: 'hidden',
@@ -200,6 +248,9 @@ const useStyles = createThemedStyles((colors) => ({
   title: { flex: 1, ...typography.sectionTitle, color: colors.text, paddingVertical: spacing.sm },
   closeButton: { minHeight: dimensions.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.sm },
   closeText: { ...typography.control, color: colors.primary },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.md },
+  searchInput: { ...fieldStyle(colors), flex: 1, minWidth: 0 },
+  emptySearch: { ...typography.body, color: colors.textMuted, padding: spacing.md },
   options: { flexGrow: 0, flexShrink: 1 },
   option: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: dimensions.touchTarget,

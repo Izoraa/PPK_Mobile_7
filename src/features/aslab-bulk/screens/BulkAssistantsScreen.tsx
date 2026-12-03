@@ -1,4 +1,5 @@
 import { Dropdown } from "@/components/common/Dropdown";
+import { AssistantDropdown } from "@/features/coordinator/components/AssistantDropdown";
 import { useEffect, useMemo, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 
@@ -8,6 +9,7 @@ import {
   subscribeCoordinators,
 } from "@/features/coordinator/coordinatorService";
 import type {
+  ActiveAssistantOption,
   CoordinatorClassDoc,
   CoordinatorUserItem,
 } from "@/features/coordinator/types";
@@ -36,9 +38,7 @@ export default function BulkAssistantsScreen() {
   const styles = useStyles();
   const colors = usePalette();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
-  const [assistants, setAssistants] = useState<
-    Array<{ id: string; name: string; email: string }>
-  >([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{
@@ -243,9 +243,11 @@ export default function BulkAssistantsScreen() {
 
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Asprak Aktif</Text>
-            <Dropdown
+            <AssistantDropdown
               enabled={!fieldsDisabled}
               label="Asisten Praktikum"
+              placeholder="Pilih Asprak..."
+              assistants={assistants}
               selectedValue={row.data.resolvedAssistantId ?? ""}
               onValueChange={(val) => {
                 const picked = assistants.find((a) => a.id === String(val));
@@ -255,19 +257,10 @@ export default function BulkAssistantsScreen() {
                     assistantEmail: picked.email,
                   });
                 } else {
-                  updateRowData(row.rowKey, { assistantUid: "" });
+                  updateRowData(row.rowKey, { assistantUid: "", assistantEmail: "" });
                 }
               }}
-            >
-              <Dropdown.Item label="Pilih Asprak..." value="" />
-              {assistants.map((ast) => (
-                <Dropdown.Item
-                  key={ast.id}
-                  label={`${ast.name} (${ast.email})`}
-                  value={ast.id}
-                />
-              ))}
-            </Dropdown>
+            />
           </View>
 
           <View style={styles.rowTwo}>

@@ -14,7 +14,7 @@ import { ActionButton } from "@/components/common/ActionButton";
 import { HomeListHeading } from "@/features/home-lists/HomeListHeading";
 import { HomeListSearch, noSearchResults, searchEmptyMessage } from "@/features/home-lists/HomeListSearch";
 import { HOME_LIST_LIMIT, orderBySessionActivity, orderSessions } from "@/features/home-lists/priority";
-import { getSearchTerms, matchesSearch } from "@/features/home-lists/search";
+import { getSearchTerms, matchesSearch } from "@/utils/search";
 import { TabBarDivider } from "@/components/TabBarDivider";
 import CoordinatorDashboard from "@/features/coordinator/components/CoordinatorDashboard";
 import MapsScreen from "@/features/geotag/screens/MapsScreen";
