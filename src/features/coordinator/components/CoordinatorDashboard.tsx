@@ -175,24 +175,9 @@ export default function CoordinatorDashboard({ fullApplicants = false }: { fullA
           <Text style={styles.loadingText}>Memuat data asisten…</Text>
         </View>
       ) : (
-        <FlatList
-          data={[]}
-          contentContainerStyle={styles.content}
-          ListHeaderComponent={
-            <View>
-              {listenerError ? (
-                <View style={styles.listenerErrorBox}>
-                  <Text style={styles.listenerErrorText}>{listenerError}</Text>
-                      <TouchableOpacity accessibilityRole="button" onPress={() => {
-                        setLoading(true);
-                        setListenerError(null);
-                        setAttempt((value) => value + 1);
-                      }} activeOpacity={0.8}>
-                    <Text style={styles.retryText}>Coba lagi</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-
+        <DashboardOverview embedded dashboardHeader={(
+          <>
+            {retryNotice}
             {pendingAssistants.length > 0 ? (
               <View style={styles.pendingSection}>
                 <View style={styles.pendingSectionHeader}>

@@ -60,7 +60,6 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
   const [labOptions, setLabOptions] = useState<
     { id: string; name: string }[]
   >([]);
-  const [showDatePicker, setShowDatePicker] = useState(false);
   const [dateStr, setDateStr] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
   const [endTimeStr, setEndTimeStr] = useState("");
@@ -89,7 +88,6 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
     setRequestSubmitted(false);
     setAccessDenied(false);
     setUnconfirmedSessionId(null);
-    setShowDatePicker(false);
 
     if (!sessionId || typeof sessionId !== "string") {
       setErrorMsg("Parameter sesi tidak valid.");
@@ -430,30 +428,8 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
           </View>
 
           <View style={styles.formGroup}>
-            <Text style={styles.label}>Tanggal (YYYY-MM-DD)</Text>
-            <TouchableOpacity
-              style={[styles.input, isLocked && styles.disabledInput]}
-              onPress={() => setShowDatePicker(true)}
-              disabled={isLocked || requestSubmitted}
-              activeOpacity={0.8}
-            >
-              <Text style={{ color: dateStr ? colors.text : colors.textMuted }}>
-                {dateStr || "Pilih tanggal"}
-              </Text>
-            </TouchableOpacity>
-
-            {showDatePicker && !isLocked ? (
-              <DateTimePicker
-                value={parseLocalDate(dateStr)}
-                mode="date"
-                presentation="dialog"
-                onValueChange={(_event, selectedDate) => {
-                  setDateStr(formatLocalDate(selectedDate));
-                  setShowDatePicker(false);
-                }}
-                onDismiss={() => setShowDatePicker(false)}
-              />
-            ) : null}
+            <Text style={styles.label}>Tanggal (WIB)</Text>
+            <SessionDateField value={dateStr} onChange={setDateStr} disabled={isLocked || saving || requestSubmitted} />
           </View>
 
           <View style={styles.row}>

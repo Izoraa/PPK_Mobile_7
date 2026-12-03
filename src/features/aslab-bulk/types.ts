@@ -97,7 +97,6 @@ export interface TransferStudentSummary {
 }
 
 export interface TransferStaffResult {
-  roleScope: 'assistant' | 'aslab';
   mode: 'reassign' | 'swap';
   message: string;
 }

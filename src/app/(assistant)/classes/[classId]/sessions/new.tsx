@@ -19,7 +19,6 @@ import { Dropdown } from '@/components/common/Dropdown';
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { createSession, subscribeClasses, type ClassDoc } from '@/features/practicum';
 import { subscribeAllClasses } from '@/features/coordinator/coordinatorService';
-import { isAssistantOwner } from '@/features/practicum/assistantAccess';
 import { SessionDateField } from "@/features/practicum/components/SessionDateField";
 import { SessionTimeField } from '@/features/practicum/components/SessionTimeField';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
@@ -29,7 +28,6 @@ import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/the
 import { formatWibDateInput, parseWibDateTime } from "@/utils/timeZone";
 import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
 import type { AppErrorCode } from '@/types';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
 
 type ClassLoadState =
   | { ownerKey: string; status: 'ready'; list: ClassDoc[]; fromCache: boolean }

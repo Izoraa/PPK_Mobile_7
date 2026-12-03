@@ -1254,14 +1254,13 @@ export async function transferStudentsBetweenClasses(params: {
 }
 
 export async function transferStaffAssignment(params: {
-  roleScope: 'assistant' | 'aslab';
   mode: 'reassign' | 'swap';
   targetClass: CoordinatorClassDoc;
   sourceClass?: CoordinatorClassDoc | null;
   staffId?: string;
   staffName?: string;
 }): Promise<{ ok: true; data: TransferStaffResult } | { ok: false; message: string }> {
-  const { roleScope, mode, targetClass, sourceClass, staffId, staffName } = params;
+  const { mode, targetClass, sourceClass, staffId, staffName } = params;
 
   if (targetClass.isArchived) {
     return { ok: false, message: 'Kelas tujuan sudah diarsipkan.' };
@@ -1287,31 +1286,23 @@ export async function transferStaffAssignment(params: {
           throw new Error('Salah satu kelas tidak ditemukan.');
         }
 
-        if (roleScope === 'assistant') {
-          const sourceAst = sourceSnap.data().assistantId ?? '';
-          const targetAst = targetSnap.data().assistantId ?? '';
-          if (!sourceAst || !targetAst) {
-            throw new Error('Kedua kelas harus memiliki Asprak untuk ditukar.');
-          }
-          if (sourceAst === targetAst) {
-            throw new Error('Kedua kelas sudah diampu oleh Asprak yang sama.');
-          }
-          txn.update(sourceRef, { assistantId: targetAst, updatedAt: serverTimestamp() });
-          txn.update(targetRef, { assistantId: sourceAst, updatedAt: serverTimestamp() });
-        } else {
-          const sourceAslab = sourceSnap.data().aslabId ?? null;
-          const targetAslab = targetSnap.data().aslabId ?? null;
-          txn.update(sourceRef, { aslabId: targetAslab, updatedAt: serverTimestamp() });
-          txn.update(targetRef, { aslabId: sourceAslab, updatedAt: serverTimestamp() });
+        const sourceAst = sourceSnap.data().assistantId ?? '';
+        const targetAst = targetSnap.data().assistantId ?? '';
+        if (!sourceAst || !targetAst) {
+          throw new Error('Kedua kelas harus memiliki Asprak untuk ditukar.');
         }
+        if (sourceAst === targetAst) {
+          throw new Error('Kedua kelas sudah diampu oleh Asprak yang sama.');
+        }
+        txn.update(sourceRef, { assistantId: targetAst, updatedAt: serverTimestamp() });
+        txn.update(targetRef, { assistantId: sourceAst, updatedAt: serverTimestamp() });
       });
 
       return {
         ok: true,
         data: {
-          roleScope,
           mode,
-          message: `Penugasan ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'} berhasil ditukar antara ${sourceClass.code} dan ${targetClass.code} tanpa memindahkan jadwal sesi.`,
+          message: `Penugasan Asprak berhasil ditukar antara ${sourceClass.code} dan ${targetClass.code} tanpa memindahkan jadwal sesi.`,
         },
       };
     }
@@ -1319,7 +1310,7 @@ export async function transferStaffAssignment(params: {
     if (!staffId?.trim()) {
       return {
         ok: false,
-        message: `Pilih ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'} pengganti terlebih dahulu.`,
+        message: `Pilih Asprak pengganti terlebih dahulu.`,
       };
     }
 
@@ -1330,32 +1321,17 @@ export async function transferStaffAssignment(params: {
         throw new Error('Kelas tujuan tidak ditemukan.');
       }
 
-      if (roleScope === 'assistant') {
-        txn.update(targetRef, {
-          assistantId: staffId.trim(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        if (sourceClass && sourceClass.id !== targetClass.id) {
-          const sourceRef = doc(db, 'classes', sourceClass.id);
-          const sourceSnap = await txn.get(sourceRef);
-          if (sourceSnap.exists() && sourceSnap.data().aslabId === staffId.trim()) {
-            txn.update(sourceRef, { aslabId: null, updatedAt: serverTimestamp() });
-          }
-        }
-        txn.update(targetRef, {
-          aslabId: staffId.trim(),
-          updatedAt: serverTimestamp(),
-        });
-      }
+      txn.update(targetRef, {
+        assistantId: staffId.trim(),
+        updatedAt: serverTimestamp(),
+      });
     });
 
     return {
       ok: true,
       data: {
-        roleScope,
         mode,
-        message: `${staffName ?? (roleScope === 'assistant' ? 'Asprak' : 'Aslab')} berhasil ditugaskan ke ${targetClass.code} tanpa memindahkan jadwal sesi.`,
+        message: `${staffName ?? 'Asprak'} berhasil ditugaskan ke ${targetClass.code} tanpa memindahkan jadwal sesi.`,
       },
     };
   } catch (error) {
