@@ -96,8 +96,6 @@ export const darkColors: Palette = {
 
 // Fixed contrast for assets whose pixels are independent of the app theme.
 export const mediaColors = {
-  logoBackground: '#FFFFFF',
-  logoTile: '#FFF4D1',
   qrBackground: '#FFFFFF',
   cameraBackground: '#101828',
   cameraText: '#FFFFFF',

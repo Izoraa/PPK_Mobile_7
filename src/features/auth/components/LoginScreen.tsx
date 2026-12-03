@@ -21,7 +21,8 @@ import { login, restoreIdentity } from '@/features/auth/authService';
 import { validateCredentials } from '@/features/auth/validation';
 import { useAuthRestoration } from '@/providers/AuthProvider';
 import { useApp } from '@/state/AppContext';
-import { mediaColors, dimensions, radius, spacing, typography } from '@/theme';
+import { useBrandLogo } from '@/hooks/use-brand-logo';
+import { dimensions, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, fieldStyle, panelStyle, usePalette } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 
@@ -40,6 +41,7 @@ const profileNotices = {
 
 export default function LoginScreen() {
   const styles = useStyles();
+  const wordmark = useBrandLogo('wordmark');
   const showSnackbar = useSnackbar();
   const colors = usePalette();
   const { currentUser, setAuthenticatedUser } = useApp();
@@ -142,7 +144,7 @@ export default function LoginScreen() {
           <View style={styles.logoFrame}>
             <Image
               accessibilityLabel="Logo LabCheckIn"
-              source={require('@/assets/logos/logo_LCI.png')}
+              source={wordmark}
               resizeMode="contain"
               style={styles.logo}
             />
@@ -273,11 +275,7 @@ const useStyles = createThemedStyles((colors) => ({
     flexGrow: 1,
     justifyContent: 'center',
   },
-  logoFrame: {
-    alignSelf: 'center',
-    borderRadius: radius.lg,
-    backgroundColor: mediaColors.logoBackground,
-  },
+  logoFrame: { alignSelf: 'center' },
   logo: { width: 176, height: 152 },
   card: { ...panelStyle(colors), gap: spacing.md, padding: spacing.lg },
   intro: { gap: spacing.xs, marginBottom: spacing.xs },
