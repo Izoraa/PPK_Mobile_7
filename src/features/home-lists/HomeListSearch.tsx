@@ -37,7 +37,7 @@ export function HomeListSearch({ value, onChangeText, label }: {
 }
 
 const useStyles = createThemedStyles((colors) => ({
-  row: { ...contentColumn, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.md },
+  row: { ...contentColumn, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   input: { ...fieldStyle(colors), flex: 1, minWidth: 0 },
   clear: { minHeight: dimensions.touchTarget, justifyContent: 'center', paddingHorizontal: spacing.xs },
   clearText: { ...typography.control, color: colors.primary },

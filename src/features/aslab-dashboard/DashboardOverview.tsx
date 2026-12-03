@@ -731,7 +731,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   navigationItemSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
   navigationLabel: { ...typography.caption, color: colors.primary, fontWeight: '700' },
-  dashboardSection: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
+  dashboardSection: { paddingHorizontal: spacing.md, paddingTop: spacing.md, gap: spacing.sm },
   detailLink: { alignSelf: 'flex-start', minHeight: dimensions.touchTarget, justifyContent: 'center' },
   controlPressed: { backgroundColor: colors.primaryLight },
   header: { paddingBottom: spacing.xs },

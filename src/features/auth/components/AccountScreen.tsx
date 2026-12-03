@@ -28,9 +28,10 @@ import { useApp } from "@/state/AppContext";
 import { dimensions, radius, spacing, typography } from "@/theme";
 import { createThemedStyles, panelStyle, usePalette } from "@/theme/styles";
 
+const systemThemeDescription = "Ikuti tampilan perangkat";
 const themeOptions: { value: ThemePreference; label: string; description?: string }[] = [
   { value: "light", label: "Terang" },
-  { value: "system", label: "Sistem", description: "Ikuti tampilan perangkat" },
+  { value: "system", label: "Sistem", description: systemThemeDescription },
   { value: "dark", label: "Gelap" },
 ];
 
@@ -223,19 +224,19 @@ export default function AccountScreen() {
                     pressed && styles.themeOptionPressed,
                   ]}
                 >
-                  <View aria-hidden style={[styles.radio, checked && styles.radioSelected]}>
-                    {checked && <View style={styles.radioDot} />}
-                  </View>
-                  <View style={styles.themeOptionCopy}>
-                    <Text style={[styles.detailValue, fontsLoaded && styles.interMedium]}>{label}</Text>
-                    {description && (
-                      <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>{description}</Text>
-                    )}
-                  </View>
+                  <Text style={[
+                    styles.themeOptionLabel,
+                    checked && styles.themeOptionSelectedLabel,
+                  ]}>
+                    {label}
+                  </Text>
                 </Pressable>
               );
             })}
           </View>
+          {isReady && preference === "system" && (
+            <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>{systemThemeDescription}</Text>
+          )}
         </View>
 
         {notificationsDisabled ? (
@@ -388,32 +389,25 @@ const useStyles = createThemedStyles((colors) => ({
   },
   detailLabel: { ...typography.body, color: colors.textMuted },
   detailValue: { ...typography.control, color: colors.text },
-  themeOptions: { gap: spacing.xs },
-  themeOption: {
-    minHeight: dimensions.touchTarget,
+  themeOptions: {
     flexDirection: "row",
-    alignItems: "center",
-    padding: spacing.sm,
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
-  },
-  themeOptionPressed: { backgroundColor: colors.surfaceSubtle },
-  themeOptionSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
-  themeOptionCopy: { flex: 1 },
-  radio: {
-    width: 20,
-    height: 20,
-    borderWidth: 2,
+    backgroundColor: colors.neutralBg,
+    padding: spacing.xs,
     borderRadius: radius.full,
-    borderColor: colors.textMuted,
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  themeOption: {
+    flex: 1,
+    minHeight: dimensions.touchTarget,
+    borderRadius: radius.full,
     alignItems: "center",
     justifyContent: "center",
   },
-  radioSelected: { borderColor: colors.primary },
-  radioDot: { width: 10, height: 10, borderRadius: radius.full, backgroundColor: colors.primary },
+  themeOptionPressed: { opacity: 0.8 },
+  themeOptionSelected: { backgroundColor: colors.primary },
+  themeOptionLabel: { fontSize: 13, fontWeight: "600", color: colors.textMuted, textAlign: "center" },
+  themeOptionSelectedLabel: { color: colors.onPrimary, fontWeight: "700" },
   logoutButton: {
     minHeight: dimensions.touchTarget,
     padding: spacing.sm,

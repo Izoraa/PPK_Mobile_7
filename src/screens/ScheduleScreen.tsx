@@ -204,6 +204,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
   if (!currentUser) return null;
 
   const isAssistant = currentUser.role === "assistant";
+  const isAssistantHome = isAssistant && !list;
   const sectionTitle = isAssistant
     ? "Daftar Kelas yang Diampu"
     : "Daftar Kelas yang Diikuti";
@@ -239,6 +240,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
         key={session.id}
         style={[
           styles.sessionSummaryCard,
+          isAssistantHome && styles.assistantHomeCard,
           isOpen && styles.sessionSummaryCardOpen,
         ]}
         onPress={() => {
@@ -274,7 +276,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
           <Text style={styles.sessionSummaryTime}>{cls.course}</Text>
         ) : null}
 
-        <View style={styles.sessionSummaryMetaRow}>
+        <View style={[styles.sessionSummaryMetaRow, isAssistantHome && styles.assistantSessionMetaRow]}>
           <Text style={styles.sessionSummaryRoom}>Ruang: {session.room}</Text>
           <Text style={styles.sessionSummaryBullet}>•</Text>
           <Text style={styles.sessionSummaryTime}>
@@ -282,7 +284,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
           </Text>
         </View>
 
-        <View style={styles.sessionSummaryFooter}>
+        <View style={[styles.sessionSummaryFooter, isAssistantHome && styles.assistantSessionFooter]}>
           <Text style={styles.sessionSummaryHint}>{hintText}</Text>
         </View>
       </TouchableOpacity>
@@ -299,7 +301,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
 
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
-      <View style={styles.headerRow}>
+      <View style={[styles.headerRow, isAssistantHome && styles.assistantHomeHeader]}>
         {list && (
           <ActionButton label="Kembali" variant="secondary" onPress={() => {
             if (router.canGoBack()) router.back();
@@ -350,6 +352,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
             ItemSeparatorComponent={() => <View style={styles.separator} />}
+            ListHeaderComponentStyle={isAssistantHome ? styles.assistantClassHeading : undefined}
             ListHeaderComponent={!list ? (
               <>
                 {!isAssistant && <MapsScreen embedded />}
@@ -359,7 +362,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
             renderItem={({ item }) => (
               <TouchableOpacity
                 accessibilityRole="button"
-                style={styles.classCard}
+                style={[styles.classCard, isAssistantHome && styles.assistantHomeCard]}
                 onPress={() => {
                   if (isAssistant) {
                     router.push(`/(assistant)/classes/${item.id}` as never);
@@ -369,14 +372,14 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
                 }}
                 activeOpacity={0.7}
               >
-                <View style={styles.classCardTop}>
+                <View style={[styles.classCardTop, isAssistantHome && styles.assistantClassCardTop]}>
                   <Text style={styles.courseName}>{item.course}</Text>
                   <View style={styles.codeBadge}>
                     <Text style={styles.codeText}>{item.code}</Text>
                   </View>
                 </View>
                 <Text style={styles.className}>{item.name}</Text>
-                <Text style={styles.cardHint}>
+                <Text style={[styles.cardHint, isAssistantHome && styles.assistantCardHint]}>
                   {isAssistant
                     ? "Ketuk untuk detail, sesi, dan peserta →"
                     : "Ketuk untuk melihat daftar sesi praktikum →"}
@@ -384,11 +387,11 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
               </TouchableOpacity>
             )}
             ListFooterComponent={!list ? (
-              <View style={styles.summarySectionContainer}>
+              <View style={[styles.summarySectionContainer, isAssistantHome && styles.assistantSummarySection]}>
                 <HomeListHeading title="Jadwal Praktikum" section="sessions" count={orderedSessions.length} />
                 {orderedSessions.slice(0, HOME_LIST_LIMIT).map(renderSummarySessionCard)}
                 {sessionsReady && orderedSessions.length === 0 && (
-                  <View style={styles.emptySummaryCard}>
+                  <View style={[styles.emptySummaryCard, isAssistantHome && styles.assistantEmptySummary]}>
                     <Text style={styles.emptySummaryText}>Belum ada jadwal praktikum.</Text>
                   </View>
                 )}
@@ -426,6 +429,19 @@ const useStyles = createThemedStyles((colors) => ({
     paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
   },
+  assistantHomeHeader: { paddingVertical: spacing.sm },
+  assistantClassHeading: { marginBottom: spacing.sm },
+  assistantHomeCard: { paddingVertical: spacing.sm, marginBottom: 0 },
+  assistantClassCardTop: { gap: spacing.sm },
+  assistantCardHint: { marginTop: 0 },
+  assistantSummarySection: {
+    marginTop: spacing.md,
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
+  },
+  assistantSessionMetaRow: { columnGap: spacing.sm, rowGap: spacing.xs, marginTop: spacing.xs },
+  assistantSessionFooter: { paddingTop: spacing.xs },
+  assistantEmptySummary: { padding: spacing.md },
   separator: { height: spacing.sm },
   classCard: panelStyle(colors),
   classCardTop: {

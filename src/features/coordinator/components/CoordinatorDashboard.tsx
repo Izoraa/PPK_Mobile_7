@@ -210,7 +210,7 @@ const useStyles = createThemedStyles((colors) => ({
   retryText: { color: colors.primary, fontSize: 12, fontWeight: '700', marginTop: spacing.xs },
   pendingSection: {
     backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: spacing.md,
-    borderWidth: 1, borderColor: colors.border, marginBottom: spacing.md,
+    borderWidth: 1, borderColor: colors.border,
   },
   pendingSectionHeader: { paddingVertical: spacing.sm },
   pendingItem: {
