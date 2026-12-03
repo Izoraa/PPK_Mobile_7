@@ -50,26 +50,29 @@ export default function HomeListScreen() {
     return <Redirect href="/" />;
   }
   const targetId = typeof id === 'string' ? id : undefined;
-  if ((section === 'lab-sessions' || section === 'transactions') && !targetId) return <Redirect href="/" />;
+  if (section === 'lab-sessions' && !targetId) return <Redirect href="/" />;
 
   const ongoingOnly = section === 'schedule' && filter === 'ongoing';
+  const activeLabsOnly = section === 'laboratories' && filter === 'active';
 
   return (
     <CoordinatorListPage
-      key={JSON.stringify([currentUser.id, section, period, targetId, ongoingOnly])}
+      key={JSON.stringify([currentUser.id, section, period, targetId, ongoingOnly, activeLabsOnly])}
       section={section}
       period={period === 'week' || period === 'month' ? period : 'day'}
       targetId={targetId}
       ongoingOnly={ongoingOnly}
+      activeLabsOnly={activeLabsOnly}
     />
   );
 }
 
-function CoordinatorListPage({ section, period, targetId, ongoingOnly }: {
+function CoordinatorListPage({ section, period, targetId, ongoingOnly, activeLabsOnly }: {
   section: DashboardList;
   period: DashboardPeriod;
   targetId?: string;
   ongoingOnly: boolean;
+  activeLabsOnly: boolean;
 }) {
   const styles = useStyles();
   const router = useRouter();
@@ -83,7 +86,7 @@ function CoordinatorListPage({ section, period, targetId, ongoingOnly }: {
           if (router.canGoBack()) router.back();
           else router.replace('/');
         }} />
-        <Text accessibilityRole="header" style={styles.title}>{ongoingOnly ? 'Sesi Berlangsung' : homeListTitles[section]}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{ongoingOnly ? 'Sesi Berlangsung' : activeLabsOnly ? 'Laboratorium Aktif' : homeListTitles[section]}</Text>
       </View>
       <HomeListSearch value={search} onChangeText={setSearch} label={searchLabels[section]} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -93,6 +96,7 @@ function CoordinatorListPage({ section, period, targetId, ongoingOnly }: {
           initialPeriod={period}
           targetId={targetId}
           ongoingOnly={ongoingOnly}
+          activeLabsOnly={activeLabsOnly}
           searchTerms={searchTerms}
         />
       </ScrollView>

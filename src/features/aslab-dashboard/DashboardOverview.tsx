@@ -1,10 +1,11 @@
-import { useRouter } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Link, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { HomeListHeading, type HomeListSection } from '@/features/home-lists/HomeListHeading';
 import { noSearchResults, searchEmptyMessage } from '@/features/home-lists/HomeListSearch';
-import { HOME_LIST_LIMIT, isUpcomingSession, orderBySessionActivity, orderSessions } from '@/features/home-lists/priority';
+import { HOME_LIST_LIMIT, isUpcomingSession, newestFirst, orderBySessionActivity, orderSessions } from '@/features/home-lists/priority';
 import { matchesSearch } from '@/utils/search';
 import { subscribeActiveStudents } from '@/features/coordinator/coordinatorService';
 import type { StudentUserItem } from '@/features/practicum';
@@ -43,6 +44,22 @@ const DASHBOARD_SECTIONS = [
   { id: 'finance', label: 'Riwayat Keuangan' },
 ] as const;
 type DashboardSection = (typeof DASHBOARD_SECTIONS)[number]['id'];
+type CollapsedSections = Partial<Record<DashboardSection, boolean>>;
+
+const PREVIEW_LIMIT = 3;
+const COLLAPSED_STORAGE_KEY = '@labcheckin/coordinator-dashboard-collapsed';
+let pendingPreferenceWrite = Promise.resolve();
+
+function readCollapsedSections(raw: string | null): CollapsedSections {
+  const value: unknown = raw === null ? null : JSON.parse(raw);
+  const collapsed: CollapsedSections = {};
+  if (value && typeof value === 'object') {
+    for (const { id } of DASHBOARD_SECTIONS) {
+      if (Object.getOwnPropertyDescriptor(value, id)?.value === true) collapsed[id] = true;
+    }
+  }
+  return collapsed;
+}
 
 const NO_SEARCH_TERMS: readonly string[] = [];
 
@@ -118,6 +135,7 @@ export default function DashboardOverview({
   initialPeriod = 'day',
   targetId,
   ongoingOnly = false,
+  activeLabsOnly = false,
   dashboardHeader,
   searchTerms = NO_SEARCH_TERMS,
 }: {
@@ -126,6 +144,7 @@ export default function DashboardOverview({
   initialPeriod?: DashboardPeriod;
   targetId?: string;
   ongoingOnly?: boolean;
+  activeLabsOnly?: boolean;
   dashboardHeader?: ReactNode;
   searchTerms?: readonly string[];
 }) {
@@ -136,13 +155,43 @@ export default function DashboardOverview({
   const sectionOffsets = useRef<Partial<Record<DashboardSection, number>>>({});
   const navHeight = useRef(0);
   const pendingExpansion = useRef<DashboardSection | null>(null);
-  const [collapsed, setCollapsed] = useState<Partial<Record<DashboardSection, boolean>>>({});
+  const [collapsed, setCollapsed] = useState<CollapsedSections>({});
+  const collapsedRef = useRef<CollapsedSections>({});
+  const [preferencesReady, setPreferencesReady] = useState(false);
+
+  useEffect(() => {
+    if (list) return;
+    let active = true;
+    void pendingPreferenceWrite
+      .then(() => AsyncStorage.getItem(COLLAPSED_STORAGE_KEY))
+      .then(readCollapsedSections)
+      .catch((): CollapsedSections => ({}))
+      .then((saved) => {
+        if (active) {
+          collapsedRef.current = saved;
+          setCollapsed(saved);
+          setPreferencesReady(true);
+        }
+      });
+    return () => { active = false; };
+  }, [list]);
+
+  function updateCollapsed(section: DashboardSection, next: boolean) {
+    if (!preferencesReady || Boolean(collapsedRef.current[section]) === next) return;
+    const updated = { ...collapsedRef.current, [section]: next };
+    collapsedRef.current = updated;
+    setCollapsed(updated);
+    pendingPreferenceWrite = pendingPreferenceWrite
+      .then(() => AsyncStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(updated)))
+      .catch(() => undefined);
+  }
   const [selectedSection, setSelectedSection] = useState<DashboardSection>();
 
   function jumpTo(section: DashboardSection) {
+    if (!preferencesReady) return;
     setSelectedSection(section);
     pendingExpansion.current = collapsed[section] ? section : null;
-    setCollapsed((current) => current[section] ? { ...current, [section]: false } : current);
+    updateCollapsed(section, false);
     const y = sectionOffsets.current[section];
     if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - navHeight.current), animated: true });
   }
@@ -174,36 +223,42 @@ export default function DashboardOverview({
     () => orderSessions(snapshot.sessions.filter((session) => !session.isArchived), now.getTime()),
     [snapshot.sessions, now],
   );
-  const activeLabs = useMemo(
-    () => orderBySessionActivity(
-      getActiveLaboratories(snapshot.laboratories),
-      orderedSessions,
-      (session) => session.labId || classById.get(session.classId)?.labId || null,
-      now.getTime(),
-    ),
-    [snapshot.laboratories, orderedSessions, classById, now],
+  const activeLabCount = useMemo(
+    () => getActiveLaboratories(snapshot.laboratories).length,
+    [snapshot.laboratories],
   );
+  const laboratoriesByStatus = useMemo(() => {
+    const ongoingLabIds = new Set(orderedSessions
+      .filter((session) => session.status === 'open')
+      .map((session) => session.labId || classById.get(session.classId)?.labId));
+    const rank = (lab: (typeof snapshot.laboratories)[number]) =>
+      ongoingLabIds.has(lab.id) ? 0 : lab.isActive ? 1 : 2;
+    return [...snapshot.laboratories].sort((first, second) => (
+      rank(first) - rank(second) || first.name.localeCompare(second.name, 'id') || first.id.localeCompare(second.id)
+    ));
+  }, [snapshot.laboratories, orderedSessions, classById]);
+  const visibleLabs = useMemo(() => activeLabsOnly
+    ? getActiveLaboratories(laboratoriesByStatus)
+    : laboratoriesByStatus, [activeLabsOnly, laboratoriesByStatus]);
   const currentOpenSessions = countCurrentOpenSessions(snapshot.sessions);
   const periodSessions = useMemo(() => ongoingOnly
     ? orderedSessions.filter((session) => session.status === 'open')
-    : getPeriodSessions(orderedSessions, periodBounds), [ongoingOnly, orderedSessions, periodBounds]);
+    : getPeriodSessions(orderedSessions, periodBounds).filter((session) => (
+      session.status === 'open' || isUpcomingSession(session, now.getTime())
+    )), [now, ongoingOnly, orderedSessions, periodBounds]);
   const closedSessions = useMemo(
     () => orderedSessions.filter((session) => session.status === 'closed' && inPeriod(session.startsAt, periodBounds)),
     [orderedSessions, periodBounds],
   );
   const filteredFines = useMemo(() => filterFinanceRecordsByPeriod(financeSnapshot.fines, periodBounds), [financeSnapshot.fines, periodBounds]);
-  const filteredPaymentTransactions = useMemo(() => filterFinanceRecordsByPeriod(financeSnapshot.paymentTransactions, periodBounds), [financeSnapshot.paymentTransactions, periodBounds]);
+  const filteredPaymentTransactions = useMemo(() => filterFinanceRecordsByPeriod(financeSnapshot.paymentTransactions, periodBounds).sort(newestFirst), [financeSnapshot.paymentTransactions, periodBounds]);
   const financeStatuses = Object.values(financeSnapshot.sourceStatus);
   const laboratoryNameById = useMemo(
     () => new Map(snapshot.laboratories.map((laboratory) => [laboratory.id, laboratory.name])),
     [snapshot.laboratories],
   );
   const filteredFinesWithLaboratoryNames = useMemo(() => orderBySessionActivity(
-    filteredFines,
-    orderedSessions,
-    (session) => session.id,
-    now.getTime(),
-    (fine) => fine.sessionId,
+    filteredFines, orderedSessions, (session) => session.id, now.getTime(), (fine) => fine.sessionId,
   ).map((fine) => ({
     ...fine,
     labName: fine.labName.trim() || laboratoryNameById.get(fine.labId) || '',
@@ -260,14 +315,14 @@ export default function DashboardOverview({
     [closedSessions, isSearching, list, matchesSession],
   );
   const visibleClosedSessions = useMemo(
-    () => getVisibleHistoryItems(matchingHistory, list === 'history' ? visibleHistoryCount : HOME_LIST_LIMIT),
+    () => getVisibleHistoryItems(matchingHistory, list === 'history' ? visibleHistoryCount : PREVIEW_LIMIT),
     [matchingHistory, list, visibleHistoryCount],
   );
   const matchingLabs = useMemo(
     () => list === 'laboratories' && isSearching
-      ? activeLabs.filter((lab) => matchesSearch(searchTerms, lab.name, lab.description, lab.geotagId, coursesByLabId.get(lab.id)))
-      : activeLabs,
-    [activeLabs, coursesByLabId, isSearching, list, searchTerms],
+      ? visibleLabs.filter((lab) => matchesSearch(searchTerms, lab.name, lab.description, lab.geotagId, coursesByLabId.get(lab.id)))
+      : visibleLabs,
+    [visibleLabs, coursesByLabId, isSearching, list, searchTerms],
   );
   const labsReady = snapshot.sourceStatus.laboratories === 'ready';
   const membershipsReady = snapshot.sourceStatus.memberships === 'ready';
@@ -278,7 +333,7 @@ export default function DashboardOverview({
   );
   const participationState = useSessionParticipationSummaries(
     closedSessionIds,
-    ((!list && !collapsed.history) || list === 'history') && sessionsReady && closedSessionIds.length > 0,
+    ((!list && preferencesReady && !collapsed.history) || list === 'history') && sessionsReady && closedSessionIds.length > 0,
   );
   const renderSessionContext = (session: DashboardSession) => {
     const context = sessionFields(session).filter(Boolean).join(' · ');
@@ -344,8 +399,8 @@ export default function DashboardOverview({
   const kpis = (
     <View style={styles.kpiGrid}>
       <KpiCard
-        onPress={() => router.push({ pathname: '/home-list/[section]', params: { section: 'laboratories' } })}
-        value={labsReady ? activeLabs.length : '—'}
+        onPress={() => router.push({ pathname: '/home-list/[section]', params: { section: 'laboratories', filter: 'active' } })}
+        value={labsReady ? activeLabCount : '—'}
         label="Laboratorium aktif"
         hint={labsReady ? 'Data Firestore' : 'Belum tersedia'}
       />
@@ -373,18 +428,19 @@ export default function DashboardOverview({
 
   const laboratories = (!list || list === 'laboratories' || list === 'lab-sessions') && (
     <>
-      {!labsReady ? null : activeLabs.length === 0 ? (
-        <EmptyState title="Belum ada laboratorium aktif" message="Laboratorium aktif dari Firestore akan muncul di sini." />
+      {!labsReady ? null : visibleLabs.length === 0 ? (
+        <EmptyState title={activeLabsOnly ? 'Belum ada laboratorium aktif' : 'Belum ada laboratorium'} />
       ) : list === 'laboratories' && matchingLabs.length === 0 ? (
         <EmptyState title={noSearchResults} message={searchEmptyMessage} />
-      ) : list === 'lab-sessions' && !activeLabs.some((lab) => lab.id === targetId) ? (
+      ) : list === 'lab-sessions' && !visibleLabs.some((lab) => lab.id === targetId) ? (
         <EmptyState title="Laboratorium tidak tersedia" />
       ) : (list === 'lab-sessions'
-        ? activeLabs.filter((lab) => lab.id === targetId)
-        : list ? matchingLabs : activeLabs.slice(0, HOME_LIST_LIMIT)
+        ? visibleLabs.filter((lab) => lab.id === targetId)
+        : list ? matchingLabs : visibleLabs.slice(0, PREVIEW_LIMIT)
       ).map((lab) => {
         const monitorSessions = scheduledByLab.get(lab.id) ?? [];
-        const laboratoryStatus = monitorSessions[0]?.status === 'open' ? 'live' : monitorSessions.length ? 'scheduled' : 'idle';
+        const laboratoryStatus = monitorSessions[0]?.status === 'open' ? 'live'
+          : !lab.isActive ? 'inactive' : monitorSessions.length ? 'scheduled' : 'idle';
         const visibleSessions = list === 'lab-sessions'
           ? monitorSessions.filter(matchesSession)
           : monitorSessions.slice(0, HOME_LIST_LIMIT);
@@ -392,13 +448,19 @@ export default function DashboardOverview({
           <View key={lab.id} style={styles.labCard}>
             <View style={styles.labHeader}>
               <View style={styles.flex}><Text style={styles.labName}>{lab.name || 'Laboratorium tanpa nama'}</Text><Text style={styles.courseText}>{coursesByLabId.get(lab.id) || 'Mata kuliah belum tersedia'}</Text></View>
-              <View style={[styles.labStatus, laboratoryStatus === 'live' ? styles.labStatusLive : laboratoryStatus === 'scheduled' ? styles.labStatusScheduled : styles.labStatusIdle]}><Text style={[styles.labStatusText, laboratoryStatus === 'live' ? styles.labStatusTextLive : laboratoryStatus === 'scheduled' ? styles.labStatusTextScheduled : styles.labStatusTextIdle]}>{laboratoryStatus === 'live' ? 'Berlangsung' : laboratoryStatus === 'scheduled' ? 'Terjadwal' : 'Tidak aktif'}</Text></View>
+              <View style={[styles.labStatus, laboratoryStatus === 'live' ? styles.labStatusLive : laboratoryStatus === 'scheduled' ? styles.labStatusScheduled : styles.labStatusIdle]}><Text style={[styles.labStatusText, laboratoryStatus === 'live' ? styles.labStatusTextLive : laboratoryStatus === 'scheduled' ? styles.labStatusTextScheduled : styles.labStatusTextIdle]}>{laboratoryStatus === 'live' ? 'Berlangsung' : laboratoryStatus === 'scheduled' ? 'Terjadwal' : laboratoryStatus === 'inactive' ? 'Tidak aktif' : 'Tersedia'}</Text></View>
             </View>
             <Text style={styles.locationText}>{lab.description || (lab.latitude !== null && lab.longitude !== null ? `Koordinat ${lab.latitude}, ${lab.longitude}` : 'Lokasi belum tersedia')}</Text>
-            {list !== 'lab-sessions' && monitorSessions.length > HOME_LIST_LIMIT ? (
+            {!list && monitorSessions.length > 0 ? (
+              <Link href={{ pathname: '/home-list/[section]', params: { section: 'lab-sessions', id: lab.id } }} asChild>
+                <Pressable accessibilityRole="link" style={styles.detailLink}>
+                  <Text style={styles.navigationLabel}>Lihat sesi ({monitorSessions.length})</Text>
+                </Pressable>
+              </Link>
+            ) : list === 'laboratories' && monitorSessions.length > HOME_LIST_LIMIT ? (
               <HomeListHeading title="Sesi Laboratorium" section="lab-sessions" count={monitorSessions.length} id={lab.id} compact />
             ) : null}
-            {visibleSessions.length > 0 ? visibleSessions.map((session) => (
+            {!list ? null : visibleSessions.length > 0 ? visibleSessions.map((session) => (
               <View key={session.id} style={styles.sessionBox}>
                 <View style={styles.sessionHeader}>
                   <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
@@ -425,7 +487,7 @@ export default function DashboardOverview({
             message={isSearching ? searchEmptyMessage : ongoingOnly ? undefined : 'Pilih periode lain atau tunggu jadwal baru tersinkronisasi.'}
           />
         )
-      ) : (list ? matchingSchedule : periodSessions.slice(0, HOME_LIST_LIMIT)).map((session) => (
+      ) : (list ? matchingSchedule : periodSessions.slice(0, PREVIEW_LIMIT)).map((session) => (
         <View key={session.id} style={styles.scheduleCard}>
           <View style={styles.sessionHeader}>
             <View style={styles.flex}>
@@ -502,6 +564,8 @@ export default function DashboardOverview({
       <FinanceSummaryCard
         period={period}
         fullList={list === 'finance'}
+        transactionPreviewLimit={list ? undefined : PREVIEW_LIMIT}
+        showAllTransactions={list === 'transactions' && !targetId}
         transactionFineId={list === 'transactions' ? targetId : undefined}
         searchTerms={list ? searchTerms : undefined}
         fines={filteredFinesWithLaboratoryNames}
@@ -510,6 +574,13 @@ export default function DashboardOverview({
         errorMessage={financeError}
         onRetry={financeStatus === 'error' ? retryFinance : undefined}
       />
+      {!list ? (
+        <Link href={{ pathname: '/home-list/[section]', params: { section: 'finance', period } }} asChild>
+          <Pressable accessibilityRole="link" style={styles.detailLink}>
+            <Text style={styles.navigationLabel}>Lihat rincian denda</Text>
+          </Pressable>
+        </Link>
+      ) : null}
     </>
   );
 
@@ -530,10 +601,10 @@ export default function DashboardOverview({
 
   const sections = { laboratories, schedule, history, finance };
   const sectionCounts = {
-    laboratories: labsReady ? activeLabs.length : 0,
-    schedule: sessionsReady ? periodSessions.length : 0,
-    history: sessionsReady ? closedSessions.length : 0,
-    finance: financeStatus === 'ready' ? filteredFines.length : 0,
+    laboratories: labsReady ? visibleLabs.length : undefined,
+    schedule: sessionsReady ? periodSessions.length : undefined,
+    history: sessionsReady ? closedSessions.length : undefined,
+    finance: financeStatus === 'ready' || financeStatus === 'empty' ? filteredPaymentTransactions.length : undefined,
   };
 
   return (
@@ -554,7 +625,8 @@ export default function DashboardOverview({
             <Pressable
               key={id}
               accessibilityRole="button"
-              accessibilityState={{ selected: selectedSection === id }}
+              accessibilityState={{ selected: selectedSection === id, disabled: !preferencesReady }}
+              disabled={!preferencesReady}
               onPress={() => jumpTo(id)}
               style={[styles.navigationItem, selectedSection === id && styles.navigationItemSelected]}
             >
@@ -574,11 +646,15 @@ export default function DashboardOverview({
         }}>
           <HomeListHeading
             title={label}
-            section={id}
-            count={sectionCounts[id]}
+            section={id === 'finance' ? 'transactions' : id}
+            count={sectionCounts[id] ?? 0}
+            limit={PREVIEW_LIMIT}
+            summary={collapsed[id]
+              ? `${sectionCounts[id] ?? '—'} ${id === 'laboratories' ? 'lab' : id === 'finance' ? 'transaksi' : 'sesi'}`
+              : undefined}
             period={id === 'laboratories' ? undefined : period}
             expanded={!collapsed[id]}
-            onToggle={() => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}
+            onToggle={preferencesReady ? () => updateCollapsed(id, !collapsedRef.current[id]) : undefined}
           />
           {collapsed[id] ? null : sections[id]}
         </View>
@@ -656,6 +732,7 @@ const useStyles = createThemedStyles((colors) => ({
   navigationItemSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
   navigationLabel: { ...typography.caption, color: colors.primary, fontWeight: '700' },
   dashboardSection: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
+  detailLink: { alignSelf: 'flex-start', minHeight: dimensions.touchTarget, justifyContent: 'center' },
   controlPressed: { backgroundColor: colors.primaryLight },
   header: { paddingBottom: spacing.xs },
   brandBadge: { alignSelf: 'flex-start', backgroundColor: colors.primaryLight, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.sm, marginBottom: spacing.xs },

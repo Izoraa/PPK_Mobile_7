@@ -20,7 +20,7 @@ export const homeListTitles = {
 
 export type HomeListSection = keyof typeof homeListTitles;
 
-export function HomeListHeading({ title, section, count, period, id, compact = false, onToggle, expanded }: {
+export function HomeListHeading({ title, section, count, period, id, compact = false, onToggle, expanded, limit = HOME_LIST_LIMIT, summary }: {
   title: string;
   section: HomeListSection;
   count: number;
@@ -29,6 +29,8 @@ export function HomeListHeading({ title, section, count, period, id, compact = f
   compact?: boolean;
   onToggle?: () => void;
   expanded?: boolean;
+  limit?: number;
+  summary?: string;
 }) {
   const styles = useStyles();
   const query = [
@@ -40,11 +42,14 @@ export function HomeListHeading({ title, section, count, period, id, compact = f
     <View style={styles.row}>
       {onToggle ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={onToggle} style={styles.toggle}>
-          <Text style={[styles.title, compact && styles.compactTitle]}>{title}</Text>
+          <View style={styles.headingCopy}>
+            <Text style={[styles.title, compact && styles.compactTitle]}>{title}</Text>
+            {summary ? <Text style={styles.summary}>{summary}</Text> : null}
+          </View>
           <Text aria-hidden style={styles.linkText}>{expanded ? '−' : '+'}</Text>
         </Pressable>
       ) : <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>{title}</Text>}
-      {count > HOME_LIST_LIMIT ? (
+      {count > limit ? (
         <Link href={href} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`Lihat semua: ${title}`} style={styles.link}>
             <Text style={styles.linkText}>Lihat Semua</Text>
@@ -59,6 +64,8 @@ const useStyles = createThemedStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { ...typography.sectionTitle, color: colors.text, flex: 1 },
   compactTitle: { ...typography.control, color: colors.text },
+  headingCopy: { flex: 1 },
+  summary: { ...typography.caption, color: colors.textMuted },
   toggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: dimensions.touchTarget },
   link: { minHeight: dimensions.touchTarget, justifyContent: 'center' },
   linkText: { ...typography.control, color: colors.primary },

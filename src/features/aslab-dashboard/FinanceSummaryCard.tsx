@@ -20,6 +20,8 @@ export interface FinanceSummaryCardProps {
   onRetry?: () => void;
   period?: string;
   fullList?: boolean;
+  transactionPreviewLimit?: number;
+  showAllTransactions?: boolean;
   transactionFineId?: string;
   searchTerms?: readonly string[];
 }
@@ -117,6 +119,8 @@ export function FinanceSummaryCard({
   onRetry,
   period,
   fullList,
+  transactionPreviewLimit,
+  showAllTransactions,
   transactionFineId,
   searchTerms = NO_SEARCH_TERMS,
 }: FinanceSummaryCardProps) {
@@ -134,6 +138,23 @@ export function FinanceSummaryCard({
     ))
     : getVisibleFinanceFines(fines, HOME_LIST_LIMIT);
 
+  const showTransactionRows = showAllTransactions || transactionPreviewLimit !== undefined;
+  const transactionRows = showTransactionRows
+    ? paymentTransactions.filter((transaction) => matchesSearch(
+      searchTerms, transaction.orderId, paymentStatusLabels[transaction.status] || transaction.status,
+      transaction.sessionTitle, formatAmount(transaction.amount),
+    )).slice(0, transactionPreviewLimit ?? paymentTransactions.length)
+    : [];
+  const renderTransactions = () => transactionRows.length ? transactionRows.map((transaction) => (
+    <View key={transaction.id} style={styles.detailRow}>
+      <View style={styles.detailText}>
+        <Text style={styles.sessionTitle}>{transaction.sessionTitle || 'Sesi praktikum'}</Text>
+        <Text style={styles.message}>{transaction.orderId} · {paymentStatusLabels[transaction.status] || transaction.status}</Text>
+        <Text style={styles.value}>{formatAmount(transaction.amount)}</Text>
+      </View>
+    </View>
+  )) : <Text style={styles.message}>{searchTerms.length ? noSearchResults : 'Belum ada transaksi pada periode ini.'}</Text>;
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Rekap denda dan pembayaran</Text>
@@ -149,7 +170,7 @@ export function FinanceSummaryCard({
         </View>
       ) : status === 'empty' ? (
         <Text style={styles.message}>Belum ada denda atau transaksi pada periode ini.</Text>
-      ) : transactionFineId ? (
+      ) : showAllTransactions ? renderTransactions() : transactionFineId ? (
         transactionFine
           ? <FineDetail fine={transactionFine} transactions={paymentTransactions} fullTransactions searchTerms={searchTerms} />
           : <Text style={styles.message}>Data transaksi tidak tersedia pada periode ini.</Text>
@@ -177,7 +198,7 @@ export function FinanceSummaryCard({
           {fullList && searchTerms.length > 0 && visibleFines.length === 0
             ? <Text style={styles.message}>{noSearchResults}</Text>
             : null}
-          {visibleFines.map((fine) => (
+          {showTransactionRows ? renderTransactions() : visibleFines.map((fine) => (
             <FineDetail key={fine.id} fine={fine} transactions={paymentTransactions} period={period} />
           ))}
         </>
