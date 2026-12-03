@@ -118,7 +118,9 @@ async function firebaseIdentity(token: string, projectId: string): Promise<Verif
 async function requireActiveFirebaseAccount(env: Env, token: string, uid: string): Promise<void> {
   let endpoint: URL;
   try {
-    const origin = new URL(env.LABCHECKIN_API_ORIGIN);
+    const rawOrigin = env.LABCHECKIN_API_ORIGIN?.trim();
+    if (!rawOrigin) throw new Error('Missing Express API origin');
+    const origin = new URL(rawOrigin);
     if (origin.protocol !== 'https:' || origin.username || origin.password
       || origin.pathname !== '/' || origin.search || origin.hash) {
       throw new Error('Invalid Express API origin');
@@ -254,11 +256,12 @@ async function firestorePatchAi(
 }
 
 function readAiProvider(env: Env) {
+  const mode = env.AI_PROVIDER_MODE?.trim();
   const baseUrl = env.AI_BASE_URL?.trim();
   const apiKey = env.AI_API_KEY?.trim();
   const model = env.AI_MODEL?.trim();
   const unavailable = new ApiError(503, 'Layanan analisis AI belum tersedia.');
-  if (env.AI_PROVIDER_MODE !== 'live' || !baseUrl || !/^https:\/\/[^\s\\]+$/i.test(baseUrl)
+  if (mode !== 'live' || !baseUrl || !/^https:\/\/[^\s\\]+$/i.test(baseUrl)
     || !apiKey || !/^[!-~]+$/.test(apiKey)
     || !model || !/^[!-~]+$/.test(model)) {
     throw unavailable;
@@ -289,7 +292,7 @@ async function classify({ endpoint, apiKey, model }: ReturnType<typeof readAiPro
     body: JSON.stringify({
       model,
       temperature: 0,
-      max_tokens: 220,
+      max_tokens: 512,
       response_format: { type: 'json_object' },
       messages: [
         {
@@ -506,7 +509,11 @@ export default {
     } catch (error) {
       const status = error instanceof ApiError ? error.status : 502;
       const message = error instanceof ApiError ? error.message : 'Layanan klasifikasi belum tersedia.';
-      console.warn('Leave AI request failed', { status, name: error instanceof Error ? error.name : 'UnknownError' });
+      console.warn('Leave AI request failed', {
+        status,
+        message,
+        name: error instanceof Error ? error.name : 'UnknownError',
+      });
       return responseJson(request, { error: message }, status, env);
     }
   },
