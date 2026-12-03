@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Text,
@@ -10,6 +10,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { AsyncState } from "@/components/common/AsyncState";
 import { StatusBadge } from "@/components/common/StatusBadge";
+import { ActionButton } from "@/components/common/ActionButton";
+import { HomeListHeading } from "@/features/home-lists/HomeListHeading";
+import { HOME_LIST_LIMIT, orderBySessionActivity, orderSessions } from "@/features/home-lists/priority";
 import { TabBarDivider } from "@/components/TabBarDivider";
 import CoordinatorDashboard from "@/features/coordinator/components/CoordinatorDashboard";
 import MapsScreen from "@/features/geotag/screens/MapsScreen";
@@ -50,24 +53,15 @@ function formatSessionSchedule({ startsAt, endsAt }: SessionDoc) {
   return `${dateStr}, ${startTime} - ${endTime}`;
 }
 
-function compareSessionTimes(a: SessionDoc, b: SessionDoc, now: number | null) {
-  if (!a.startsAt || !a.endsAt) return b.startsAt && b.endsAt ? 1 : 0;
-  if (!b.startsAt || !b.endsAt) return -1;
-  const difference = a.startsAt.toMillis() - b.startsAt.toMillis();
-  if (now === null) return difference;
-  const aFuture = a.endsAt.toMillis() >= now;
-  const bFuture = b.endsAt.toMillis() >= now;
-  if (aFuture !== bFuture) return aFuture ? -1 : 1;
-  return aFuture ? difference : -difference;
-}
-
-export default function ScheduleScreen() {
+export default function ScheduleScreen({ list }: { list?: "classes" | "sessions" } = {}) {
   const styles = useStyles();
   const { currentUser } = useApp();
   const router = useRouter();
+  const [now, setNow] = useState(Date.now);
   const [attempt, setAttempt] = useState(0);
   const [classes, setClasses] = useState<ClassDoc[]>([]);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
+  const [sessionsReady, setSessionsReady] = useState(false);
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [error, setError] = useState<{
     code: AppErrorCode;
@@ -79,17 +73,21 @@ export default function ScheduleScreen() {
   });
 
   useEffect(() => {
-    if (!currentUser) {
-      setClasses([]);
-      setSessions([]);
-      setStatus("ready");
-      return;
-    }
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const userId = currentUser?.id;
+  const role = currentUser?.role;
+
+  useEffect(() => {
+    if (!userId || (role !== "assistant" && role !== "student")) return;
 
     let active = true;
     let failed = false;
-    setStatus("loading");
-    setError(null);
+    let classRevision = 0;
+    let subscribedClassIds: string | undefined;
+    let unsubscribeSessions: (() => void)[] = [];
 
     const onFailure = (loadError: Error) => {
       if (!active || failed) return;
@@ -97,123 +95,63 @@ export default function ScheduleScreen() {
       setError(mapFirestoreReadError(loadError));
       setStatus("error");
     };
+    const onMetadata = (next: DataMetadata) => {
+      if (active && !failed) setMetadata(next);
+    };
+    const options = role === "assistant"
+      ? { assistantId: userId, includeArchived: false }
+      : { studentId: userId };
 
-    // TAMPILAN ASISTEN: Subscribe ke kelas yang diampu + sesi dari seluruh kelas tersebut
-    if (currentUser.role === "assistant") {
-      let unsubSessions: Array<() => void> = [];
-      const sessionLists = new Map<string, SessionDoc[]>();
+    const unsubscribeClasses = subscribeClasses(options, (classList) => {
+      if (!active || failed) return;
+      setClasses(classList);
+      setStatus("ready");
+      const classIds = JSON.stringify(classList.map((item) => item.id).sort());
+      if (classIds === subscribedClassIds) return;
+      subscribedClassIds = classIds;
 
-      const unsubClasses = subscribeClasses(
-        { assistantId: currentUser.id, includeArchived: false },
-        (classList) => {
-          if (!active) return;
-          unsubSessions.forEach((unsubscribe) => unsubscribe());
-          unsubSessions = [];
-          sessionLists.clear();
-          setClasses(classList);
+      const revision = ++classRevision;
+      unsubscribeSessions.forEach((unsubscribe) => unsubscribe());
+      const sessionsByClass = new Map<string, SessionDoc[]>();
+      setSessions([]);
+      setSessionsReady(classList.length === 0);
 
-          if (classList.length === 0) {
-            setSessions([]);
-            setStatus("ready");
-            return;
-          }
-
-          // Kelas sudah didapat, set status ready agar kelas langsung tampil
-          setStatus("ready");
-
-          // Subscribe ke sesi dari setiap kelas untuk ringkasan jadwal sesi aktif/mendatang
-          classList.forEach((practicumClass) => {
-            const unsubscribe = subscribeSessions(
-              practicumClass.id,
-              (classSessions) => {
-                if (!active || failed) return;
-                sessionLists.set(practicumClass.id, classSessions);
-                const allSessions = [...sessionLists.values()].flat();
-                const unique = Array.from(
-                  new Map(allSessions.map((s) => [s.id, s])).values(),
-                );
-                setSessions(unique);
-              },
-              onFailure,
-              (snapshotMetadata) => {
-                if (!active || failed) return;
-                setMetadata(snapshotMetadata);
-              },
-            );
-            unsubSessions.push(unsubscribe);
-          });
-        },
-        onFailure,
-        (snapshotMetadata) => {
-          if (!active || failed) return;
-          setMetadata(snapshotMetadata);
-        },
-      );
-
-      return () => {
-        active = false;
-        unsubClasses();
-        unsubSessions.forEach((unsubscribe) => unsubscribe());
-      };
-    }
-
-    // TAMPILAN MAHASISWA: Subscribe ke sesi kelas yang diikuti mahasiswa
-    let unsubSessions: Array<() => void> = [];
-    const sessionLists = new Map<string, SessionDoc[]>();
-
-    const unsubClasses = subscribeClasses(
-      { studentId: currentUser.id },
-      (classList) => {
-        if (!active) return;
-        unsubSessions.forEach((unsubscribe) => unsubscribe());
-        unsubSessions = [];
-        sessionLists.clear();
-        setClasses(classList);
-
-        if (classList.length === 0) {
-          setSessions([]);
-          setStatus("ready");
-          return;
-        }
-
-        // Kelas sudah didapat, set status ready agar kelas langsung tampil
-        setStatus("ready");
-
-        // Subscribe ke sesi dari setiap kelas untuk ringkasan jadwal sesi aktif/mendatang
-        classList.forEach((practicumClass) => {
-          const unsubscribe = subscribeSessions(
-            practicumClass.id,
-            (classSessions) => {
-              if (!active || failed) return;
-              sessionLists.set(practicumClass.id, classSessions);
-              const allSessions = [...sessionLists.values()].flat();
-              const unique = Array.from(
-                new Map(allSessions.map((s) => [s.id, s])).values(),
-              );
-              setSessions(unique);
-            },
-            onFailure,
-            (snapshotMetadata) => {
-              if (!active || failed) return;
-              setMetadata(snapshotMetadata);
-            },
-          );
-          unsubSessions.push(unsubscribe);
-        });
-      },
-      onFailure,
-      (snapshotMetadata) => {
-        if (!active || failed) return;
-        setMetadata(snapshotMetadata);
-      },
-    );
+      unsubscribeSessions = classList.map((item) => subscribeSessions(item.id, (classSessions) => {
+        if (!active || failed || revision !== classRevision) return;
+        sessionsByClass.set(item.id, classSessions);
+        const unique = new Map([...sessionsByClass.values()].flat().map((session) => [session.id, session]));
+        setSessions([...unique.values()]);
+        setSessionsReady(sessionsByClass.size === classList.length);
+      }, (loadError) => {
+        if (revision === classRevision) onFailure(loadError);
+      }, (next) => {
+        if (revision === classRevision) onMetadata(next);
+      }));
+    }, onFailure, onMetadata);
 
     return () => {
       active = false;
-      unsubClasses();
-      unsubSessions.forEach((unsubscribe) => unsubscribe());
+      unsubscribeClasses();
+      unsubscribeSessions.forEach((unsubscribe) => unsubscribe());
     };
-  }, [currentUser, attempt]);
+  }, [attempt, role, userId]);
+
+  const retry = () => {
+    setStatus("loading");
+    setSessionsReady(false);
+    setError(null);
+    setAttempt((value) => value + 1);
+  };
+
+  const classMap = useMemo(() => new Map(classes.map((item) => [item.id, item])), [classes]);
+  const orderedSessions = useMemo(
+    () => orderSessions(sessions.filter((session) => !session.isArchived), now),
+    [sessions, now],
+  );
+  const orderedClasses = useMemo(
+    () => orderBySessionActivity(classes, orderedSessions, (session) => session.classId, now),
+    [classes, orderedSessions, now],
+  );
 
   if (!currentUser) return null;
 
@@ -228,32 +166,14 @@ export default function ScheduleScreen() {
     ? "Kelas yang menjadi tanggung jawab Anda akan muncul di sini. Hubungi koordinator jika kelas belum tersedia."
     : "Anda belum terdaftar dalam kelas praktikum apa pun. Hubungi asisten praktikum Anda untuk mendaftarkan akun.";
 
-  // Map classId -> ClassDoc untuk lookup nama kelas dan matkul
-  const classMap = new Map<string, ClassDoc>(classes.map((c) => [c.id, c]));
+  const loadStatus = status !== "ready"
+    ? status
+    : list === "sessions" && !sessionsReady
+      ? "loading"
+      : (list === "sessions" ? orderedSessions.length === 0 : classes.length === 0) ? "empty" : "ready";
 
-  // Hitung sesi yang sedang dibuka dan sesi mendatang terdekat (maksimal 3 item gabungan)
-  const now = Date.now();
-  const openSessions = sessions
-    .filter((s) => s.status === "open" && !s.isArchived)
-    .sort((a, b) => compareSessionTimes(a, b, null));
-
-  const upcomingSessions = sessions
-    .filter((s) => s.status === "not_open" && !s.isArchived)
-    .sort((a, b) => compareSessionTimes(a, b, now));
-
-  const MAX_SUMMARY_ITEMS = 3;
-  // Sisakan slot untuk jadwal mendatang jika ada, agar tidak hanya sesi dibuka saja yang tampil
-  const maxOpen =
-    upcomingSessions.length > 0 ? MAX_SUMMARY_ITEMS - 1 : MAX_SUMMARY_ITEMS;
-  const displayedOpenSessions = openSessions.slice(0, maxOpen);
-  const remainingSlots = MAX_SUMMARY_ITEMS - displayedOpenSessions.length;
-  const displayedUpcomingSessions = upcomingSessions.slice(0, remainingSlots);
-
-  const renderSummarySessionCard = (
-    session: SessionDoc,
-    isOpen: boolean,
-    cardKey?: string,
-  ) => {
+  const renderSummarySessionCard = (session: SessionDoc) => {
+    const isOpen = session.status === "open";
     const cls = classMap.get(session.classId);
     const classTitle = cls?.name || cls?.course;
     const hintText = isAssistant
@@ -267,7 +187,7 @@ export default function ScheduleScreen() {
     return (
       <TouchableOpacity
         accessibilityRole="button"
-        key={cardKey || session.id}
+        key={session.id}
         style={[
           styles.sessionSummaryCard,
           isOpen && styles.sessionSummaryCardOpen,
@@ -328,119 +248,93 @@ export default function ScheduleScreen() {
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={styles.screen}>
       <View style={styles.headerRow}>
+        {list && (
+          <ActionButton label="Kembali" variant="secondary" onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace("/");
+          }} />
+        )}
         <View style={styles.headerLeft}>
           <View style={styles.brandBadge}>
             <Text style={styles.brandBadgeText}>LABCHECKIN</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            {currentUser.name}
+            {list === "classes" ? sectionTitle : list === "sessions" ? "Jadwal Praktikum" : currentUser.name}
           </Text>
-          <Text style={styles.userName}>
+          {!list && <Text style={styles.userName}>
             {currentUser.role === "assistant" ? "Asisten Praktikum" : currentUser.studentNumber}
-          </Text>
+          </Text>}
         </View>
       </View>
 
       <AsyncState
-        status={status === "ready" && classes.length === 0 ? "empty" : status}
+        status={loadStatus}
         error={error}
         fromCache={metadata.fromCache}
         hasPendingWrites={metadata.hasPendingWrites}
-        onRetry={() => setAttempt((value) => value + 1)}
-        emptyTitle={emptyTitle}
-        emptyMessage={emptyMessage}
+        onRetry={retry}
+        emptyTitle={list === "sessions" ? "Belum ada sesi praktikum" : emptyTitle}
+        emptyMessage={list === "sessions" ? "Jadwal praktikum Anda akan muncul di sini." : emptyMessage}
       >
-        <FlatList
-          data={classes}
-          keyExtractor={(item, index) => `${item.id}_${index}`}
-          contentContainerStyle={styles.content}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListHeaderComponent={
-            <>
-              {!isAssistant && <MapsScreen embedded />}
-              <Text accessibilityRole="header" style={styles.sectionHeader}>{sectionTitle}</Text>
-            </>
-          }
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              accessibilityRole="button"
-              style={styles.classCard}
-              onPress={() => {
-                if (isAssistant) {
-                  router.push(`/(assistant)/classes/${item.id}` as never);
-                } else {
-                  router.push(`/(student)/classes/${item.id}` as never);
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <View style={styles.classCardTop}>
-                <Text style={styles.courseName}>{item.course}</Text>
-                <View style={styles.codeBadge}>
-                  <Text style={styles.codeText}>{item.code}</Text>
-                </View>
-              </View>
-              <Text style={styles.className}>{item.name}</Text>
-              <Text style={styles.cardHint}>
-                {isAssistant
-                  ? "Ketuk untuk detail, sesi, dan peserta →"
-                  : "Ketuk untuk melihat daftar sesi praktikum →"}
-              </Text>
-            </TouchableOpacity>
-          )}
-          ListFooterComponent={
-            <View style={styles.summarySectionContainer}>
-              <View style={styles.summarySectionHeader}>
-                <Text accessibilityRole="header" style={styles.summarySectionTitle}>Jadwal Terdekat</Text>
-              </View>
-
-              {/* 1. Sesi yang sedang dibuka */}
-              {displayedOpenSessions.length > 0 && (
-                <View style={styles.subSectionBlock}>
-                  <View style={styles.subSectionBadgeRow}>
-                    <View style={styles.liveIndicator} />
-                    <Text style={styles.subSectionLabel}>Sedang Dibuka</Text>
+        {list === "sessions" ? (
+          <FlatList
+            data={orderedSessions}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.content}
+            renderItem={({ item }) => renderSummarySessionCard(item)}
+          />
+        ) : (
+          <FlatList
+            data={list ? orderedClasses : orderedClasses.slice(0, HOME_LIST_LIMIT)}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.content}
+            ItemSeparatorComponent={() => <View style={styles.separator} />}
+            ListHeaderComponent={!list ? (
+              <>
+                {!isAssistant && <MapsScreen embedded />}
+                <HomeListHeading title={sectionTitle} section="classes" count={orderedClasses.length} />
+              </>
+            ) : undefined}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                accessibilityRole="button"
+                style={styles.classCard}
+                onPress={() => {
+                  if (isAssistant) {
+                    router.push(`/(assistant)/classes/${item.id}` as never);
+                  } else {
+                    router.push(`/(student)/classes/${item.id}` as never);
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={styles.classCardTop}>
+                  <Text style={styles.courseName}>{item.course}</Text>
+                  <View style={styles.codeBadge}>
+                    <Text style={styles.codeText}>{item.code}</Text>
                   </View>
-                  {displayedOpenSessions.map((session, index) =>
-                    renderSummarySessionCard(
-                      session,
-                      true,
-                      `open_${session.id}_${index}`,
-                    ),
-                  )}
                 </View>
-              )}
-
-              {/* 2. Sesi mendatang terdekat */}
-              {displayedUpcomingSessions.length > 0 && (
-                <View style={styles.subSectionBlock}>
-                  <Text style={styles.subSectionLabel}>
-                    {displayedOpenSessions.length > 0
-                      ? "Sesi Mendatang Terdekat"
-                      : "Mendatang Terdekat"}
-                  </Text>
-                  {displayedUpcomingSessions.map((session, index) =>
-                    renderSummarySessionCard(
-                      session,
-                      false,
-                      `upcoming_${session.id}_${index}`,
-                    ),
-                  )}
-                </View>
-              )}
-
-              {/* 3. Jika tidak ada sesi dibuka dan tidak ada sesi mendatang */}
-              {displayedOpenSessions.length === 0 &&
-                displayedUpcomingSessions.length === 0 && (
+                <Text style={styles.className}>{item.name}</Text>
+                <Text style={styles.cardHint}>
+                  {isAssistant
+                    ? "Ketuk untuk detail, sesi, dan peserta →"
+                    : "Ketuk untuk melihat daftar sesi praktikum →"}
+                </Text>
+              </TouchableOpacity>
+            )}
+            ListFooterComponent={!list ? (
+              <View style={styles.summarySectionContainer}>
+                <HomeListHeading title="Jadwal Praktikum" section="sessions" count={orderedSessions.length} />
+                {orderedSessions.slice(0, HOME_LIST_LIMIT).map(renderSummarySessionCard)}
+                {sessionsReady && orderedSessions.length === 0 && (
                   <View style={styles.emptySummaryCard}>
-                    <Text style={styles.emptySummaryText}>
-                      Tidak ada sesi yang sedang dibuka atau jadwal mendatang.
-                    </Text>
+                    <Text style={styles.emptySummaryText}>Belum ada jadwal praktikum.</Text>
                   </View>
                 )}
-            </View>
-          }
-        />
+              </View>
+            ) : undefined}
+          />
+        )}
       </AsyncState>
       <TabBarDivider />
     </SafeAreaView>
@@ -455,6 +349,7 @@ const useStyles = createThemedStyles((colors) => ({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: spacing.sm,
   },
   headerLeft: {
     flex: 1,
@@ -467,10 +362,10 @@ const useStyles = createThemedStyles((colors) => ({
     ...contentColumn,
     flexGrow: 1,
     paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
   },
   separator: { height: spacing.sm },
-  sectionHeader: { ...typography.sectionTitle, color: colors.text, marginVertical: spacing.sm },
   classCard: panelStyle(colors),
   classCardTop: {
     flexDirection: "row",
@@ -518,34 +413,6 @@ const useStyles = createThemedStyles((colors) => ({
     paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-  },
-  summarySectionHeader: {
-    marginBottom: spacing.sm,
-  },
-  summarySectionTitle: { ...typography.sectionTitle, color: colors.text },
-  subSectionBlock: {
-    marginTop: spacing.xs,
-    marginBottom: spacing.sm,
-  },
-  subSectionBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: spacing.xs,
-    gap: spacing.xs,
-  },
-  liveIndicator: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.success,
-  },
-  subSectionLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.textMuted,
-    marginBottom: spacing.xs,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
   },
   sessionSummaryCard: { ...panelStyle(colors), marginBottom: spacing.sm },
   sessionSummaryCardOpen: {

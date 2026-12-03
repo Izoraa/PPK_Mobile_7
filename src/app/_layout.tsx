@@ -65,6 +65,7 @@ function RootNavigator() {
         <Stack.Protected guard={restoring || hasIdentity} redirectTo={loginRoute}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="account" />
+          <Stack.Screen name="home-list/[section]" />
         </Stack.Protected>
         <Stack.Protected guard={restoring || currentUser?.role === 'student'} redirectTo={roleFallback}>
           <Stack.Screen name="(student)" />

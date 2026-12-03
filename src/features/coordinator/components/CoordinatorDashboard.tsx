@@ -3,6 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
 
 import { TabBarDivider } from '@/components/TabBarDivider';
+import { ActionButton } from '@/components/common/ActionButton';
+import { HomeListHeading } from '@/features/home-lists/HomeListHeading';
+import { HOME_LIST_LIMIT, newestFirst } from '@/features/home-lists/priority';
 import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
 import { approveAssistant, subscribeAssistants } from '@/features/coordinator/coordinatorService';
 import type { AssistantUser } from '@/features/coordinator/types';
@@ -10,7 +13,7 @@ import { useApp } from '@/state/AppContext';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { brandHeaderStyle, createThemedStyles, usePalette, contentColumn } from '@/theme/styles';
 
-export default function CoordinatorDashboard() {
+export default function CoordinatorDashboard({ fullApplicants = false }: { fullApplicants?: boolean } = {}) {
   const styles = useStyles();
   const colors = usePalette();
   const router = useRouter();
@@ -22,8 +25,6 @@ export default function CoordinatorDashboard() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setListenerError(null);
 
     const unsubscribe = subscribeAssistants((list) => {
       if (!active) return;
@@ -48,14 +49,73 @@ export default function CoordinatorDashboard() {
     };
   }, [attempt]);
 
+  const retry = () => {
+    setLoading(true);
+    setListenerError(null);
+    setAttempt((value) => value + 1);
+  };
+
   const pendingAssistants = useMemo(
-    () => assistants.filter((assistant) => assistant.isPending),
+    () => assistants.filter((assistant) => assistant.isPending).sort(newestFirst),
     [assistants],
   );
 
   const handleQuickApprove = async (id: string) => {
     await approveAssistant(id);
   };
+
+  const renderApplicant = (item: AssistantUser) => (
+    <View key={item.id} style={styles.pendingItem}>
+      <View style={styles.pendingItemInfo}>
+        <Text style={styles.pendingItemName}>{item.name}</Text>
+        <Text style={styles.pendingItemEmail}>{item.email}</Text>
+      </View>
+      <TouchableOpacity accessibilityRole="button"
+        style={styles.quickApproveBtn}
+        onPress={() => handleQuickApprove(item.id)}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.quickApproveText}>ACC Cepat</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const retryNotice = listenerError ? (
+    <View style={styles.listenerErrorBox}>
+      <Text style={styles.listenerErrorText}>{listenerError}</Text>
+      <TouchableOpacity accessibilityRole="button" onPress={retry} activeOpacity={0.8}>
+        <Text style={styles.retryText}>Coba lagi</Text>
+      </TouchableOpacity>
+    </View>
+  ) : null;
+
+  if (fullApplicants) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.headerRow}>
+          <ActionButton label="Kembali" variant="secondary" onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace('/');
+          }} />
+          <Text accessibilityRole="header" style={[styles.title, styles.headerLeft]}>Permohonan Akun Asisten</Text>
+        </View>
+        {loading ? (
+          <View style={styles.centerContainer}>
+            <ActivityIndicator size="large" color={colors.primary} />
+          </View>
+        ) : (
+          <FlatList
+            data={pendingAssistants}
+            keyExtractor={(item) => item.id}
+            renderItem={({ item }) => renderApplicant(item)}
+            contentContainerStyle={styles.content}
+            ListHeaderComponent={retryNotice ?? undefined}
+            ListEmptyComponent={!listenerError ? <Text style={styles.loadingText}>Belum ada permohonan akun asisten.</Text> : undefined}
+          />
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -85,40 +145,19 @@ export default function CoordinatorDashboard() {
           contentContainerStyle={styles.content}
           ListHeaderComponent={
             <View>
-              {listenerError ? (
-                <View style={styles.listenerErrorBox}>
-                  <Text style={styles.listenerErrorText}>{listenerError}</Text>
-                  <TouchableOpacity accessibilityRole="button" onPress={() => setAttempt((value) => value + 1)} activeOpacity={0.8}>
-                    <Text style={styles.retryText}>Coba lagi</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
+              {retryNotice}
 
               {pendingAssistants.length > 0 ? (
                 <View style={styles.pendingSection}>
                   <View style={styles.pendingSectionHeader}>
-                    <Text accessibilityRole="header" style={styles.pendingSectionTitle}>
-                      Permohonan Akun Asisten ({pendingAssistants.length})
-                    </Text>
-                    <TouchableOpacity accessibilityRole="button" style={styles.seeAllButton} onPress={() => router.push('/(tabs)/coordinator-assistants' as any)}>
-                      <Text style={styles.seeAllText}>Lihat Semua →</Text>
-                    </TouchableOpacity>
+                    <HomeListHeading
+                      title={`Permohonan Akun Asisten (${pendingAssistants.length})`}
+                      section="applicants"
+                      count={pendingAssistants.length}
+                      compact
+                    />
                   </View>
-                  {pendingAssistants.slice(0, 3).map((item) => (
-                    <View key={item.id} style={styles.pendingItem}>
-                      <View style={styles.pendingItemInfo}>
-                        <Text style={styles.pendingItemName}>{item.name}</Text>
-                        <Text style={styles.pendingItemEmail}>{item.email}</Text>
-                      </View>
-                      <TouchableOpacity accessibilityRole="button"
-                        style={styles.quickApproveBtn}
-                        onPress={() => handleQuickApprove(item.id)}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={styles.quickApproveText}>ACC Cepat</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
+                  {pendingAssistants.slice(0, HOME_LIST_LIMIT).map(renderApplicant)}
                 </View>
               ) : null}
 
@@ -161,13 +200,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: spacing.md,
     borderWidth: 1, borderColor: colors.border, marginBottom: spacing.md,
   },
-  pendingSectionHeader: {
-    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
-    gap: spacing.xs, paddingVertical: spacing.xs,
-  },
-  pendingSectionTitle: { ...typography.control, color: colors.text, flex: 1, flexBasis: 150 },
-  seeAllButton: { minHeight: dimensions.touchTarget, justifyContent: 'center' },
-  seeAllText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  pendingSectionHeader: { paddingVertical: spacing.sm },
   pendingItem: {
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm,
     paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,

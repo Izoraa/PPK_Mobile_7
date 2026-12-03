@@ -13,6 +13,8 @@ export interface DashboardLaboratory {
   radiusMeters?: number | null;
   geotagId?: string | null;
   isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface DashboardClass {
@@ -33,6 +35,7 @@ export interface DashboardSession {
   isArchived: boolean;
   startsAt: unknown;
   endsAt: unknown;
+  closedAt?: unknown;
 }
 
 export interface DashboardMembership {

@@ -73,6 +73,8 @@ export function mapLaboratory(id: string, data: DocumentData): DashboardLaborato
     radiusMeters: readCoordinate(data.radiusMeters),
     geotagId: typeof data.geotagId === 'string' ? data.geotagId : null,
     isActive: data.isActive !== false,
+    createdAt: data.createdAt,
+    updatedAt: data.updatedAt,
   };
 }
 
@@ -97,6 +99,7 @@ function mapSession(id: string, data: DocumentData): DashboardSession {
     isArchived: data.isArchived === true,
     startsAt: data.startsAt ?? null,
     endsAt: data.endsAt ?? null,
+    closedAt: data.closedAt ?? null,
   };
 }
 

@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 import { StatusBadge } from '@/components/common/StatusBadge';
-import { spacing, typography, dimensions } from '@/theme';
+import { HomeListHeading } from '@/features/home-lists/HomeListHeading';
+import { HOME_LIST_LIMIT } from '@/features/home-lists/priority';
+import { spacing, typography } from '@/theme';
 import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
 import { timestampToDate } from '@/utils/format';
 import type { DashboardFine, DashboardPaymentTransaction } from './types';
@@ -15,9 +16,10 @@ export interface FinanceSummaryCardProps {
   status: FinanceSummaryStatus;
   errorMessage?: string;
   onRetry?: () => void;
+  period?: string;
+  fullList?: boolean;
+  transactionFineId?: string;
 }
-
-const FINANCE_PAGE_SIZE = 5;
 
 const fineStatusLabels: Record<string, string> = {
   unpaid: 'Belum dibayar',
@@ -60,18 +62,27 @@ export function getVisibleFinanceFines(fines: DashboardFine[], visibleCount: num
   return fines.slice(0, Math.max(0, visibleCount));
 }
 
-function FineDetail({ fine, transactions }: { fine: DashboardFine; transactions: DashboardPaymentTransaction[] }) {
+function FineDetail({ fine, transactions, fullTransactions, period }: {
+  fine: DashboardFine;
+  transactions: DashboardPaymentTransaction[];
+  fullTransactions?: boolean;
+  period?: string;
+}) {
   const styles = useStyles();
   const linkedTransactions = getLinkedPaymentTransactions(fine, transactions);
+  const visibleTransactions = fullTransactions ? linkedTransactions : linkedTransactions.slice(0, HOME_LIST_LIMIT);
   return (
     <View style={styles.detailRow}>
       <View style={styles.detailText}>
         <Text style={styles.sessionTitle}>{fine.sessionTitle || fine.sessionId || 'Sesi praktikum'}</Text>
         <Text style={styles.message}>{fine.labName || 'Laboratorium belum tersedia'} · {fine.studentName || 'Praktikan'}</Text>
         <Text style={styles.message}>Denda: {fineStatusLabels[fine.status] || fine.status} · {formatAmount(fine.amount)}</Text>
+        {!fullTransactions && linkedTransactions.length > HOME_LIST_LIMIT ? (
+          <HomeListHeading title="Transaksi Pembayaran" section="transactions" count={linkedTransactions.length} period={period} id={fine.id} compact />
+        ) : null}
         {linkedTransactions.length === 0 ? (
           <Text style={styles.transactionText}>Transaksi belum tersedia atau tidak dapat dihubungkan.</Text>
-        ) : linkedTransactions.map((transaction) => (
+        ) : visibleTransactions.map((transaction) => (
           <Text key={transaction.orderId} style={styles.transactionText}>
             {paymentStatusLabels[transaction.status] || transaction.status} · {formatAmount(transaction.amount)}
           </Text>
@@ -87,10 +98,13 @@ export function FinanceSummaryCard({
   status,
   errorMessage,
   onRetry,
+  period,
+  fullList,
+  transactionFineId,
 }: FinanceSummaryCardProps) {
   const styles = useStyles();
   const colors = usePalette();
-  const [visibleFineCount, setVisibleFineCount] = useState(FINANCE_PAGE_SIZE);
+  const transactionFine = fines.find((fine) => fine.id === transactionFineId);
   const paidFines = fines.filter((fine) => fine.status === 'paid');
   const unpaidFines = fines.filter((fine) => fine.status === 'unpaid');
   const pendingFines = fines.filter((fine) => fine.status === 'pending');
@@ -112,6 +126,10 @@ export function FinanceSummaryCard({
         </View>
       ) : status === 'empty' ? (
         <Text style={styles.message}>Belum ada denda atau transaksi pada periode ini.</Text>
+      ) : transactionFineId ? (
+        transactionFine
+          ? <FineDetail fine={transactionFine} transactions={paymentTransactions} fullTransactions />
+          : <Text style={styles.message}>Data transaksi tidak tersedia pada periode ini.</Text>
       ) : (
         <>
           <View style={styles.summaryRow}>
@@ -133,18 +151,9 @@ export function FinanceSummaryCard({
               </View>
             ))}
           </View>
-          {getVisibleFinanceFines(fines, visibleFineCount).map((fine) => (
-            <FineDetail key={fine.id} fine={fine} transactions={paymentTransactions} />
+          {(fullList ? fines : getVisibleFinanceFines(fines, HOME_LIST_LIMIT)).map((fine) => (
+            <FineDetail key={fine.id} fine={fine} transactions={paymentTransactions} period={period} />
           ))}
-          {visibleFineCount < fines.length ? (
-            <Pressable
-              onPress={() => setVisibleFineCount((current) => Math.min(current + FINANCE_PAGE_SIZE, fines.length))}
-              accessibilityRole="button"
-              style={styles.loadMoreButton}
-            >
-              <Text style={styles.loadMoreText}>Muat lebih banyak</Text>
-            </Pressable>
-          ) : null}
         </>
       )}
     </View>
@@ -167,6 +176,4 @@ const useStyles = createThemedStyles((colors) => ({
   detailText: { flex: 1 },
   sessionTitle: { color: colors.text, fontSize: 12, fontWeight: '700' },
   transactionText: { color: colors.textMuted, fontSize: 11, lineHeight: 16 },
-  loadMoreButton: { minHeight: dimensions.touchTarget, justifyContent: 'center', alignItems: 'center', paddingVertical: spacing.xs },
-  loadMoreText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
 }));

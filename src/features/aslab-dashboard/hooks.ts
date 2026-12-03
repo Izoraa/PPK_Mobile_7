@@ -24,31 +24,28 @@ const INITIAL_FINANCE: DashboardFinanceSnapshot = {
   sourceErrors: {},
 };
 
-export function useAslabDashboard({ start, end }: JakartaPeriodBounds) {
-  const [result, setResult] = useState<{ key: string; snapshot: DashboardSnapshot }>();
+export function useAslabDashboard() {
+  const [result, setResult] = useState<{ attempt: number; snapshot: DashboardSnapshot }>();
   const [attempt, setAttempt] = useState(0);
-  const startMs = start.getTime();
-  const endMs = end.getTime();
-  const key = `${startMs}:${endMs}:${attempt}`;
 
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeAslabDashboard((next) => {
-      if (active) setResult({ key, snapshot: next });
-    }, { start: new Date(startMs), end: new Date(endMs) });
+      if (active) setResult({ attempt, snapshot: next });
+    });
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [endMs, key, startMs]);
+  }, [attempt]);
 
   return {
-    snapshot: result?.key === key ? result.snapshot : INITIAL,
+    snapshot: result?.attempt === attempt ? result.snapshot : INITIAL,
     retry: () => setAttempt((value) => value + 1),
   };
 }
 
-export function useAslabFinance({ start, end }: JakartaPeriodBounds) {
+export function useAslabFinance({ start, end }: JakartaPeriodBounds, enabled = true) {
   const [result, setResult] = useState<{ key: string; snapshot: DashboardFinanceSnapshot }>();
   const [attempt, setAttempt] = useState(0);
   const startMs = start.getTime();
@@ -56,6 +53,7 @@ export function useAslabFinance({ start, end }: JakartaPeriodBounds) {
   const key = `${startMs}:${endMs}:${attempt}`;
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     const unsubscribe = subscribeAslabFinance((next) => {
       if (active) setResult({ key, snapshot: next });
@@ -64,10 +62,10 @@ export function useAslabFinance({ start, end }: JakartaPeriodBounds) {
       active = false;
       unsubscribe();
     };
-  }, [endMs, key, startMs]);
+  }, [enabled, endMs, key, startMs]);
 
   return {
-    snapshot: result?.key === key ? result.snapshot : INITIAL_FINANCE,
+    snapshot: enabled && result?.key === key ? result.snapshot : INITIAL_FINANCE,
     retry: () => setAttempt((value) => value + 1),
   };
 }
