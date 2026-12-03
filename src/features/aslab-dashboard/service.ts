@@ -15,7 +15,8 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 
-import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { requestPaymentReports, watchPaymentReports } from '@/features/payments/paymentReportService';
 import { timestampToDate } from '@/utils/format';
 import type {
   DashboardClass,
@@ -320,26 +321,51 @@ export function subscribeAslabFinance(
     sourceErrors: { ...state.sourceErrors },
   });
 
-  const listenFinance = <T extends { id: string; createdAt: unknown }>(
-    source: 'fines' | 'paymentTransactions',
-    mapper: (id: string, data: DocumentData) => T,
-    onData: (data: T[]) => void,
-  ) => {
-    unsubscribers.push(listen(dateQueries(collection(db, source), 'createdAt', bounds.start, bounds.end), mapper, (records) => {
-      onData(filterFinanceRecordsByPeriod(records, bounds));
-      state.sourceStatus[source] = 'ready';
-      delete state.sourceErrors[source];
+  const user = getFirebaseAuth().currentUser;
+  if (user) {
+    const params = new URLSearchParams({ start: bounds.start.toISOString(), end: bounds.end.toISOString() });
+    const watch = watchPaymentReports(user, (signal) =>
+      requestPaymentReports(`/api/v1/payments/coordinator-report?${params}`, user, signal), (result) => {
+      if (result.ok) {
+        state.paymentTransactions = result.data.flatMap((record) =>
+          typeof record.id === 'string' ? [mapPaymentTransaction(record.id, record)] : []);
+        state.sourceStatus.paymentTransactions = 'ready';
+        delete state.sourceErrors.paymentTransactions;
+      } else {
+        state.sourceStatus.paymentTransactions = result.error.code === 'FORBIDDEN' ? 'permission-denied' : 'error';
+        state.sourceErrors.paymentTransactions = result.error.code === 'FORBIDDEN'
+          ? 'Akses rekap pembayaran belum diizinkan.'
+          : 'Rekap pembayaran belum dapat dimuat. Periksa koneksi lalu coba lagi.';
+        if (!result.error.retryable) state.paymentTransactions = [];
+      }
       emit();
-    }, (error) => {
-      const mapped = financeSourceError(error);
-      state.sourceStatus[source] = mapped.status;
-      state.sourceErrors[source] = mapped.message;
-      emit();
-    }));
-  };
-
-  listenFinance('fines', mapFine, (data) => { state.fines = data; });
-  listenFinance('paymentTransactions', mapPaymentTransaction, (data) => { state.paymentTransactions = data; });
+    });
+    watch.refresh();
+    unsubscribers.push(watch.stop);
+    unsubscribers.push(listen(
+      dateQueries(collection(db, 'fines'), 'createdAt', bounds.start, bounds.end),
+      mapFine,
+      (records) => {
+        state.fines = filterFinanceRecordsByPeriod(records, bounds);
+        state.sourceStatus.fines = 'ready';
+        delete state.sourceErrors.fines;
+        emit();
+        watch.refresh();
+      },
+      (error) => {
+        const mapped = financeSourceError(error);
+        state.sourceStatus.fines = mapped.status;
+        state.sourceErrors.fines = mapped.message;
+        emit();
+      },
+    ));
+  } else {
+    state.sourceStatus = { fines: 'error', paymentTransactions: 'error' };
+    state.sourceErrors = {
+      fines: 'Sesi autentikasi tidak tersedia.',
+      paymentTransactions: 'Sesi autentikasi tidak tersedia.',
+    };
+  }
   emit();
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
 }

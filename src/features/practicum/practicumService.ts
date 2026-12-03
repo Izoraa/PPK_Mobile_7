@@ -429,7 +429,7 @@ function waitForSessionMutation(
           }
           if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
           const session = snapshot.data();
-          if (session?.assistantId === user.uid && matches(session)) finish(true);
+          if (session && matches(session)) finish(true);
         },
         () => finish(false),
       );
@@ -547,9 +547,6 @@ export async function archiveSession(sessionId: string): Promise<Result<void>> {
 
     if (current.isArchived || current.status !== 'not_open') {
       return { ok: false, error: { code: 'CONFLICT', message: 'Hanya sesi aktif yang belum dibuka yang dapat diarsipkan.', retryable: false } };
-    }
-    if (course.data().isArchived !== false) {
-      return { ok: false, error: { code: 'CLASS_ARCHIVED', message: 'Kelas sudah diarsipkan.', retryable: false } };
     }
     if (auth.currentUser !== user) {
       return { ok: false, error: { code: 'UNAUTHENTICATED', message: getErrorMessage('UNAUTHENTICATED'), retryable: false } };

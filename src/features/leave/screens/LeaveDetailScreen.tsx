@@ -1,3 +1,4 @@
+import { getHistoricalClassLabel } from '@/features/practicum/historicalClass';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 import { useFonts } from 'expo-font';
 import { Link, useLocalSearchParams } from 'expo-router';
@@ -98,11 +99,12 @@ function LeaveDetail({ sessionId }: { sessionId?: string }) {
 
     void Promise.all([
       getDoc(doc(getFirebaseFirestore(), 'sessions', request.sessionId)),
-      getDoc(doc(getFirebaseFirestore(), 'classes', request.classId)),
-    ]).then(([sessionSnapshot, classSnapshot]) => {
+      getDoc(doc(getFirebaseFirestore(), 'classes', request.classId))
+        .then((snapshot) => snapshot.data())
+        .catch(() => getHistoricalClassLabel(request.sessionId).catch(() => null)),
+    ]).then(([sessionSnapshot, course]) => {
       if (!active) return;
       const session = sessionSnapshot.data();
-      const course = classSnapshot.data();
       setSessionContext({
         className: typeof course?.name === 'string' ? course.name : emptyContext.className,
         course: typeof course?.course === 'string' ? course.course : emptyContext.course,

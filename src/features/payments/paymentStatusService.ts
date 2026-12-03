@@ -5,6 +5,8 @@ import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import type { Result } from '@/types';
 
+import { watchPaymentReports } from './paymentReportService';
+
 export type PaymentAttemptStatus = 'pending' | 'success' | 'failed';
 export type PaymentOrder = { orderId: string; fineId: string };
 
@@ -30,41 +32,51 @@ export function subscribePaymentStatus(
   studentId: string,
   onStatus: (status: PaymentAttemptStatus | undefined) => void,
 ): Unsubscribe {
-  try {
-    const auth = getFirebaseAuth();
-    const user = auth.currentUser;
-    if (!user || user.uid !== studentId || !isOrderId(orderId)) {
-      onStatus(undefined);
-      return () => undefined;
-    }
-
-    return onSnapshot(
-      doc(getFirebaseFirestore(), 'paymentTransactions', orderId),
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        if (auth.currentUser !== user || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
-        const attempt = snapshot.data();
-        onStatus(attempt && attempt.studentId === user.uid && attempt.orderId === orderId
-          && attempt.fineId === fineId && isPaymentAttemptStatus(attempt.status) ? attempt.status : undefined);
-      },
-      () => onStatus(undefined),
-    );
-  } catch {
+  const user = getFirebaseAuth().currentUser;
+  if (!user || user.uid !== studentId || !isOrderId(orderId)) {
     onStatus(undefined);
-    return () => undefined;
+    return () => {};
   }
+
+  const watch = watchPaymentReports(user, (signal) =>
+    readPaymentStatus({ orderId, fineId }, user, 'snapshot', signal), (result) => {
+    onStatus(result.ok ? result.data : undefined);
+    if (result.ok && result.data === 'success') watch.stop();
+  }, 60_000);
+  let unsubscribe: Unsubscribe;
+  try {
+    unsubscribe = onSnapshot(doc(getFirebaseFirestore(), 'fines', fineId),
+      () => watch.refresh(), () => watch.refresh());
+  } catch {
+    watch.refresh();
+    return watch.stop;
+  }
+  return () => {
+    unsubscribe();
+    watch.stop();
+  };
 }
 
 export async function getPaymentStatus(
+  order: PaymentOrder,
+  user: User,
+): Promise<Result<PaymentAttemptStatus>> {
+  return readPaymentStatus(order, user, 'status');
+}
+
+async function readPaymentStatus(
   { orderId, fineId }: PaymentOrder,
   user: User,
+  endpoint: 'status' | 'snapshot',
+  signal?: AbortSignal,
 ): Promise<Result<PaymentAttemptStatus>> {
   if (!isOrderId(orderId)) return { ok: false, error: { code: 'VALIDATION_ERROR', retryable: false } };
 
-  const response = await requestLabCheckInApi(`/api/v1/payments/${encodeURIComponent(orderId)}/status`, {
+  const response = await requestLabCheckInApi(`/api/v1/payments/${encodeURIComponent(orderId)}/${endpoint}`, {
     method: 'GET',
     successStatus: 200,
     user,
+    signal,
   });
   if (!response.ok) return response;
 

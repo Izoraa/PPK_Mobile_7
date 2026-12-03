@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   query,
   runTransaction,
   serverTimestamp,
@@ -61,6 +62,7 @@ jest.mock('firebase/firestore', () => {
     collection: jest.fn(),
     doc: jest.fn(),
     getDocs: jest.fn(),
+    getDocsFromServer: jest.fn(),
     query: jest.fn(),
     runTransaction: jest.fn(),
     serverTimestamp: jest.fn(),
@@ -305,7 +307,7 @@ describe('aslab-bulk students & assistants commit (S4-SRS-16, S4-SRS-17, S4-SRS-
           if (ref.path === 'users/stu-1') {
             return {
               exists: () => true,
-              data: () => ({ role: 'student', name: 'Dina Praktikan', studentNumber: '240601001' }),
+              data: () => ({ role: 'student', requestedRole: 'student', name: 'Dina Praktikan', studentNumber: '240601001' }),
             };
           }
           return { exists: () => false };
@@ -316,6 +318,9 @@ describe('aslab-bulk students & assistants commit (S4-SRS-16, S4-SRS-17, S4-SRS-
       return callback(txn);
     });
 
+    jest.mocked(getDocsFromServer).mockImplementationOnce(jest.fn().mockResolvedValue({
+      docs: students.map((student) => ({ id: student.uid, data: () => student })),
+    }));
     const { summary } = await commitBulkStudents(staged, existingClasses);
     expect(summary).toMatchObject({
       totalRows: 3,

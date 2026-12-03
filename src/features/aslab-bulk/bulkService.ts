@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   query,
   runTransaction,
   serverTimestamp,
@@ -140,26 +141,19 @@ function resolveStudentMatch(
   nimInput: string,
   emailInput: string,
   students: StudentUserItem[],
-): StudentUserItem | null {
-  const uid = uidInput.trim().toLowerCase();
-  const nim = nimInput.trim().toLowerCase();
+): { student: StudentUserItem | null; ambiguous: boolean } {
+  const uid = uidInput.trim();
+  const nim = nimInput.trim();
   const email = emailInput.trim().toLowerCase();
-
-  if (uid) {
-    const byUid = students.find((s) => s.uid.toLowerCase() === uid);
-    if (byUid) return byUid;
-  }
-  if (email) {
-    const byEmail = students.find((s) => (s.email ?? '').trim().toLowerCase() === email);
-    if (byEmail) return byEmail;
-  }
-  if (nim) {
-    const byNim = students.find((s) => s.studentNumber.trim().toLowerCase() === nim);
-    if (byNim) return byNim;
-  }
-  return null;
+  const byNim = nim ? students.filter((student) => student.studentNumber.trim() === nim) : [];
+  const matches = students.filter((student) =>
+    (!uid || student.uid === uid)
+    && (!nim || student.studentNumber.trim() === nim)
+    && (!email || (student.email ?? '').trim().toLowerCase() === email),
+  );
+  const ambiguous = byNim.length > 1 || matches.length > 1;
+  return { student: !ambiguous && matches.length === 1 ? matches[0] : null, ambiguous };
 }
-
 // ============================================================================
 // 1. BULK / SINGLE INSERT KELAS PER MATA KULIAH (S4-SRS-14, S4-SRS-15, S4-SRS-20)
 // ============================================================================
@@ -565,7 +559,7 @@ export function revalidateStudentRows(
     let duplicateReason: string | undefined;
 
     const targetClass = resolveClassMatch(row.data.classInput, refs.classes);
-    const student = resolveStudentMatch(
+    const { student, ambiguous } = resolveStudentMatch(
       row.data.studentUid,
       row.data.studentNumber,
       row.data.studentEmail,
@@ -582,8 +576,10 @@ export function revalidateStudentRows(
 
     if (!row.data.studentUid.trim() && !row.data.studentNumber.trim() && !row.data.studentEmail.trim()) {
       errors.push('Isi NIM, email, atau UID praktikan yang terdaftar.');
+    } else if (ambiguous) {
+      errors.push('Identitas praktikan cocok dengan lebih dari satu akun. Gunakan UID yang tepat tanpa NIM ganda.');
     } else if (!student) {
-      errors.push('Akun praktikan aktif tidak ditemukan (pastikan sudah registrasi sebagai praktikan).');
+      errors.push('Data identitas praktikan tidak cocok dengan akun aktif yang sama.');
     }
 
     if (targetClass && student) {
@@ -625,6 +621,7 @@ export async function commitBulkStudents(
   const db = getFirebaseFirestore();
   const classMap = new Map(classes.map((c) => [c.id, c]));
   const seenInRun = new Set<string>();
+  let liveStudents: Promise<StudentUserItem[]> | undefined;
 
   const details: BulkCommitItemResult[] = [];
   let savedCount = 0;
@@ -706,6 +703,21 @@ export async function commitBulkStudents(
     }
 
     try {
+      if (row.data.studentNumber.trim()) {
+        liveStudents ??= getDocsFromServer(query(
+          collection(db, 'users'), where('role', '==', 'student'), where('requestedRole', '==', 'student'),
+        )).then((snapshot) => snapshot.docs.flatMap((document) => {
+          const { name, studentNumber, email } = document.data();
+          return typeof name === 'string' && typeof studentNumber === 'string'
+            ? [{ uid: document.id, name, studentNumber, ...(typeof email === 'string' ? { email } : {}) }]
+            : [];
+        }));
+        const live = resolveStudentMatch(row.data.studentUid, row.data.studentNumber, row.data.studentEmail, await liveStudents);
+        if (live.ambiguous || live.student?.uid !== studentId) {
+          throw new Error('Identitas praktikan berubah atau NIM tidak unik. Periksa ulang sebelum menyimpan.');
+        }
+      }
+
       const memRef = doc(db, 'memberships', pairKey);
       const classRef = doc(db, 'classes', classId);
       const userRef = doc(db, 'users', studentId);
@@ -718,11 +730,19 @@ export async function commitBulkStudents(
         if (!classSnap.exists() || classSnap.data().isArchived === true) {
           throw new Error('Kelas tujuan tidak ditemukan atau sudah diarsipkan.');
         }
-        if (!userSnap.exists() || userSnap.data().role !== 'student') {
+        if (!userSnap.exists() || userSnap.data().role !== 'student' || userSnap.data().requestedRole !== 'student') {
           throw new Error('Akun praktikan tidak ditemukan.');
+        }
+        if (snap.exists() && (snap.data().classId !== classId || snap.data().studentId !== studentId)) {
+          throw new Error('ID keanggotaan sudah digunakan oleh kelas atau praktikan lain.');
         }
         if (snap.exists() && snap.data().isActive === true) {
           return 'duplicate' as const;
+        }
+        const liveStudent = userSnap.data();
+        if ((row.data.studentNumber.trim() && row.data.studentNumber.trim() !== String(liveStudent.studentNumber ?? '').trim())
+          || (row.data.studentEmail.trim() && row.data.studentEmail.trim().toLowerCase() !== String(liveStudent.email ?? '').trim().toLowerCase())) {
+          throw new Error('Identitas akun praktikan berubah. Periksa ulang sebelum menyimpan.');
         }
         const liveAssistantId = classSnap.data().assistantId ?? targetClass.assistantId;
         const liveStudentName = userSnap.data().name ?? row.data.resolvedStudentName ?? '';
@@ -1141,6 +1161,10 @@ export async function transferStudentsBetweenClasses(params: {
           txn.get(toClassRef),
           txn.get(studentUserRef),
         ]);
+        if ((sourceSnap.exists() && (sourceSnap.data().classId !== fromClass.id || sourceSnap.data().studentId !== member.studentId))
+          || (targetSnap.exists() && (targetSnap.data().classId !== toClass.id || targetSnap.data().studentId !== member.studentId))) {
+          throw new Error('ID keanggotaan tidak cocok dengan kelas atau praktikan.');
+        }
         if (!sourceSnap.exists() || sourceSnap.data().isActive !== true) {
           return 'missing_source' as const;
         }
@@ -1151,7 +1175,6 @@ export async function transferStudentsBetweenClasses(params: {
           throw new Error('Kelas asal atau tujuan tidak aktif.');
         }
 
-        const liveFromAssistantId = fromClassSnap.data().assistantId ?? fromClass.assistantId;
         const liveToAssistantId = toClassSnap.data().assistantId ?? toClass.assistantId;
         const liveStudentName = studentSnap.exists() ? (studentSnap.data().name ?? member.studentName) : member.studentName;
         const liveStudentNumber = studentSnap.exists()
@@ -1161,9 +1184,6 @@ export async function transferStudentsBetweenClasses(params: {
         // Keep source membership record intact for historical audit, only set isActive: false.
         txn.update(sourceRef, {
           isActive: false,
-          assistantId: liveFromAssistantId,
-          studentName: liveStudentName,
-          studentNumber: liveStudentNumber,
           updatedAt: serverTimestamp(),
         });
 
