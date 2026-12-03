@@ -60,13 +60,15 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
   const [labOptions, setLabOptions] = useState<
     { id: string; name: string }[]
   >([]);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [dateStr, setDateStr] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
   const [endTimeStr, setEndTimeStr] = useState("");
 
   const [loading, setLoading] = useState(!accessError);
   const [saving, setSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(accessError);
+  const [requestSubmitted, setRequestSubmitted] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [unconfirmedSessionId, setUnconfirmedSessionId] = useState<string | null>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
@@ -75,6 +77,35 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (accessError) return;
     let active = true;
+
+    setLoading(true);
+    setSession(null);
+    setTitle("");
+    setLabId("");
+    setDateStr("");
+    setStartTimeStr("");
+    setEndTimeStr("");
+    setErrorMsg(null);
+    setRequestSubmitted(false);
+    setAccessDenied(false);
+    setUnconfirmedSessionId(null);
+    setShowDatePicker(false);
+
+    if (!sessionId || typeof sessionId !== "string") {
+      setErrorMsg("Parameter sesi tidak valid.");
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    if (currentUser?.role !== "assistant") {
+      setErrorMsg("Masuk sebagai Asprak untuk mengubah sesi.");
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
 
     const fetchSession = async () => {
       try {
@@ -163,10 +194,9 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
     }
     setErrorMsg(null);
 
-    const trimmedTitle = title.trim();
     const selectedLab = labOptions.find((lab) => lab.id === labId);
-    if (!trimmedTitle || !selectedLab) {
-      setErrorMsg("Isi judul dan pilih laboratorium yang aktif.");
+    if (!selectedLab) {
+      setErrorMsg("Pilih laboratorium aktif untuk sesi ini.");
       return;
     }
 
@@ -233,7 +263,6 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
 
     setSaving(true);
     const res = await updateSession(sessionId, {
-      title: trimmedTitle,
       labId: selectedLab.id,
       ...(startChanged ? { startsAt } : {}),
       ...(endChanged ? { endsAt } : {}),
@@ -241,8 +270,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
     setSaving(false);
 
     if (res.ok) {
-      showSnackbar("success", "Perubahan sesi berhasil disimpan.");
-      router.back();
+      setRequestSubmitted(true);
     } else {
       if (res.error.code === "SESSION_STATE_UNCONFIRMED") {
         setUnconfirmedSessionId(sessionId);
@@ -369,14 +397,21 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
             </View>
           ) : null}
 
+          {requestSubmitted ? (
+            <View style={styles.requestNotice}>
+              <Text style={styles.requestNoticeText}>Permintaan perubahan jadwal sudah dikirim. Jadwal dan ruang belum berubah sampai disetujui coordinator.</Text>
+            </View>
+          ) : null}
+
           <View style={styles.formGroup}>
             <Text style={styles.label}>Judul / Pertemuan</Text>
             <TextInput
-              style={[styles.input, isLocked && styles.disabledInput]}
+              style={[styles.input, styles.disabledInput]}
               value={title}
               onChangeText={setTitle}
-              editable={!isLocked}
+              editable={false}
             />
+            <Text style={styles.lockedText}>Asprak hanya dapat mengusulkan perubahan waktu dan ruang. Judul sesi tidak dapat diubah.</Text>
           </View>
 
           <View style={styles.formGroup}>
@@ -385,7 +420,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
               label="Ruang laboratorium"
               selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
               onValueChange={(value) => setLabId(String(value))}
-              enabled={!isLocked}
+              enabled={!isLocked && !requestSubmitted}
             >
               <Dropdown.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
@@ -395,8 +430,30 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
           </View>
 
           <View style={styles.formGroup}>
-            <Text style={styles.label}>Tanggal (WIB)</Text>
-            <SessionDateField value={dateStr} onChange={setDateStr} disabled={isLocked || saving} />
+            <Text style={styles.label}>Tanggal (YYYY-MM-DD)</Text>
+            <TouchableOpacity
+              style={[styles.input, isLocked && styles.disabledInput]}
+              onPress={() => setShowDatePicker(true)}
+              disabled={isLocked || requestSubmitted}
+              activeOpacity={0.8}
+            >
+              <Text style={{ color: dateStr ? colors.text : colors.textMuted }}>
+                {dateStr || "Pilih tanggal"}
+              </Text>
+            </TouchableOpacity>
+
+            {showDatePicker && !isLocked ? (
+              <DateTimePicker
+                value={parseLocalDate(dateStr)}
+                mode="date"
+                presentation="dialog"
+                onValueChange={(_event, selectedDate) => {
+                  setDateStr(formatLocalDate(selectedDate));
+                  setShowDatePicker(false);
+                }}
+                onDismiss={() => setShowDatePicker(false)}
+              />
+            ) : null}
           </View>
 
           <View style={styles.row}>
@@ -406,7 +463,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
                 label="Jam Mulai"
                 value={startTimeStr}
                 onChange={setStartTimeStr}
-                disabled={isLocked}
+                disabled={isLocked || requestSubmitted}
               />
             </View>
 
@@ -416,12 +473,12 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
                 label="Jam Selesai"
                 value={endTimeStr}
                 onChange={setEndTimeStr}
-                disabled={isLocked}
+                disabled={isLocked || requestSubmitted}
               />
             </View>
           </View>
 
-          {!isLocked ? (
+          {!isLocked && !requestSubmitted ? (
             <TouchableOpacity
               style={[styles.saveButton, (saving || requiresRefresh) && styles.disabledButton]}
               onPress={handleSave}
@@ -545,6 +602,15 @@ const useStyles = createThemedStyles((colors) => ({
     padding: spacing.sm,
     marginBottom: spacing.md,
   },
+  requestNotice: {
+    backgroundColor: colors.successBg,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  requestNoticeText: { color: colors.successText, fontSize: 14 },
   errorText: {
     color: colors.dangerText,
     fontSize: 14,

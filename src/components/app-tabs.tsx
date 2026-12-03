@@ -56,7 +56,7 @@ export default function AppTabs() {
 
       <NativeTabs.Trigger
         name="new-session"
-        hidden={currentUser?.role !== "assistant"}
+        hidden={currentUser?.role !== "coordinator"}
       >
         <NativeTabs.Trigger.Label>Tambah Sesi</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="plus" md="add" selectedColor={selectedIconColor} />

@@ -465,10 +465,24 @@ async function requestSessionMutation(
   if (
     response && typeof response === 'object' && 'ok' in response && response.ok === true &&
     'data' in response && response.data && typeof response.data === 'object' &&
-    'sessionId' in response.data && response.data.sessionId === sessionId &&
-    'status' in response.data && response.data.status === (action === 'open' ? 'open' : 'not_open')
+    (action === 'schedule'
+      ? 'requestId' in response.data && typeof response.data.requestId === 'string' &&
+        'status' in response.data && response.data.status === 'pending'
+      : 'sessionId' in response.data && response.data.sessionId === sessionId &&
+        'status' in response.data && response.data.status === 'open')
   ) {
     return { ok: true, data: undefined };
+  }
+
+  if (action === 'schedule') {
+    return {
+      ok: false,
+      error: {
+        code: 'SESSION_STATE_UNCONFIRMED',
+        message: 'Permintaan perubahan belum dapat dipastikan. Periksa status permintaan kepada koordinator sebelum mengirim ulang.',
+        retryable: false,
+      },
+    };
   }
 
   // A timed-out request can still commit. Replaying a schedule could overwrite a later edit.
@@ -482,9 +496,7 @@ async function requestSessionMutation(
     ok: false,
     error: {
       code: 'SESSION_STATE_UNCONFIRMED',
-      message: action === 'open'
-        ? 'Status pembukaan sesi belum dapat dipastikan. Periksa status sesi sebelum mencoba lagi.'
-        : 'Perubahan jadwal belum dapat dipastikan. Kembali lalu buka lagi halaman ini untuk memeriksa jadwal terbaru.',
+      message: 'Status pembukaan sesi belum dapat dipastikan. Periksa status sesi sebelum mencoba lagi.',
       retryable: false,
     },
   };
