@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 
 import { subscribeAslabDashboard, subscribeAslabFinance } from './service';
 import type { DashboardFinanceSnapshot, DashboardSnapshot, JakartaPeriodBounds } from './types';
@@ -53,7 +54,7 @@ export function useAslabFinance({ start, end }: JakartaPeriodBounds, enabled = t
   const endMs = end.getTime();
   const key = `${startMs}:${endMs}:${attempt}`;
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!enabled) return;
     let active = true;
     const unsubscribe = subscribeAslabFinance((next) => {
@@ -63,7 +64,7 @@ export function useAslabFinance({ start, end }: JakartaPeriodBounds, enabled = t
       active = false;
       unsubscribe();
     };
-  }, [enabled, endMs, key, startMs]);
+  }, [enabled, endMs, key, startMs]));
 
   return {
     snapshot: enabled && result?.key === key ? result.snapshot : INITIAL_FINANCE,

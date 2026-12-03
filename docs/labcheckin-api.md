@@ -143,8 +143,8 @@ Jika checkout sebelumnya masih mungkin dibayar, Express dapat mengembalikan `409
 
 - `DELETE /api/v1/laboratories/:labId` menghapus lab untuk Aslab setelah memeriksa referensi kelas, sesi, denda, dan pembayaran. Respons `204` berarti lab sudah tidak ada, dan `409` berarti lab masih dirujuk.
 - `GET /api/v1/sessions/:sessionId/historical-class` mengembalikan nama, mata kuliah, dan kode kelas untuk Praktikan pemilik partisipasi sesi tersebut.
-- `GET /api/v1/payments/history?count=20` memberi riwayat milik Praktikan. Parameter `after` menerima ID transaksi terakhir dari halaman sebelumnya. `GET /api/v1/payments/:orderId/snapshot` membaca status yang sudah tersimpan tanpa memanggil Midtrans.
-- `GET /api/v1/payments/coordinator-report?start=…&end=…` memberi rekap Aslab untuk rentang waktu ISO UTC. Endpoint laporan ini tidak mengirim token Snap, tautan checkout, atau status internal pemrosesan.
+- `GET /api/v1/payments/history?count=20` memberi riwayat milik Praktikan. Parameter `after` menerima ID transaksi terakhir dari halaman sebelumnya. Riwayat memuat halaman lama sesuai permintaan dan memperbarui halaman pertama saat layar aktif. `GET /api/v1/payments/:orderId/snapshot` membaca status yang sudah tersimpan tanpa memanggil Midtrans.
+- `GET /api/v1/payments/coordinator-report?start=…&end=…` memberi rekap Aslab untuk rentang waktu ISO UTC berdasarkan tanggal transaksi dibuat. Proyeksi Aslab mencakup `duplicateSettlementOf` dan `reconciliationStatus`, tanpa token Snap atau tautan checkout. Rekap menggabungkan proyeksi ini dengan `paymentReconciliationRequired` pada denda untuk menampilkan filter rekonsiliasi dalam periode terpilih.
 
 ## Respons galat
 

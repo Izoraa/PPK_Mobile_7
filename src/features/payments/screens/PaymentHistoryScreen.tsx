@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -34,23 +34,18 @@ export default function PaymentHistoryScreen() {
 function PaymentHistoryList({ studentId }: { studentId: string }) {
   const styles = useStyles();
   const [attempt, setAttempt] = useState(0);
-  const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
-  const [loadedCount, setLoadedCount] = useState(0);
   const [result, setResult] = useState<Result<PaymentHistorySnapshot> | null>(null);
+  const history = useRef<ReturnType<typeof subscribePaymentHistory> | null>(null);
   const readFine = useMemo(() => createHistoryFineReader(studentId), [studentId]);
 
-  useEffect(() => {
-    let active = true;
-    const unsubscribe = subscribePaymentHistory(studentId, visibleCount, (next) => {
-      if (!active) return;
-      setResult(next);
-      setLoadedCount(visibleCount);
-    });
+  useFocusEffect(useCallback(() => {
+    const subscription = subscribePaymentHistory(studentId, HISTORY_PAGE_SIZE, setResult);
+    history.current = subscription;
     return () => {
-      active = false;
-      unsubscribe();
+      subscription.stop();
+      history.current = null;
     };
-  }, [studentId, attempt, visibleCount]);
+  }, [studentId, attempt]));
 
   function reload() {
     setResult(null);
@@ -66,8 +61,7 @@ function PaymentHistoryList({ studentId }: { studentId: string }) {
   }
 
   const snapshot = result?.ok ? result.data : null;
-  const fromCache = snapshot?.fromCache ?? false;
-  const loadingMore = visibleCount > loadedCount;
+  const loadingMore = snapshot?.loadingMore ?? false;
   const status = !result ? 'loading'
     : !result.ok ? 'error'
     : result.data.transactions.length === 0 ? 'empty' : 'ready';
@@ -89,29 +83,36 @@ function PaymentHistoryList({ studentId }: { studentId: string }) {
       <AsyncState
         status={status}
         error={result?.ok === false ? result.error : null}
-        fromCache={fromCache}
         onRetry={reload}
-        emptyTitle={fromCache ? 'Riwayat belum dapat diperiksa' : 'Belum ada riwayat pembayaran'}
-        emptyMessage={fromCache ? 'Periksa koneksi internet untuk memuat riwayat.' : 'Transaksi denda Anda akan muncul di sini.'}
+        emptyTitle="Belum ada riwayat pembayaran"
+        emptyMessage="Transaksi denda Anda akan muncul di sini."
       >
         <FlatList
           data={snapshot?.transactions ?? []}
           keyExtractor={(transaction) => transaction.orderId}
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
-          ListFooterComponent={snapshot?.hasMore || (snapshot && loadingMore) ? (
+          ListHeaderComponent={snapshot ? (
+            <View>
+              {snapshot.refreshError ? <Text style={styles.label}>Pembaruan riwayat belum tersedia.</Text> : null}
+              <Pressable accessibilityRole="button" onPress={reload} style={styles.loadMore}>
+                <Text style={styles.loadMoreText}>Muat ulang riwayat</Text>
+              </Pressable>
+            </View>
+          ) : undefined}
+          ListFooterComponent={snapshot?.hasMore ? (
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: loadingMore, busy: loadingMore }}
               disabled={loadingMore}
-              onPress={() => setVisibleCount((count) => count === loadedCount ? count + HISTORY_PAGE_SIZE : count)}
+              onPress={() => history.current?.loadMore()}
               style={styles.loadMore}
             >
-              <Text style={styles.loadMoreText}>{loadingMore ? 'Memuat riwayat…' : 'Muat riwayat lainnya'}</Text>
+              <Text style={styles.loadMoreText}>{loadingMore ? 'Memuat riwayat…' : snapshot.loadMoreError ? 'Coba muat riwayat lainnya lagi' : 'Muat riwayat lainnya'}</Text>
             </Pressable>
           ) : undefined}
           renderItem={({ item }) => (
-            <PaymentHistoryCard transaction={item} readFine={readFine} fromCache={fromCache} />
+            <PaymentHistoryCard transaction={item} readFine={readFine} />
           )}
         />
       </AsyncState>
@@ -119,26 +120,24 @@ function PaymentHistoryList({ studentId }: { studentId: string }) {
   );
 }
 
-function PaymentHistoryCard({ transaction, readFine, fromCache }: {
+function PaymentHistoryCard({ transaction, readFine }: {
   transaction: PaymentHistoryTransaction;
   readFine: ReturnType<typeof createHistoryFineReader>;
-  fromCache: boolean;
 }) {
   const styles = useStyles();
   const [fine, setFine] = useState<PaymentHistoryFine | null>();
   const { fineId } = transaction;
 
   useEffect(() => {
-    if (fromCache) return;
     let active = true;
     void readFine(fineId).then((linkedFine) => {
       if (active) setFine(linkedFine);
     });
     return () => { active = false; };
-  }, [fineId, fromCache, readFine]);
+  }, [fineId, readFine]);
 
   const fineDate = fine?.createdAt ? dateFormatter.format(fine.createdAt)
-    : fine === undefined && !fromCache ? 'Memuat…' : 'Tidak tersedia';
+    : fine === undefined ? 'Memuat…' : 'Tidak tersedia';
 
   return (
     <View style={styles.card}>

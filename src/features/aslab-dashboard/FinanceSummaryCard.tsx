@@ -1,4 +1,5 @@
 import { ActivityIndicator, Text, View } from 'react-native';
+import { useState } from 'react';
 
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { HomeListHeading } from '@/features/home-lists/HomeListHeading';
@@ -40,6 +41,15 @@ const paymentStatusLabels: Record<string, string> = {
   success: 'Berhasil',
   failed: 'Gagal atau kedaluwarsa',
 };
+
+function reconciliationLabel(transaction: DashboardPaymentTransaction) {
+  const labels: string[] = [];
+  if (transaction.duplicateSettlementOf) labels.push(`Pembayaran ganda dari ${transaction.duplicateSettlementOf}`);
+  if (transaction.reconciliationStatus === 'manual_review') labels.push('Perlu tinjauan manual');
+  if (transaction.reconciliationStatus === 'retry_scheduled') labels.push('Menunggu percobaan rekonsiliasi');
+  if (transaction.reconciliationStatus === 'verified') labels.push('Rekonsiliasi terverifikasi');
+  return labels.join(' · ');
+}
 
 function formatAmount(value: number) {
   return new Intl.NumberFormat('id-ID', {
@@ -93,6 +103,7 @@ function FineDetail({ fine, transactions, fullTransactions, period, searchTerms 
         <Text style={styles.sessionTitle}>{fine.sessionTitle || fine.sessionId || 'Sesi praktikum'}</Text>
         <Text style={styles.message}>{fine.labName || 'Laboratorium belum tersedia'} · {fine.studentName || 'Praktikan'}</Text>
         <Text style={styles.message}>Denda: {fineStatusLabels[fine.status] || fine.status} · {formatAmount(fine.amount)}</Text>
+        {fine.paymentReconciliationRequired ? <Text style={styles.transactionText}>Denda ditandai untuk rekonsiliasi.</Text> : null}
         {!fullTransactions && linkedTransactions.length > HOME_LIST_LIMIT ? (
           <HomeListHeading title="Transaksi Pembayaran" section="transactions" count={linkedTransactions.length} period={period} id={fine.id} compact />
         ) : null}
@@ -104,6 +115,7 @@ function FineDetail({ fine, transactions, fullTransactions, period, searchTerms 
           <Text key={transaction.orderId} style={styles.transactionText}>
             {fullTransactions ? `${transaction.orderId} · ` : ''}
             {paymentStatusLabels[transaction.status] || transaction.status} · {formatAmount(transaction.amount)}
+            {reconciliationLabel(transaction) ? ` · ${reconciliationLabel(transaction)}` : ''}
           </Text>
         ))}
       </View>
@@ -126,6 +138,8 @@ export function FinanceSummaryCard({
 }: FinanceSummaryCardProps) {
   const styles = useStyles();
   const colors = usePalette();
+  const [showReconciliation, setShowReconciliation] = useState(false);
+  const hasReconciliationFilter = !transactionFineId;
   const transactionFine = fines.find((fine) => fine.id === transactionFineId);
   const paidFines = fines.filter((fine) => fine.status === 'paid');
   const unpaidFines = fines.filter((fine) => fine.status === 'unpaid');
@@ -150,14 +164,55 @@ export function FinanceSummaryCard({
       <View style={styles.detailText}>
         <Text style={styles.sessionTitle}>{transaction.sessionTitle || 'Sesi praktikum'}</Text>
         <Text style={styles.message}>{transaction.orderId} · {paymentStatusLabels[transaction.status] || transaction.status}</Text>
+        {reconciliationLabel(transaction) ? <Text style={styles.transactionText}>{reconciliationLabel(transaction)}</Text> : null}
         <Text style={styles.value}>{formatAmount(transaction.amount)}</Text>
       </View>
     </View>
   )) : <Text style={styles.message}>{searchTerms.length ? noSearchResults : 'Belum ada transaksi pada periode ini.'}</Text>;
 
+  function renderReconciliation() {
+    const groups = new Map<string, { fine?: DashboardFine; orders: DashboardPaymentTransaction[] }>();
+    const finesById = new Map(fines.map((fine) => [fine.id, fine]));
+    for (const fine of fines) {
+      if (fine.paymentReconciliationRequired) groups.set(fine.id, { fine, orders: [] });
+    }
+    for (const order of paymentTransactions) {
+      const key = order.fineId || order.id;
+      if (!groups.has(key) && (order.duplicateSettlementOf || order.reconciliationStatus === 'manual_review'
+        || order.reconciliationStatus === 'retry_scheduled')) groups.set(key, { fine: finesById.get(order.fineId), orders: [] });
+    }
+    for (const order of paymentTransactions) {
+      groups.get(order.fineId || order.id)?.orders.push(order);
+    }
+    const matches = [...groups.entries()].filter(([key, { fine, orders }]) => matchesSearch(searchTerms,
+      key, fine?.studentName, fine?.sessionTitle, ...orders.flatMap((order) => [
+        order.orderId, order.sessionTitle, reconciliationLabel(order),
+      ])));
+    return matches.length ? matches.map(([key, { fine, orders }]) => (
+      <View key={key} style={styles.detailRow}>
+        <View style={styles.detailText}>
+          <Text style={styles.sessionTitle}>{fine?.sessionTitle || orders[0]?.sessionTitle || 'Denda praktikum'}</Text>
+          <Text selectable style={styles.message}>{fine || orders[0]?.fineId ? `ID denda ${key}` : 'Referensi denda tidak tersedia'}</Text>
+          {fine?.paymentReconciliationRequired ? <Text style={styles.transactionText}>Denda ditandai untuk rekonsiliasi.</Text> : null}
+          {orders.map((order) => (
+            <Text selectable key={order.id} style={styles.transactionText}>
+              {order.orderId} · {reconciliationLabel(order) || paymentStatusLabels[order.status] || order.status}
+            </Text>
+          ))}
+        </View>
+      </View>
+    )) : <Text style={styles.message}>{searchTerms.length ? noSearchResults : 'Tidak ada penanda rekonsiliasi pada periode ini.'}</Text>;
+  }
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Rekap denda dan pembayaran</Text>
+      {hasReconciliationFilter ? (
+        <Text accessibilityRole="button" accessibilityState={{ selected: showReconciliation }}
+          style={styles.retryText} onPress={() => setShowReconciliation((current) => !current)}>
+          {showReconciliation ? 'Kembali ke rekap' : 'Tinjau rekonsiliasi periode ini'}
+        </Text>
+      ) : null}
       {status === 'loading' ? (
         <View style={styles.messageRow}>
           <ActivityIndicator size="small" color={colors.primary} />
@@ -168,7 +223,7 @@ export function FinanceSummaryCard({
           <Text style={styles.message}>{errorMessage || 'Rekap keuangan belum dapat dimuat.'}</Text>
           {onRetry ? <Text style={styles.retryText} accessibilityRole="button" onPress={onRetry}>Coba lagi</Text> : null}
         </View>
-      ) : status === 'empty' ? (
+      ) : hasReconciliationFilter && showReconciliation ? renderReconciliation() : status === 'empty' ? (
         <Text style={styles.message}>Belum ada denda atau transaksi pada periode ini.</Text>
       ) : showAllTransactions ? renderTransactions() : transactionFineId ? (
         transactionFine

@@ -69,6 +69,7 @@ export interface DashboardFine {
   lateMinutes: number;
   status: 'unpaid' | 'pending' | 'paid' | 'failed' | string;
   latestOrderId: string | null;
+  paymentReconciliationRequired?: boolean;
   createdAt: unknown;
   paidAt: unknown;
 }
@@ -82,6 +83,8 @@ export interface DashboardPaymentTransaction {
   labId: string;
   amount: number;
   status: 'pending' | 'success' | 'failed' | string;
+  duplicateSettlementOf?: string | null;
+  reconciliationStatus?: 'manual_review' | 'retry_scheduled' | 'verified' | null;
   createdAt: unknown;
   paidAt: unknown;
 }

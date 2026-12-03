@@ -117,6 +117,7 @@ function mapMembership(id: string, data: DocumentData): DashboardMembership {
 }
 
 export function mapFine(id: string, data: DocumentData): DashboardFine {
+  const orderId: unknown = data.latestOrderId === undefined ? data.orderId : data.latestOrderId;
   return {
     id,
     studentName: typeof data.studentName === 'string' ? data.studentName : '',
@@ -127,9 +128,8 @@ export function mapFine(id: string, data: DocumentData): DashboardFine {
     amount: typeof data.amount === 'number' ? data.amount : 0,
     lateMinutes: typeof data.lateMinutes === 'number' ? data.lateMinutes : 0,
     status: typeof data.status === 'string' ? data.status : 'unpaid',
-    latestOrderId: typeof data.latestOrderId === 'string' && data.latestOrderId.trim()
-      ? data.latestOrderId
-      : null,
+    latestOrderId: typeof orderId === 'string' && orderId.trim() ? orderId : null,
+    paymentReconciliationRequired: data.paymentReconciliationRequired === true,
     createdAt: data.createdAt ?? null,
     paidAt: data.paidAt ?? null,
   };
@@ -145,6 +145,9 @@ function mapPaymentTransaction(id: string, data: DocumentData): DashboardPayment
     labId: typeof data.labId === 'string' ? data.labId : '',
     amount: typeof data.amount === 'number' ? data.amount : 0,
     status: typeof data.status === 'string' ? data.status : 'pending',
+    duplicateSettlementOf: typeof data.duplicateSettlementOf === 'string' ? data.duplicateSettlementOf : null,
+    reconciliationStatus: data.reconciliationStatus === 'manual_review' || data.reconciliationStatus === 'retry_scheduled'
+      || data.reconciliationStatus === 'verified' ? data.reconciliationStatus : null,
     createdAt: data.createdAt ?? null,
     paidAt: data.paidAt ?? null,
   };
@@ -339,9 +342,10 @@ export function subscribeAslabFinance(
         if (!result.error.retryable) state.paymentTransactions = [];
       }
       emit();
-    });
+    }, 60_000);
     watch.refresh();
     unsubscribers.push(watch.stop);
+    let previousFineSignal: string | undefined;
     unsubscribers.push(listen(
       dateQueries(collection(db, 'fines'), 'createdAt', bounds.start, bounds.end),
       mapFine,
@@ -350,7 +354,10 @@ export function subscribeAslabFinance(
         state.sourceStatus.fines = 'ready';
         delete state.sourceErrors.fines;
         emit();
-        watch.refresh();
+        const signal = JSON.stringify(state.fines.map((fine) => [fine.id, fine.status, fine.latestOrderId,
+          fine.paidAt, fine.paymentReconciliationRequired]));
+        if (previousFineSignal !== undefined && previousFineSignal !== signal) watch.refresh();
+        previousFineSignal = signal;
       },
       (error) => {
         const mapped = financeSourceError(error);

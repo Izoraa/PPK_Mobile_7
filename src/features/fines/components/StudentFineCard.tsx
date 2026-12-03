@@ -1,11 +1,11 @@
-import { Link } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { StatusBadge } from '@/components/common/StatusBadge';
 import type { PaymentCheckout } from '@/features/payments/paymentCheckoutService';
 import { formatRupiah, paymentAttemptStatusLabels } from '@/features/payments/paymentPresentation';
-import { mergePaymentAttemptStatus, watchPaymentStatus, type PaymentAttemptStatus } from '@/features/payments/paymentStatusService';
+import { getStoredPaymentStatus, mergePaymentAttemptStatus, type PaymentAttemptStatus } from '@/features/payments/paymentStatusService';
 import type { PaymentStatusCheck } from '@/features/payments/usePaymentStatusChecks';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, panelStyle } from '@/theme/styles';
@@ -50,7 +50,6 @@ export function StudentFineCard({
 }: Props) {
   const styles = useStyles();
   const [paymentSnapshot, setPaymentSnapshot] = useState<{ orderId: string; status?: PaymentAttemptStatus }>();
-  const paymentWatch = useRef<ReturnType<typeof watchPaymentStatus> | null>(null);
   const [session, setSession] = useState<FineSession | null>(null);
   const fineId = fine.id;
   const { sessionId } = fine;
@@ -62,25 +61,19 @@ export function StudentFineCard({
     return () => { active = false; };
   }, [fromCache, readSession, sessionId]);
 
-  useEffect(() => {
-    if (!orderId) return;
-    const watch = watchPaymentStatus({ fineId, orderId }, studentId, (status) => {
+  useFocusEffect(useCallback(() => {
+    if (!orderId || fromCache) return;
+    const controller = new AbortController();
+    // The parent fine listener drives refreshes when the linked fine changes.
+    void getStoredPaymentStatus({ fineId, orderId }, studentId, controller.signal).then((result) => {
+      if (controller.signal.aborted || !result.ok) return;
       setPaymentSnapshot((previous) => ({
         orderId,
-        status: mergePaymentAttemptStatus(previous?.orderId === orderId ? previous.status : undefined, status),
+        status: mergePaymentAttemptStatus(previous?.orderId === orderId ? previous.status : undefined, result.data),
       }));
-    });
-    paymentWatch.current = watch;
-    return () => {
-      watch.stop();
-      paymentWatch.current = null;
-    };
-  }, [fineId, orderId, studentId]);
-
-  useEffect(() => {
-    // The parent fine query already reports changes to this row.
-    paymentWatch.current?.refresh();
-  }, [fineId, fine.orderId, fine.status, fine.updatedAt, fromCache, orderId, studentId]);
+    }).catch(() => { /* The manual status check remains available. */ });
+    return () => controller.abort();
+  }, [fineId, fine.status, fine.updatedAt, fromCache, orderId, studentId]));
 
   const snapshotStatus = paymentSnapshot && paymentSnapshot.orderId === orderId ? paymentSnapshot.status : undefined;
   const status = mergePaymentAttemptStatus(snapshotStatus, check?.status);

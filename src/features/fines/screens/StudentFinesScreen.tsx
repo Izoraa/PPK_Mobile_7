@@ -1,5 +1,6 @@
 import { Poppins_600SemiBold } from "@expo-google-fonts/poppins";
 import { useFonts } from "expo-font";
+import { useFocusEffect } from "expo-router";
 import { openBrowserAsync, WebBrowserResultType } from "expo-web-browser";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -96,7 +97,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
     void reportPaymentStatus(order);
   }, [reportPaymentStatus]);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     let active = true;
     const unsubscribe = subscribeStudentFines(
       studentId,
@@ -111,7 +112,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
       active = false;
       unsubscribe();
     };
-  }, [attempt, studentId, visibleCount]);
+  }, [attempt, studentId, visibleCount]));
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {

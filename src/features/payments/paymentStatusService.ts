@@ -3,8 +3,6 @@ import { getFirebaseAuth } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import type { Result } from '@/types';
 
-import { watchPaymentReports } from './paymentReportService';
-
 export type PaymentAttemptStatus = 'pending' | 'success' | 'failed';
 export type PaymentOrder = { orderId: string; fineId: string };
 
@@ -25,23 +23,16 @@ export function mergePaymentAttemptStatus(
   return incoming ?? current;
 }
 
-export function watchPaymentStatus(
-  { fineId, orderId }: PaymentOrder,
+export async function getStoredPaymentStatus(
+  order: PaymentOrder,
   studentId: string,
-  onStatus: (status: PaymentAttemptStatus | undefined) => void,
-): { refresh: () => void; stop: () => void } {
+  signal: AbortSignal,
+): Promise<Result<PaymentAttemptStatus>> {
   const user = getFirebaseAuth().currentUser;
-  if (!user || user.uid !== studentId || !isOrderId(orderId)) {
-    onStatus(undefined);
-    return { refresh: () => {}, stop: () => {} };
+  if (!user || user.uid !== studentId) {
+    return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
   }
-
-  const watch = watchPaymentReports(user, (signal) =>
-    readPaymentStatus({ orderId, fineId }, user, 'snapshot', signal), (result) => {
-    onStatus(result.ok ? result.data : undefined);
-    if (result.ok && result.data === 'success') watch.stop();
-  }, 60_000);
-  return watch;
+  return readPaymentStatus(order, user, 'snapshot', signal);
 }
 
 export async function getPaymentStatus(
