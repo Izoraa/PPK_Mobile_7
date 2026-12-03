@@ -1,9 +1,10 @@
-import { collection, doc, limit, onSnapshot, orderBy, query, Timestamp, where, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, Timestamp, where, type Unsubscribe } from 'firebase/firestore';
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { getConfirmedDocument } from '@/lib/firebase/serverRead';
 import type { Result } from '@/types';
-import { mapFirestoreReadError } from '@/utils/errors';
+import { timestampToDate } from '@/utils/format';
+import { invalidPaymentReport, requestPaymentReports, watchPaymentReports } from './paymentReportService';
 
 import { isPaymentAttemptStatus, type PaymentAttemptStatus } from './paymentStatusService';
 
@@ -19,72 +20,68 @@ export type PaymentHistoryTransaction = {
 export type PaymentHistorySnapshot = { transactions: PaymentHistoryTransaction[]; fromCache: boolean; hasMore: boolean };
 export type PaymentHistoryFine = { sessionTitle: string | null; createdAt: Date | null };
 
-function readError(error: unknown): Extract<Result<never>, { ok: false }> {
-  return {
-    ok: false,
-    error: error instanceof Error ? mapFirestoreReadError(error) : { code: 'SERVICE_UNAVAILABLE', retryable: true },
-  };
-}
-
 export function subscribePaymentHistory(
   studentId: string,
   visibleCount: number,
   onChange: (result: Result<PaymentHistorySnapshot>) => void,
 ): Unsubscribe {
-  const unauthenticated = { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } } as const;
+  const user = getFirebaseAuth().currentUser;
+  if (!user || user.uid !== studentId) {
+    onChange({ ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } });
+    return () => {};
+  }
 
-  try {
-    const auth = getFirebaseAuth();
-    const user = auth.currentUser;
-    if (!user || user.uid !== studentId) {
-      onChange(unauthenticated);
-      return () => undefined;
-    }
+  const watch = watchPaymentReports(user, async (signal) => {
+    const transactions: PaymentHistoryTransaction[] = [];
+    let after: string | undefined;
+    while (transactions.length < visibleCount + 1) {
+      const count = Math.min(visibleCount + 1 - transactions.length, 100);
+      const params = new URLSearchParams({ count: String(count) });
+      if (after) params.set('after', after);
+      const result = await requestPaymentReports(`/api/v1/payments/history?${params}`, user, signal);
+      if (!result.ok) return result;
 
-    const historyQuery = query(
-      collection(getFirebaseFirestore(), 'paymentTransactions'),
-      where('studentId', '==', user.uid),
-      orderBy('createdAt', 'desc'),
-      limit(visibleCount + 1),
-    );
-
-    return onSnapshot(historyQuery, { includeMetadataChanges: true }, (snapshot) => {
-      if (auth.currentUser !== user) {
-        onChange(unauthenticated);
-        return;
-      }
-      if (snapshot.metadata.hasPendingWrites) {
-        onChange({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } });
-        return;
-      }
-
-      const transactions: PaymentHistoryTransaction[] = [];
-      for (const attempt of snapshot.docs.slice(0, visibleCount)) {
-        const { orderId, studentId: ownerId, fineId, sessionId, sessionTitle, amount, currency, createdAt, status } = attempt.data();
-        if (ownerId !== user.uid || orderId !== attempt.id || typeof sessionId !== 'string'
-          || !sessionId || sessionId.includes('/') || fineId !== `${sessionId}_${user.uid}`
-          || currency !== 'IDR' || typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0
-          || !(createdAt instanceof Timestamp) || !isPaymentAttemptStatus(status)) {
-          onChange({ ok: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: false } });
-          return;
-        }
-
+      for (const { id, fineId, sessionTitle, amount, createdAt, status } of result.data) {
+        const date = timestampToDate(createdAt);
+        if (typeof id !== 'string' || typeof fineId !== 'string' || !date
+          || typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0
+          || !isPaymentAttemptStatus(status)) return invalidPaymentReport;
         transactions.push({
-          orderId: attempt.id,
-          fineId,
+          orderId: id, fineId, amount, status,
           sessionTitle: typeof sessionTitle === 'string' ? sessionTitle.trim() || null : null,
-          amount,
-          createdAt: createdAt.toDate(),
-          status,
+          createdAt: date,
         });
       }
+      if (result.data.length < count) break;
+      const lastId = transactions.at(-1)?.orderId;
+      if (!lastId || lastId === after) return invalidPaymentReport;
+      after = lastId;
+    }
+    return {
+      ok: true,
+      data: {
+        transactions: transactions.slice(0, visibleCount),
+        fromCache: false,
+        hasMore: transactions.length > visibleCount,
+      },
+    };
+  }, onChange);
 
-      onChange({ ok: true, data: { transactions, fromCache: snapshot.metadata.fromCache, hasMore: snapshot.size > visibleCount } });
-    }, (error) => onChange(readError(error)));
-  } catch (error) {
-    onChange(readError(error));
-    return () => undefined;
+  watch.refresh();
+  let unsubscribe: Unsubscribe;
+  try {
+    unsubscribe = onSnapshot(
+      query(collection(getFirebaseFirestore(), 'fines'), where('studentId', '==', studentId)),
+      () => watch.refresh(),
+      () => { /* The API refresh remains available if the fine listener fails. */ },
+    );
+  } catch {
+    return watch.stop;
   }
+  return () => {
+    watch.stop();
+    unsubscribe();
+  };
 }
 
 async function readLinkedFine(studentId: string, fineId: string): Promise<PaymentHistoryFine | null> {

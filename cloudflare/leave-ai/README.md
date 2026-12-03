@@ -6,7 +6,7 @@ The Worker reads the saved leave reason, claims the request in Firestore, and re
 
 ## Secrets and configuration
 
-1. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to the Firebase project ID. Add the production web origin to `ALLOWED_ORIGINS`. Mobile requests may omit `Origin`. Firebase authentication and authorization apply to both clients.
+1. Set `LABCHECKIN_API_ORIGIN` to the trusted HTTPS Express API origin (without a route). The Worker calls `/api/v1/auth/me` to reject revoked sessions and disabled accounts. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to the Firebase project ID. Add the production web origin to `ALLOWED_ORIGINS`. Mobile requests may omit `Origin`. Firebase authentication and authorization apply to both clients.
 2. Create a dedicated Google service account and grant the Firestore data access role it needs, typically `Cloud Datastore User`. Enable the Firestore API for the project and create its JSON key. The Worker restricts its own writes to `ai` and `updatedAt` because Firestore IAM grants access above the field level.
 3. From this directory, add secrets interactively:
 

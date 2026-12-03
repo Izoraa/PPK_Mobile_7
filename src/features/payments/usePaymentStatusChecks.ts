@@ -8,7 +8,6 @@ import { getPaymentStatus, mergePaymentAttemptStatus, type PaymentAttemptStatus,
 export type PaymentStatusCheck = {
   checking: boolean;
   status?: PaymentAttemptStatus;
-  error?: string;
 };
 
 export function usePaymentStatusChecks(studentId: string) {
@@ -56,8 +55,8 @@ export function usePaymentStatusChecks(studentId: string) {
     setChecks((previous) => new Map(previous).set(orderId, {
       checking: false,
       status: mergePaymentAttemptStatus(previous.get(orderId)?.status, status),
-      error,
     }));
+    return { status, error };
   }, [studentId]);
 
   return { checks, checkStatus };

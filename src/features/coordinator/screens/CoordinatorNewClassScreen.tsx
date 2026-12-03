@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -12,19 +13,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Dropdown } from '@/components/common/Dropdown';
+import { AssistantDropdown } from '@/features/coordinator/components/AssistantDropdown';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 
 import {
   createClassByCoordinator,
   subscribeActiveAssistants,
-  subscribeCoordinators,
   subscribeLaboratories,
 } from '@/features/coordinator/coordinatorService';
-import type { CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
+import type { ActiveAssistantOption, LaboratoryDoc } from '@/features/coordinator/types';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 
 export default function CoordinatorNewClassScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const [name, setName] = useState('');
@@ -32,14 +35,11 @@ export default function CoordinatorNewClassScreen() {
   const [course, setCourse] = useState('');
   const [labId, setLabId] = useState('');
   const [assistantId, setAssistantId] = useState('');
-  const [aslabId, setAslabId] = useState('');
-  const [timeZone] = useState('Asia/Jakarta');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('15');
   const [fineAmount, setFineAmount] = useState('10000');
 
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
-  const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [loadingLabs, setLoadingLabs] = useState(true);
   const [loadingAssistants, setLoadingAssistants] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -57,16 +57,11 @@ export default function CoordinatorNewClassScreen() {
       setLabs(list);
       setLoadingLabs(false);
     });
-    const unsubCoordinators = subscribeCoordinators((list) => {
-      if (!active) return;
-      setCoordinators(list);
-    });
 
     return () => {
       active = false;
       unsubAssistants();
       unsubLabs();
-      unsubCoordinators();
     };
   }, []);
 
@@ -99,18 +94,17 @@ export default function CoordinatorNewClassScreen() {
       code: trimmedCode,
       course: trimmedCourse,
       labId,
-      timeZone,
       assistantId,
-      aslabId: aslabId || null,
       gracePeriodMinutes: Number(gracePeriodMinutes.trim() || NaN),
       fineAmount: Number(fineAmount.trim() || NaN),
     });
     setSubmitting(false);
 
     if (res.ok) {
+      showSnackbar('success', 'Kelas praktikum berhasil dibuat.');
       router.back();
     } else {
-      setErrorMsg(res.error.message ?? 'Gagal membuka kelas baru. Periksa kembali koneksi Anda.');
+      showSnackbar('error', res.error.message ?? 'Gagal membuka kelas baru. Periksa kembali koneksi Anda.');
     }
   };
 
@@ -194,9 +188,9 @@ export default function CoordinatorNewClassScreen() {
               </Dropdown>
             )}
             {activeLabs.length === 0 && !loadingLabs ? (
-              <Text style={styles.hintWarning}>
-                ⚠️ Belum ada ruang lab aktif. Tambahkan ruang lab terlebih dahulu di tab Ruang Lab.
-              </Text>
+              <CoordinatorIconLabel icon="warning" style={styles.hintWarning}>
+                Belum ada ruang lab aktif. Tambahkan ruang lab terlebih dahulu di tab Ruang Lab.
+              </CoordinatorIconLabel>
             ) : null}
           </View>
 
@@ -236,45 +230,19 @@ export default function CoordinatorNewClassScreen() {
                 <Text style={styles.loadingText}>Memuat daftar Asprak...</Text>
               </View>
             ) : (
-              <Dropdown
+              <AssistantDropdown
                 label="Asisten pengampu"
+                placeholder="Pilih Asprak Pengampu..."
+                assistants={assistants}
                 selectedValue={assistantId}
-                onValueChange={(val) => setAssistantId(String(val))}
-              >
-                <Dropdown.Item label="Pilih Asprak Pengampu..." value="" />
-                {assistants.map((ast) => (
-                  <Dropdown.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
-                ))}
-              </Dropdown>
+                onValueChange={setAssistantId}
+              />
             )}
             {assistants.length === 0 && !loadingAssistants ? (
-              <Text style={styles.hintWarning}>
-                ⚠️ Belum ada Asprak aktif. Pastikan Anda telah meng-ACC pendaftaran Asprak terlebih dahulu.
-              </Text>
+              <CoordinatorIconLabel icon="warning" style={styles.hintWarning}>
+                Belum ada Asprak aktif. Pastikan Anda telah meng-ACC pendaftaran Asprak terlebih dahulu.
+              </CoordinatorIconLabel>
             ) : null}
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Aslab Penanggung Jawab (Opsional)</Text>
-            <Dropdown
-              label="Aslab penanggung jawab"
-              selectedValue={aslabId}
-              onValueChange={(val) => setAslabId(String(val))}
-            >
-              <Dropdown.Item label="Tidak ditentukan" value="" />
-              {coordinators.map((coord) => (
-                <Dropdown.Item key={coord.id} label={`${coord.name} (${coord.email})`} value={coord.id} />
-              ))}
-            </Dropdown>
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Zona Waktu</Text>
-            <TextInput
-              style={[styles.input, styles.disabledInput]}
-              value={timeZone}
-              editable={false}
-            />
           </View>
 
           <TouchableOpacity
@@ -284,7 +252,7 @@ export default function CoordinatorNewClassScreen() {
             activeOpacity={0.8}
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.disabledText} />
             ) : (
               <Text style={styles.submitText}>Buka Kelas Praktikum</Text>
             )}
@@ -318,7 +286,6 @@ const useStyles = createThemedStyles((colors) => ({
   halfCol: { flex: 1 },
   label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
   input: fieldStyle(colors),
-  disabledInput: { backgroundColor: colors.neutralBg, color: colors.textMuted },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   loadingText: { fontSize: 14, color: colors.textMuted },
   hintWarning: { fontSize: 12, color: colors.warningText, marginTop: 4 },
@@ -331,6 +298,6 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
     marginTop: spacing.md,
   },
-  disabledButton: { opacity: 0.6 },
+  disabledButton: { backgroundColor: colors.disabledBg },
   submitText: { color: colors.onPrimary, fontSize: 16, fontWeight: '700' },
 }));

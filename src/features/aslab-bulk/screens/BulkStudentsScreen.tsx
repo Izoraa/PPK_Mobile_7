@@ -37,8 +37,6 @@ export default function BulkStudentsScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -100,15 +98,17 @@ export default function BulkStudentsScreen() {
     [classes, students, defaultClassId, existingActiveMap],
   );
 
-  useEffect(() => {
+  const [previousRefs, setPreviousRefs] = useState(refs);
+  if (previousRefs !== refs) {
+    setPreviousRefs(refs);
     setRows((prev) => (prev.length > 0 ? revalidateStudentRows(prev, refs) : prev));
-  }, [refs]);
+  }
 
   const updateRowData = (rowKey: string, patch: Partial<BulkStudentRowData>) => {
     setRows((prev) =>
       revalidateStudentRows(
         prev.map((row) =>
-          row.rowKey === rowKey
+          row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== 'saved' && row.decision === 'accepted'
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: 'idle' }
             : row,
         ),
@@ -124,16 +124,24 @@ export default function BulkStudentsScreen() {
       subtitle="Masukkan praktikan terdaftar ke kelas/grup praktikum tertentu dengan deteksi duplikasi otomatis."
       loading={loading}
       loadError={loadError}
-      onRetryLoad={() => setAttempt((prev) => prev + 1)}
+      onRetryLoad={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       rows={rows}
-      onLoadCsvText={(csvText) => setRows(buildStudentRowsFromCsv(csvText, refs))}
+      onLoadCsvText={(csvText) => {
+        const imported = buildStudentRowsFromCsv(csvText, refs);
+        if (imported.length) setRows(imported);
+        return imported.length;
+      }}
       onAddManualRow={() =>
         setRows((prev) => [...prev, createEmptyStudentStageRow(prev.length + 1, refs)])
       }
       onToggleDecision={(rowKey, decision: RowDecision) =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.map((row) => (row.rowKey === rowKey ? { ...row, decision } : row)),
+            prev.map((row) => (row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== 'saved' ? { ...row, decision } : row)),
             refs,
           ),
         )
@@ -142,7 +150,7 @@ export default function BulkStudentsScreen() {
         setRows((prev) =>
           revalidateStudentRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate ? { ...row, decision: 'accepted' } : row,
+              row.errors.length === 0 && !row.isDuplicate && row.commitStatus !== 'saved' ? { ...row, decision: 'accepted' } : row,
             ),
             refs,
           ),
@@ -151,7 +159,7 @@ export default function BulkStudentsScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.map((row) => ({ ...row, decision: 'denied' })),
+            prev.map((row) => row.isDuplicate || row.commitStatus === 'saved' ? row : { ...row, decision: 'denied' }),
             refs,
           ),
         )
@@ -160,7 +168,7 @@ export default function BulkStudentsScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.filter((row) => row.rowKey !== rowKey),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate || row.commitStatus === 'saved'),
             refs,
           ),
         )
@@ -193,13 +201,14 @@ export default function BulkStudentsScreen() {
           </Dropdown>
         </View>
       }
-      renderRowFields={(row) => (
+      renderRowFields={(row, fieldsDisabled) => (
         <View style={styles.rowFields}>
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>
               Kelas Tujuan {row.data.resolvedClassLabel ? `(${row.data.resolvedClassLabel})` : ''}
             </Text>
             <Dropdown
+              enabled={!fieldsDisabled}
               label="Kelas tujuan"
               selectedValue={row.data.resolvedClassId ?? ''}
               onValueChange={(val) => updateRowData(row.rowKey, { classInput: String(val) })}
@@ -214,6 +223,7 @@ export default function BulkStudentsScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Praktikan Terdaftar</Text>
             <Dropdown
+              enabled={!fieldsDisabled}
               label="Praktikan terdaftar"
               selectedValue={row.data.resolvedStudentId ?? ''}
               onValueChange={(val) => {
@@ -244,7 +254,9 @@ export default function BulkStudentsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>NIM Praktikan</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="240601..."
                 placeholderTextColor={colors.textMuted}
                 value={row.data.studentNumber}
@@ -254,7 +266,9 @@ export default function BulkStudentsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Email Praktikan</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="mhs@..."
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -267,7 +281,9 @@ export default function BulkStudentsScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>UID Praktikan (Opsional bila NIM/Email terisi)</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+              editable={!fieldsDisabled}
+              accessibilityState={{ disabled: fieldsDisabled }}
               placeholder="Firebase Auth UID"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
@@ -291,4 +307,5 @@ const useStyles = createThemedStyles((colors) => ({
   half: { flex: 1 },
   subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
   input: fieldStyle(colors),
+  inputDisabled: { backgroundColor: colors.disabledBg, color: colors.disabledText },
 }));

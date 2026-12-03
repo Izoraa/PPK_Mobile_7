@@ -15,12 +15,14 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSnackbar } from '@/components/common/Snackbar';
 
 import { login, restoreIdentity } from '@/features/auth/authService';
 import { validateCredentials } from '@/features/auth/validation';
 import { useAuthRestoration } from '@/providers/AuthProvider';
 import { useApp } from '@/state/AppContext';
-import { colors as lightColors, dimensions, radius, spacing, typography } from '@/theme';
+import { useBrandLogo } from '@/hooks/use-brand-logo';
+import { dimensions, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, fieldStyle, panelStyle, usePalette } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 
@@ -39,6 +41,8 @@ const profileNotices = {
 
 export default function LoginScreen() {
   const styles = useStyles();
+  const wordmark = useBrandLogo('wordmark');
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const { currentUser, setAuthenticatedUser } = useApp();
   const { state: restoration } = useAuthRestoration();
@@ -77,12 +81,13 @@ export default function LoginScreen() {
     if (result.ok) {
       setPassword('');
       if (result.data.status === 'ready') {
+        showSnackbar('success', 'Berhasil masuk ke LabCheckIn.');
         setAuthenticatedUser(result.data.user);
         return;
       }
       setProfileNotice(result.data.status);
     } else {
-      setErrorMessage(loginErrorMessages[result.error.code] ?? 'Login gagal. Coba lagi nanti.');
+      showSnackbar('error', loginErrorMessages[result.error.code] ?? 'Login gagal. Coba lagi nanti.');
     }
 
     setIsSubmitting(false);
@@ -100,17 +105,18 @@ export default function LoginScreen() {
     if (result.ok) {
       if (result.data.status === 'ready') {
         setPassword('');
+        showSnackbar('success', 'Akun aktif. Anda sudah masuk.');
         setAuthenticatedUser(result.data.user);
         return;
       }
       if (result.data.status === 'signedOut') {
         setProfileNotice(null);
-        setErrorMessage('Sesi sudah berakhir. Masuk kembali untuk memeriksa aktivasi.');
+        showSnackbar('error', 'Sesi sudah berakhir. Masuk kembali untuk memeriksa aktivasi.');
       } else {
         setProfileNotice(result.data.status);
       }
     } else {
-      setErrorMessage(loginErrorMessages[result.error.code] ?? 'Status aktivasi belum dapat diperiksa. Coba lagi.');
+      showSnackbar('error', loginErrorMessages[result.error.code] ?? 'Status aktivasi belum dapat diperiksa. Coba lagi.');
     }
 
     setIsSubmitting(false);
@@ -138,7 +144,7 @@ export default function LoginScreen() {
           <View style={styles.logoFrame}>
             <Image
               accessibilityLabel="Logo LabCheckIn"
-              source={require('@/assets/logos/logo_LCI.png')}
+              source={wordmark}
               resizeMode="contain"
               style={styles.logo}
             />
@@ -264,19 +270,16 @@ const useStyles = createThemedStyles((colors) => ({
     alignSelf: 'center',
     width: '100%',
     maxWidth: dimensions.formWidth,
-    padding: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
     gap: spacing.md,
     flexGrow: 1,
     justifyContent: 'center',
   },
-  logoFrame: {
-    alignSelf: 'center',
-    borderRadius: radius.lg,
-    backgroundColor: lightColors.background,
-  },
+  logoFrame: { alignSelf: 'center' },
   logo: { width: 176, height: 152 },
   card: { ...panelStyle(colors), gap: spacing.md, padding: spacing.lg },
-  intro: { gap: spacing.xs, marginBottom: spacing.xs },
+  intro: { gap: spacing.xs },
   title: { ...typography.screenTitle, color: colors.text, textAlign: 'center' },
   subtitle: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
   poppins: { fontFamily: 'Poppins_600SemiBold' },

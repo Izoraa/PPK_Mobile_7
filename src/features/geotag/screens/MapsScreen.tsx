@@ -16,6 +16,7 @@ import {
 } from '@/features/geotag';
 import { radius, shadows, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 const LOCAL_MAP_URI = 'file:///android_asset/labcheckin-map/index.html';
 const MAP_USER_AGENT = 'LabCheckInMobile/1.0 (Android; educational app)';
@@ -40,9 +41,9 @@ const mapWebViewProps = {
   mixedContentMode: 'never' as const,
 };
 
-function formatSessionTime(date: Date, timeZone: string): string {
+function formatSessionTime(date: Date): string {
   return date.toLocaleString('id-ID', {
-    timeZone,
+    timeZone: APP_TIME_ZONE,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -81,7 +82,7 @@ function ActivityItem({ title, session }: { title: string; session: LabSessionAc
         {session.className}{session.classCode ? ` · ${session.classCode}` : ''}
       </Text>
       <Text style={styles.mutedText}>
-        {formatSessionTime(session.startsAt, session.timeZone)}–{formatSessionTime(session.endsAt, session.timeZone)}
+        {formatSessionTime(session.startsAt)}–{formatSessionTime(session.endsAt)}
       </Text>
     </View>
   );
@@ -95,8 +96,8 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
   const geotags = useGeotagPoints();
   const activities = useLabActivities(currentUser?.id ?? null, currentUser?.role ?? null);
   const deviceLocation = useDeviceLocation();
-  const webViewRef = useRef<WebView>(null);
-  const fullscreenWebViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<WebView<unknown>>(null);
+  const fullscreenWebViewRef = useRef<WebView<unknown>>(null);
   const [mapReady, setMapReady] = useState(false);
   const [fullscreenMapReady, setFullscreenMapReady] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -109,6 +110,24 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
     const timer = setInterval(() => setClock(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!mapReady && !fullscreenMapReady) return;
+
+    const mapColors = {
+      background: colors.surfaceSubtle,
+      surface: colors.surface,
+      text: colors.text,
+      muted: colors.textMuted,
+      link: colors.link,
+      action: colors.infoBg,
+      border: colors.border,
+    };
+    const script = `window.setMapTheme?.(${JSON.stringify(mapColors)}); true;`;
+
+    if (mapReady) webViewRef.current?.injectJavaScript(script);
+    if (fullscreenMapReady) fullscreenWebViewRef.current?.injectJavaScript(script);
+  }, [colors, mapReady, fullscreenMapReady]);
 
   useEffect(() => {
     if (!mapReady) return;
@@ -305,7 +324,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
       ) : null}
 
       <View style={[styles.mapFrame, embedded && styles.embeddedMapFrame]}>
-        <WebView<{}>
+        <WebView<unknown>
           {...mapWebViewProps}
           ref={webViewRef}
           style={styles.map}
@@ -360,7 +379,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
               />
             ) : null}
             <View style={styles.fullscreenMapFrame}>
-              <WebView<{}>
+              <WebView<unknown>
                 {...mapWebViewProps}
                 ref={fullscreenWebViewRef}
                 style={styles.map}
@@ -584,9 +603,9 @@ const useStyles = createThemedStyles((colors) => ({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    backgroundColor: '#FFFFFFE8',
+    backgroundColor: colors.surface,
   },
-  attributionText: { color: '#334155', fontSize: 10 },
+  attributionText: { color: colors.textMuted, fontSize: 10 },
   detailCard: { ...panelStyle(colors), gap: spacing.sm },
   detailHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   detailTitleWrap: { flex: 1 },

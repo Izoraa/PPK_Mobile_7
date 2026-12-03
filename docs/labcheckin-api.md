@@ -130,6 +130,13 @@ Asprak yang ditugaskan membuka sesi melalui `POST /api/v1/sessions/:sessionId/op
 
 Jika checkout sebelumnya masih mungkin dibayar, Express dapat mengembalikan `409 PAYMENT_PENDING` saat membuat checkout pengganti. Aplikasi memuat ulang status pembayaran yang sudah dikenal. Jika ada dua pembayaran sukses untuk denda yang sama, Express mempertahankan pembayaran sukses pertama dan menandai transaksi duplikat untuk rekonsiliasi.
 
+### Akses Firestore melalui API
+
+- `DELETE /api/v1/laboratories/:labId` menghapus lab untuk Aslab setelah memeriksa referensi kelas, sesi, denda, dan pembayaran. Respons `204` berarti lab sudah tidak ada, dan `409` berarti lab masih dirujuk.
+- `GET /api/v1/sessions/:sessionId/historical-class` mengembalikan nama, mata kuliah, dan kode kelas untuk Praktikan pemilik partisipasi sesi tersebut.
+- `GET /api/v1/payments/history?count=20` memberi riwayat milik Praktikan. Parameter `after` menerima ID transaksi terakhir dari halaman sebelumnya. `GET /api/v1/payments/:orderId/snapshot` membaca status yang sudah tersimpan tanpa memanggil Midtrans.
+- `GET /api/v1/payments/coordinator-report?start=…&end=…` memberi rekap Aslab untuk rentang waktu ISO UTC. Endpoint laporan ini tidak mengirim token Snap, tautan checkout, atau status internal pemrosesan.
+
 ## Respons galat
 
 Gunakan status HTTP dan `error.code` untuk menentukan tindakan di aplikasi.

@@ -1,3 +1,4 @@
+import { getHistoricalClassLabel } from '@/features/practicum/historicalClass';
 import {
   collection,
   collectionGroup,
@@ -469,7 +470,9 @@ export async function getAttendanceSessionMetadata(
           className = name || course || (typeof classData?.code === 'string' && classData.code.trim() ? `Kelas ${classData.code.trim()}` : null);
         }
       } catch {
-        // Silently keep className as null if permissions or network fail
+        const label = await getHistoricalClassLabel(sessionId).catch(() => null);
+        className = label?.name?.trim() || label?.course?.trim()
+          || (label?.code?.trim() ? `Kelas ${label.code.trim()}` : null);
       }
     }
     return {

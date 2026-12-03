@@ -1,11 +1,14 @@
 import React from 'react';
+import { AttendanceList } from '@/components/session/AttendanceList';
+import { summarizeParticipationData, useSessionAttendance, useSessionFines } from '@/features/attendance/subscriptions';
+import type { FirestoreAttendanceRecord } from '@/features/attendance/types';
 
-const { renderToStaticMarkup } = require('react-dom/server') as {
+const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
-};
+}>('react-dom/server');
 
 jest.mock('react-native', () => {
-  const ReactRuntime = require('react') as typeof React;
+  const ReactRuntime = jest.requireActual<typeof React>('react');
   const host = (tag: string) => (props: Record<string, unknown>) => {
     const { children, style: _style, accessibilityRole: _accessibilityRole, ...rest } = props;
     return ReactRuntime.createElement(tag, rest, children as React.ReactNode);
@@ -55,10 +58,6 @@ jest.mock('@/state/AppContext', () => ({
     getUserById: jest.fn(),
   })),
 }));
-
-import { AttendanceList } from '@/components/session/AttendanceList';
-import { summarizeParticipationData, useSessionAttendance, useSessionFines } from '@/features/attendance/subscriptions';
-import type { FirestoreAttendanceRecord } from '@/features/attendance/types';
 
 const mockedUseSessionAttendance = useSessionAttendance as jest.MockedFunction<typeof useSessionAttendance>;
 const mockedUseSessionFines = useSessionFines as jest.MockedFunction<typeof useSessionFines>;

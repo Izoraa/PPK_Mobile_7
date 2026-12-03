@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useState } from 'react';
 import {
   FlatList,
@@ -12,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   deleteLaboratory,
   subscribeLaboratories,
@@ -23,6 +25,7 @@ import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/the
 
 export default function CoordinatorLaboratoriesScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const [laboratories, setLaboratories] = useState<LaboratoryDoc[]>([]);
@@ -30,14 +33,11 @@ export default function CoordinatorLaboratoriesScreen() {
   const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDeleteLab, setConfirmDeleteLab] = useState<LaboratoryDoc | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubscribe = subscribeLaboratories(
       (list) => {
@@ -60,24 +60,26 @@ export default function CoordinatorLaboratoriesScreen() {
   }, [attempt]);
 
   const handleToggleActive = async (lab: LaboratoryDoc) => {
-    setActionError(null);
     setTogglingId(lab.id);
     const res = await toggleLaboratoryActive(lab.id, lab.isActive);
     setTogglingId(null);
-    if (!res.ok) {
-      setActionError(res.error.message ?? 'Terjadi kesalahan saat mengubah status laboratorium.');
+    if (res.ok) {
+      showSnackbar('success', lab.isActive ? 'Laboratorium dinonaktifkan.' : 'Laboratorium diaktifkan.');
+    } else {
+      showSnackbar('error', res.error.message ?? 'Terjadi kesalahan saat mengubah status laboratorium.');
     }
   };
 
   const handleConfirmDelete = async () => {
     if (!confirmDeleteLab || deleting) return;
-    setActionError(null);
     setDeleting(true);
     const res = await deleteLaboratory(confirmDeleteLab.id);
     setDeleting(false);
     setConfirmDeleteLab(null);
-    if (!res.ok) {
-      setActionError(res.error.message ?? 'Terjadi kesalahan saat menghapus laboratorium.');
+    if (res.ok) {
+      showSnackbar('success', 'Laboratorium berhasil dihapus.');
+    } else {
+      showSnackbar('error', res.error.message ?? 'Terjadi kesalahan saat menghapus laboratorium.');
     }
   };
 
@@ -117,16 +119,14 @@ export default function CoordinatorLaboratoriesScreen() {
         </View>
       </View>
 
-      {actionError ? (
-        <View style={styles.inlineErrorBanner}>
-          <Text style={styles.inlineErrorText}>{actionError}</Text>
-        </View>
-      ) : null}
-
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
         emptyTitle="Belum ada ruang laboratorium"
         emptyMessage="Tambahkan ruang laboratorium fisik beserta koordinat dan radius agar dapat ditautkan ke kelas."
       >
@@ -173,11 +173,11 @@ export default function CoordinatorLaboratoriesScreen() {
                 </View>
 
                 <View style={styles.geoStrip}>
-                  <Text style={styles.geoText}>
+                  <CoordinatorIconLabel icon="location" style={styles.geoText}>
                     {hasCoords
-                      ? `📍 ${item.latitude!.toFixed(6)}, ${item.longitude!.toFixed(6)}`
-                      : '📍 Koordinat belum diatur'}
-                  </Text>
+                      ? `${item.latitude!.toFixed(6)}, ${item.longitude!.toFixed(6)}`
+                      : 'Koordinat belum diatur'}
+                  </CoordinatorIconLabel>
                   <Text style={styles.radiusBadge}>
                     {item.radiusMeters ? `Radius ${item.radiusMeters} m` : 'Radius belum diatur'}
                   </Text>
@@ -273,16 +273,6 @@ const useStyles = createThemedStyles((colors) => ({
     minHeight: dimensions.touchTarget,
   },
   addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
-  inlineErrorBanner: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
   card: panelStyle(colors),
   cardInactive: {

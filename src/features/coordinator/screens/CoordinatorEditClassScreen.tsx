@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSnackbar } from '@/components/common/Snackbar';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, getDoc } from 'firebase/firestore';
 import { Dropdown } from '@/components/common/Dropdown';
+import { AssistantDropdown } from '@/features/coordinator/components/AssistantDropdown';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import {
@@ -22,17 +24,22 @@ import {
   subscribeLaboratories,
   updateClassByCoordinator,
 } from '@/features/coordinator/coordinatorService';
-import type { CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
+import type { ActiveAssistantOption, CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditClassScreen() {
+  const { classId } = useLocalSearchParams<{ classId: string }>();
+  return <Editor key={classId} classId={classId} />;
+}
+
+function Editor({ classId }: { classId: string }) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
-  const { classId } = useLocalSearchParams<{ classId: string }>();
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -40,16 +47,18 @@ export default function CoordinatorEditClassScreen() {
   const [labId, setLabId] = useState('');
   const [assistantId, setAssistantId] = useState('');
   const [aslabId, setAslabId] = useState('');
-  const [timeZone, setTimeZone] = useState('Asia/Jakarta');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('');
   const [fineAmount, setFineAmount] = useState('');
   const [isArchived, setIsArchived] = useState(false);
 
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
+  const [loading, setLoading] = useState(Boolean(classId));
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(
+    classId ? null : { code: 'NOT_FOUND', retryable: false },
+  );
   const [loadingAssistants, setLoadingAssistants] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -78,43 +87,39 @@ export default function CoordinatorEditClassScreen() {
     };
   }, []);
 
-  const fetchClass = useCallback(async () => {
-    if (!classId) {
-      setLoadError({ code: 'NOT_FOUND', retryable: false });
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const db = getFirebaseFirestore();
-      const snap = await getDoc(doc(db, 'classes', classId));
-      if (snap.exists()) {
-        const d = snap.data();
-        setName(d.name ?? '');
-        setCode(d.code ?? '');
-        setCourse(d.course ?? '');
-        setLabId(typeof d.labId === 'string' ? d.labId : '');
-        setAssistantId(d.assistantId ?? '');
-        setAslabId(typeof d.aslabId === 'string' ? d.aslabId : '');
-        setTimeZone(d.timeZone ?? 'Asia/Jakarta');
-        setGracePeriodMinutes(String(d.gracePeriodMinutes ?? '15'));
-        setFineAmount(String(d.fineAmount ?? ''));
-        setIsArchived(Boolean(d.isArchived));
-      } else {
-        setLoadError({ code: 'NOT_FOUND', retryable: false });
-      }
-    } catch {
-      setLoadError({ code: 'NETWORK_ERROR', retryable: true });
-    } finally {
-      setLoading(false);
-    }
-  }, [classId]);
-
   useEffect(() => {
-    void fetchClass();
-  }, [fetchClass]);
+    if (!classId) return;
+    let active = true;
+
+    const load = async () => {
+      try {
+        const db = getFirebaseFirestore();
+        const snap = await getDoc(doc(db, 'classes', classId));
+        if (!active) return;
+        if (snap.exists()) {
+          const d = snap.data();
+          setName(d.name ?? '');
+          setCode(d.code ?? '');
+          setCourse(d.course ?? '');
+          setLabId(typeof d.labId === 'string' ? d.labId : '');
+          setAssistantId(d.assistantId ?? '');
+          setAslabId(typeof d.aslabId === 'string' ? d.aslabId : '');
+          setGracePeriodMinutes(String(d.gracePeriodMinutes ?? '15'));
+          setFineAmount(String(d.fineAmount ?? ''));
+          setIsArchived(Boolean(d.isArchived));
+        } else {
+          setLoadError({ code: 'NOT_FOUND', retryable: false });
+        }
+      } catch {
+        if (active) setLoadError({ code: 'NETWORK_ERROR', retryable: true });
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+
+    return () => { active = false; };
+  }, [classId, attempt]);
 
   const selectableLabs = useMemo(
     () => labs.filter((l) => l.isActive || l.id === labId),
@@ -151,7 +156,6 @@ export default function CoordinatorEditClassScreen() {
       labId,
       assistantId,
       aslabId: aslabId || null,
-      timeZone,
       isArchived,
       gracePeriodMinutes: Number(gracePeriodMinutes.trim() || NaN),
       fineAmount: Number(fineAmount.trim() || NaN),
@@ -159,9 +163,10 @@ export default function CoordinatorEditClassScreen() {
     setSubmitting(false);
 
     if (res.ok) {
+      showSnackbar('success', 'Perubahan kelas berhasil disimpan.');
       router.back();
     } else {
-      setErrorMsg(res.error.message ?? 'Gagal menyimpan perubahan kelas. Periksa koneksi Anda.');
+      showSnackbar('error', res.error.message ?? 'Gagal menyimpan perubahan kelas. Periksa koneksi Anda.');
     }
   };
 
@@ -169,7 +174,11 @@ export default function CoordinatorEditClassScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
-      <AsyncState status={asyncStatus} error={loadError} onRetry={() => void fetchClass()}>
+      <AsyncState status={asyncStatus} error={loadError} onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((value) => value + 1);
+        }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardView}
@@ -274,16 +283,13 @@ export default function CoordinatorEditClassScreen() {
                   <Text style={styles.loadingText}>Memuat daftar Asprak...</Text>
                 </View>
               ) : (
-                <Dropdown
+                <AssistantDropdown
                   label="Asisten pengampu"
+                  placeholder="Pilih Asprak Pengampu..."
+                  assistants={assistants}
                   selectedValue={assistantId}
-                  onValueChange={(val) => setAssistantId(String(val))}
-                >
-                  <Dropdown.Item label="Pilih Asprak Pengampu..." value="" />
-                  {assistants.map((ast) => (
-                    <Dropdown.Item key={ast.id} label={`${ast.name} (${ast.email})`} value={ast.id} />
-                  ))}
-                </Dropdown>
+                  onValueChange={setAssistantId}
+                />
               )}
             </View>
 
@@ -322,7 +328,7 @@ export default function CoordinatorEditClassScreen() {
               activeOpacity={0.8}
             >
               {submitting ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.disabledText} />
               ) : (
                 <Text style={styles.submitText}>Simpan Perubahan</Text>
               )}
@@ -381,6 +387,6 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
     marginTop: spacing.sm,
   },
-  disabledButton: { opacity: 0.6 },
+  disabledButton: { backgroundColor: colors.disabledBg },
   submitText: { color: colors.onPrimary, fontSize: 15, fontWeight: '700' },
 }));

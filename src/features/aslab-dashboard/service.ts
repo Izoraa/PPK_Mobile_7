@@ -1,6 +1,7 @@
 import {
   Bytes,
   collection,
+  documentId,
   endBefore,
   onSnapshot,
   orderBy,
@@ -14,7 +15,8 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 
-import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { requestPaymentReports, watchPaymentReports } from '@/features/payments/paymentReportService';
 import { timestampToDate } from '@/utils/format';
 import type {
   DashboardClass,
@@ -28,6 +30,7 @@ import type {
   DashboardSource,
   JakartaPeriodBounds,
 } from './types';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 const EMPTY_SNAPSHOT: DashboardSnapshot = {
   laboratories: [],
@@ -73,6 +76,8 @@ export function mapLaboratory(id: string, data: DocumentData): DashboardLaborato
     radiusMeters: readCoordinate(data.radiusMeters),
     geotagId: typeof data.geotagId === 'string' ? data.geotagId : null,
     isActive: data.isActive !== false,
+    createdAt: data.createdAt,
+    updatedAt: data.updatedAt,
   };
 }
 
@@ -82,6 +87,7 @@ function mapClass(id: string, data: DocumentData): DashboardClass {
     name: typeof data.name === 'string' ? data.name : '',
     course: typeof data.course === 'string' ? data.course : '',
     labId: typeof data.labId === 'string' ? data.labId : null,
+    assistantId: typeof data.assistantId === 'string' ? data.assistantId : undefined,
     isArchived: data.isArchived === true,
   };
 }
@@ -91,12 +97,14 @@ function mapSession(id: string, data: DocumentData): DashboardSession {
     id,
     classId: typeof data.classId === 'string' ? data.classId : '',
     labId: typeof data.labId === 'string' ? data.labId : null,
+    assistantId: typeof data.assistantId === 'string' ? data.assistantId : undefined,
     title: typeof data.title === 'string' ? data.title : '',
     room: typeof data.room === 'string' ? data.room : '',
     status: typeof data.status === 'string' ? data.status : 'not_open',
     isArchived: data.isArchived === true,
     startsAt: data.startsAt ?? null,
     endsAt: data.endsAt ?? null,
+    closedAt: data.closedAt ?? null,
   };
 }
 
@@ -189,6 +197,7 @@ function listen<T extends { id: string }>(
 export function subscribeAslabDashboard(
   onChange: (snapshot: DashboardSnapshot) => void,
   bounds?: JakartaPeriodBounds,
+  includeArchivedClasses = false,
 ): Unsubscribe {
   const db = getFirebaseFirestore();
   const state: DashboardSnapshot = {
@@ -225,6 +234,7 @@ export function subscribeAslabDashboard(
   };
 
   const sessions = query(collection(db, 'sessions'), where('isArchived', '==', false));
+  const classes = collection(db, 'classes');
   const scheduleQueries = bounds ? [
     ...dateQueries(query(sessions, where('status', '==', 'closed')), 'startsAt', bounds.start, bounds.end),
     ...dateQueries(query(sessions, where('status', '==', 'not_open')), 'startsAt', bounds.start),
@@ -236,9 +246,9 @@ export function subscribeAslabDashboard(
     const start = timestampToDate(session.startsAt);
     return start && start >= bounds.start && (session.status !== 'closed' || start < bounds.end) ? session : null;
   }
-  const targets: Array<[DashboardSource, Query<DocumentData>[], (id: string, data: DocumentData) => { id: string } | null]> = [
+  const targets: [DashboardSource, Query<DocumentData>[], (id: string, data: DocumentData) => { id: string } | null][] = [
     ['laboratories', [query(collection(db, 'laboratories'), orderBy('name', 'asc'))], mapLaboratory],
-    ['classes', [query(collection(db, 'classes'), where('isArchived', '==', false))], mapClass],
+    ['classes', [includeArchivedClasses ? classes : query(classes, where('isArchived', '==', false))], mapClass],
     ['sessions', scheduleQueries, readSchedule],
     ['memberships', [query(collection(db, 'memberships'), where('isActive', '==', true))], mapMembership],
   ];
@@ -272,6 +282,27 @@ function financeSourceError(error: FirestoreError) {
   return { status: 'error' as const, message: 'Rekap keuangan belum dapat dimuat. Periksa koneksi lalu coba lagi.' };
 }
 
+export function subscribeDashboardAssistantNames(
+  ids: readonly string[],
+  onChange: (names: ReadonlyMap<string, string>) => void,
+  onError: (message: string) => void,
+): Unsubscribe {
+  if (!ids.length) return () => {};
+
+  const users = collection(getFirebaseFirestore(), 'users');
+  const targets = [];
+  // Firestore permits up to 30 values in a single "in" filter.
+  for (let offset = 0; offset < ids.length; offset += 30) {
+    targets.push(query(users, where(documentId(), 'in', ids.slice(offset, offset + 30))));
+  }
+
+  return listen(targets, (id, data) => (
+    typeof data.name === 'string' && data.name.trim() ? { id, name: data.name } : null
+  ), (profiles) => {
+    onChange(new Map(profiles.map(({ id, name }) => [id, name])));
+  }, (error) => onError(sourceError(error).message));
+}
+
 export function subscribeAslabFinance(
   onChange: (snapshot: DashboardFinanceSnapshot) => void,
   bounds: JakartaPeriodBounds,
@@ -290,26 +321,51 @@ export function subscribeAslabFinance(
     sourceErrors: { ...state.sourceErrors },
   });
 
-  const listenFinance = <T extends { id: string; createdAt: unknown }>(
-    source: 'fines' | 'paymentTransactions',
-    mapper: (id: string, data: DocumentData) => T,
-    onData: (data: T[]) => void,
-  ) => {
-    unsubscribers.push(listen(dateQueries(collection(db, source), 'createdAt', bounds.start, bounds.end), mapper, (records) => {
-      onData(filterFinanceRecordsByPeriod(records, bounds));
-      state.sourceStatus[source] = 'ready';
-      delete state.sourceErrors[source];
+  const user = getFirebaseAuth().currentUser;
+  if (user) {
+    const params = new URLSearchParams({ start: bounds.start.toISOString(), end: bounds.end.toISOString() });
+    const watch = watchPaymentReports(user, (signal) =>
+      requestPaymentReports(`/api/v1/payments/coordinator-report?${params}`, user, signal), (result) => {
+      if (result.ok) {
+        state.paymentTransactions = result.data.flatMap((record) =>
+          typeof record.id === 'string' ? [mapPaymentTransaction(record.id, record)] : []);
+        state.sourceStatus.paymentTransactions = 'ready';
+        delete state.sourceErrors.paymentTransactions;
+      } else {
+        state.sourceStatus.paymentTransactions = result.error.code === 'FORBIDDEN' ? 'permission-denied' : 'error';
+        state.sourceErrors.paymentTransactions = result.error.code === 'FORBIDDEN'
+          ? 'Akses rekap pembayaran belum diizinkan.'
+          : 'Rekap pembayaran belum dapat dimuat. Periksa koneksi lalu coba lagi.';
+        if (!result.error.retryable) state.paymentTransactions = [];
+      }
       emit();
-    }, (error) => {
-      const mapped = financeSourceError(error);
-      state.sourceStatus[source] = mapped.status;
-      state.sourceErrors[source] = mapped.message;
-      emit();
-    }));
-  };
-
-  listenFinance('fines', mapFine, (data) => { state.fines = data; });
-  listenFinance('paymentTransactions', mapPaymentTransaction, (data) => { state.paymentTransactions = data; });
+    });
+    watch.refresh();
+    unsubscribers.push(watch.stop);
+    unsubscribers.push(listen(
+      dateQueries(collection(db, 'fines'), 'createdAt', bounds.start, bounds.end),
+      mapFine,
+      (records) => {
+        state.fines = filterFinanceRecordsByPeriod(records, bounds);
+        state.sourceStatus.fines = 'ready';
+        delete state.sourceErrors.fines;
+        emit();
+        watch.refresh();
+      },
+      (error) => {
+        const mapped = financeSourceError(error);
+        state.sourceStatus.fines = mapped.status;
+        state.sourceErrors.fines = mapped.message;
+        emit();
+      },
+    ));
+  } else {
+    state.sourceStatus = { fines: 'error', paymentTransactions: 'error' };
+    state.sourceErrors = {
+      fines: 'Sesi autentikasi tidak tersedia.',
+      paymentTransactions: 'Sesi autentikasi tidak tersedia.',
+    };
+  }
   emit();
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
 }
@@ -325,7 +381,7 @@ export function filterFinanceRecordsByPeriod<T extends { createdAt: unknown }>(r
 
 function jakartaParts(date: Date) {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Jakarta',
+    timeZone: APP_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

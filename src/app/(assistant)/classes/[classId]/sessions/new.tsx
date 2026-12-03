@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
@@ -18,11 +19,14 @@ import { Dropdown } from '@/components/common/Dropdown';
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { createSession, subscribeClasses, type ClassDoc } from '@/features/practicum';
 import { subscribeAllClasses } from '@/features/coordinator/coordinatorService';
+import { isAssistantOwner } from '@/features/practicum/assistantAccess';
+import { SessionDateField } from "@/features/practicum/components/SessionDateField";
 import { SessionTimeField } from '@/features/practicum/components/SessionTimeField';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
+import { formatWibDateInput, parseWibDateTime } from "@/utils/timeZone";
 import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
 import type { AppErrorCode } from '@/types';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
@@ -31,23 +35,9 @@ type ClassLoadState =
   | { ownerKey: string; status: 'ready'; list: ClassDoc[]; fromCache: boolean }
   | { ownerKey: string; status: 'error'; error: { code: AppErrorCode; retryable: boolean } };
 
-function formatLocalDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
-function parseLocalDate(value: string) {
-  const [year, month, day] = value.split('-').map(Number);
-
-  return year && month && day ? new Date(year, month - 1, day, 12) : new Date();
-}
-
-
 export default function CreateSessionScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { classId: routeClassId } = useLocalSearchParams<{ classId?: string }>();
@@ -72,9 +62,8 @@ export default function CreateSessionScreen() {
 
   const [title, setTitle] = useState('');
   const [labId, setLabId] = useState('');
-  const [labOptions, setLabOptions] = useState<Array<{ id: string; name: string }>>([]);
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [dateStr, setDateStr] = useState(formatLocalDate(new Date()));
+  const [labOptions, setLabOptions] = useState<{ id: string; name: string }[]>([]);
+  const [dateStr, setDateStr] = useState(() => formatWibDateInput(new Date()));
   const [startTimeStr, setStartTimeStr] = useState('08:00');
   const [endTimeStr, setEndTimeStr] = useState('10:00');
 
@@ -96,7 +85,7 @@ export default function CreateSessionScreen() {
       });
 
     return () => { active = false; };
-  }, [currentUser, isGlobalMode, routeClassId]);
+  }, [assistantId, isGlobalMode, routeClassId]);
 
   useEffect(() => {
     if (!isGlobalMode || !currentUser) return;
@@ -214,10 +203,10 @@ export default function CreateSessionScreen() {
       return;
     }
 
-    const startsAt = new Date(`${dateStr.trim()}T${startTimeStr.trim()}:00`);
-    const endsAt = new Date(`${dateStr.trim()}T${endTimeStr.trim()}:00`);
+    const startsAt = parseWibDateTime(dateStr, startTimeStr);
+    const endsAt = parseWibDateTime(dateStr, endTimeStr);
 
-    if (isNaN(startsAt.getTime()) || isNaN(endsAt.getTime())) {
+    if (!startsAt || !endsAt) {
       setErrorMsg('Format tanggal atau jam tidak valid.');
       return;
     }
@@ -234,11 +223,11 @@ export default function CreateSessionScreen() {
       labId: selectedLab.id,
       startsAt,
       endsAt,
-      timeZone: 'Asia/Jakarta',
     });
     setLoading(false);
 
     if (result.ok) {
+      showSnackbar('success', 'Sesi praktikum berhasil dibuat.');
       if (isGlobalMode) {
         // Reset form input setelah berhasil menambah sesi via tab navbar
         setTitle('');
@@ -249,7 +238,7 @@ export default function CreateSessionScreen() {
         router.back();
       }
     } else {
-      setErrorMsg(result.error.message || 'Gagal membuat sesi.');
+      showSnackbar('error', result.error.message || 'Gagal membuat sesi.');
     }
   };
 
@@ -374,35 +363,14 @@ export default function CreateSessionScreen() {
 
           {/* Tanggal Picker */}
           <View style={styles.formGroup}>
-            <Text style={styles.label}>Tanggal (YYYY-MM-DD)</Text>
-            <TouchableOpacity
-              style={styles.input}
-              onPress={() => setShowDatePicker(true)}
-              activeOpacity={0.8}
-            >
-              <Text style={{ color: dateStr ? colors.text : colors.textMuted }}>
-                {dateStr || 'Pilih tanggal'}
-              </Text>
-            </TouchableOpacity>
-
-            {showDatePicker ? (
-              <DateTimePicker
-                value={parseLocalDate(dateStr)}
-                mode="date"
-                presentation="dialog"
-                onValueChange={(_event, selectedDate) => {
-                  setDateStr(formatLocalDate(selectedDate));
-                  setShowDatePicker(false);
-                }}
-                onDismiss={() => setShowDatePicker(false)}
-              />
-            ) : null}
+            <Text style={styles.label}>Tanggal (WIB)</Text>
+            <SessionDateField value={dateStr} onChange={setDateStr} disabled={loading} />
           </View>
 
           {/* Jam Mulai & Jam Selesai TimeField */}
           <View style={styles.row}>
             <View style={[styles.formGroup, styles.flex1]}>
-              <Text style={styles.label}>Jam Mulai (HH:mm)</Text>
+              <Text style={styles.label}>Jam Mulai (WIB)</Text>
               <SessionTimeField
                 label="Jam Mulai"
                 value={startTimeStr}
@@ -412,7 +380,7 @@ export default function CreateSessionScreen() {
             </View>
 
             <View style={[styles.formGroup, styles.flex1]}>
-              <Text style={styles.label}>Jam Selesai (HH:mm)</Text>
+              <Text style={styles.label}>Jam Selesai (WIB)</Text>
               <SessionTimeField
                 label="Jam Selesai"
                 value={endTimeStr}

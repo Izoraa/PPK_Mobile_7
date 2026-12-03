@@ -1,15 +1,4 @@
-jest.mock('@/lib/firebase/client', () => ({
-  getFirebaseFirestore: jest.fn(() => ({})),
-}));
-
-jest.mock('firebase/firestore', () => ({
-  collection: jest.fn((...args: unknown[]) => ({ kind: 'collection', args })),
-  onSnapshot: jest.fn(),
-  orderBy: jest.fn((...args: unknown[]) => ({ kind: 'orderBy', args })),
-  query: jest.fn((...args: unknown[]) => ({ kind: 'query', args })),
-  where: jest.fn((...args: unknown[]) => ({ kind: 'where', args })),
-}));
-
+import { onSnapshot as firestoreOnSnapshot } from 'firebase/firestore';
 import {
   countActiveStudents,
   countCurrentOpenSessions,
@@ -25,6 +14,18 @@ import type {
   DashboardSnapshot,
   DashboardSession,
 } from '@/features/aslab-dashboard/types';
+
+jest.mock('@/lib/firebase/client', () => ({
+  getFirebaseFirestore: jest.fn(() => ({})),
+}));
+
+jest.mock('firebase/firestore', () => ({
+  collection: jest.fn((...args: unknown[]) => ({ kind: 'collection', args })),
+  onSnapshot: jest.fn(),
+  orderBy: jest.fn((...args: unknown[]) => ({ kind: 'orderBy', args })),
+  query: jest.fn((...args: unknown[]) => ({ kind: 'query', args })),
+  where: jest.fn((...args: unknown[]) => ({ kind: 'where', args })),
+}));
 
 const timestamp = (value: string) => new Date(value);
 
@@ -114,7 +115,7 @@ describe('S4-SRS-30 Aslab dashboard KPI and period helpers', () => {
 });
 
 describe('S4-SRS-30 Aslab dashboard Firestore subscription', () => {
-  const onSnapshot = require('firebase/firestore').onSnapshot as jest.Mock;
+  const onSnapshot = jest.mocked(firestoreOnSnapshot);
 
   beforeEach(() => {
     onSnapshot.mockReset();

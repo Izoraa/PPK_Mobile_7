@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -22,13 +23,13 @@ import { useApp } from '@/state/AppContext';
 
 export default function LeaveReviewQueueScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const router = useRouter();
   const { currentUser } = useApp();
   const isAssistant = currentUser?.role === 'assistant';
   const queue = usePendingLeaveReviews(isAssistant ? currentUser.id : null);
   const metadata = useLeaveReviewMetadata(queue.records);
   const [selected, setSelected] = useState<LeaveReviewRecord | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const selectedRecord = selected && queue.status === 'ready'
     ? queue.records.find((record) =>
@@ -79,12 +80,6 @@ export default function LeaveReviewQueueScreen() {
         <Text style={styles.subtitle}>
           Antrean pending yang perlu diputuskan secara manual.
         </Text>
-
-        {notice ? (
-          <Text accessibilityRole="alert" style={styles.notice}>
-            {notice}
-          </Text>
-        ) : null}
       </View>
 
       <AsyncState
@@ -113,7 +108,6 @@ export default function LeaveReviewQueueScreen() {
                 record={item}
                 metadata={metadata[key]}
                 onPress={() => {
-                  setNotice(null);
                   setSelected(item);
                 }}
               />
@@ -131,12 +125,12 @@ export default function LeaveReviewQueueScreen() {
         }
         onClose={() => setSelected(null)}
         onError={(message) => {
-          setNotice(message);
           setSelected(null);
+          showSnackbar('error', message);
         }}
         onSuccess={(message) => {
-          setNotice(message);
           setSelected(null);
+          showSnackbar('success', message);
         }}
       />
     </SafeAreaView>
@@ -175,10 +169,6 @@ const useStyles = createThemedStyles((colors) => ({
   subtitle: {
     color: colors.textMuted,
     fontSize: 15,
-  },
-  notice: {
-    color: colors.successText,
-    fontSize: 14,
   },
   separator: {
     height: spacing.sm,

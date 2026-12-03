@@ -5,6 +5,7 @@ import { radius, spacing } from '@/theme';
 import { createThemedStyles, panelStyle } from '@/theme/styles';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AiSentimentBadge } from '@/features/leave/components/AiSentimentBadge';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export interface LeaveReviewCardProps {
   record: LeaveReviewRecord;
@@ -14,7 +15,7 @@ export interface LeaveReviewCardProps {
 
 function formatCreatedAt(value: string | null) {
   if (!value) return 'Waktu pengajuan belum tersedia';
-  return new Date(value).toLocaleString('id-ID');
+  return new Date(value).toLocaleString('id-ID', { timeZone: APP_TIME_ZONE });
 }
 
 export function LeaveReviewCard({ record, metadata, onPress }: LeaveReviewCardProps) {

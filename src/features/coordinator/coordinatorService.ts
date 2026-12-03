@@ -1,7 +1,7 @@
+import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import {
   addDoc,
   collection,
-  deleteDoc,
   deleteField,
   doc,
   GeoPoint,
@@ -16,7 +16,8 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 
-import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 import type { Result as PracticumResult, StudentUserItem } from '@/features/practicum';
 import {
   isFineAmount,
@@ -24,6 +25,7 @@ import {
   readAttendancePolicy,
 } from '@/features/practicum/attendancePolicy';
 import type {
+  ActiveAssistantOption,
   AssistantUser,
   CoordinatorClassDoc,
   CoordinatorUserItem,
@@ -154,10 +156,10 @@ export async function createLaboratory(
   const name = input.name.trim();
   const geotagId = input.geotagId.trim().toUpperCase();
 
-  if (!name) {
+  if (!name || name.length > 200) {
     return {
       ok: false,
-      error: { code: 'VALIDATION_ERROR', retryable: false, message: 'Nama ruang laboratorium wajib diisi.' },
+      error: { code: 'VALIDATION_ERROR', retryable: false, message: 'Nama ruang laboratorium wajib diisi dan maksimal 200 karakter.' },
     };
   }
   if (!geotagId || geotagId.length > 10) {
@@ -179,7 +181,7 @@ export async function createLaboratory(
     };
   }
 
-  if (input.capacity !== undefined && (!Number.isFinite(input.capacity) || input.capacity <= 0)) {
+  if (input.capacity !== undefined && (!Number.isSafeInteger(Math.round(input.capacity)) || Math.round(input.capacity) <= 0)) {
     return {
       ok: false,
       error: { code: 'VALIDATION_ERROR', retryable: false, message: 'Kapasitas mahasiswa harus lebih dari 0.' },
@@ -209,7 +211,7 @@ export async function createLaboratory(
       name,
       geotagId,
       geoPoint: new GeoPoint(input.latitude, input.longitude),
-      radiusMeters: Math.round(input.radiusMeters),
+      radiusMeters: input.radiusMeters,
       ...(input.capacity !== undefined ? { capacity: Math.round(Number(input.capacity)) } : {}),
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
       isActive: true,
@@ -236,10 +238,10 @@ export async function updateLaboratory(
     };
   }
 
-  if (input.name !== undefined && !input.name.trim()) {
+  if (input.name !== undefined && (!input.name.trim() || input.name.trim().length > 200)) {
     return {
       ok: false,
-      error: { code: 'VALIDATION_ERROR', retryable: false, message: 'Nama laboratorium wajib diisi.' },
+      error: { code: 'VALIDATION_ERROR', retryable: false, message: 'Nama laboratorium wajib diisi dan maksimal 200 karakter.' },
     };
   }
 
@@ -274,7 +276,7 @@ export async function updateLaboratory(
     };
   }
 
-  if (input.capacity !== undefined && input.capacity !== null && (!Number.isFinite(input.capacity) || input.capacity <= 0)) {
+  if (input.capacity !== undefined && input.capacity !== null && (!Number.isSafeInteger(Math.round(input.capacity)) || Math.round(input.capacity) <= 0)) {
     return {
       ok: false,
       error: { code: 'VALIDATION_ERROR', retryable: false, message: 'Kapasitas mahasiswa harus lebih dari 0.' },
@@ -324,7 +326,7 @@ export async function updateLaboratory(
       updateData.geoPoint = new GeoPoint(input.latitude!, input.longitude!);
     }
     if (input.radiusMeters !== undefined) {
-      updateData.radiusMeters = Math.round(input.radiusMeters);
+      updateData.radiusMeters = input.radiusMeters;
     }
     if (input.isActive !== undefined) updateData.isActive = input.isActive;
 
@@ -345,9 +347,15 @@ export async function toggleLaboratoryActive(
 
 export async function deleteLaboratory(labId: string): Promise<ServiceResult<void>> {
   try {
-    const db = getFirebaseFirestore();
-    await deleteDoc(doc(db, 'laboratories', labId));
-    return { ok: true, data: undefined };
+    const user = getFirebaseAuth().currentUser;
+    if (!user) return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
+    const result = await requestLabCheckInApi(`/api/v1/laboratories/${encodeURIComponent(labId)}`, {
+      method: 'DELETE',
+      body: {},
+      successStatus: 204,
+      user,
+    });
+    return result.ok ? { ok: true, data: undefined } : result;
   } catch (err) {
     console.error('Error deleteLaboratory:', err);
     return { ok: false, error: mapFirestoreFailure(err, 'Gagal menghapus laboratorium.') };
@@ -433,21 +441,25 @@ export async function rejectAssistant(userId: string): Promise<ServiceResult<voi
 }
 
 export function subscribeActiveAssistants(
-  onChange: (assistants: Array<{ id: string; name: string; email: string }>) => void,
+  onChange: (assistants: ActiveAssistantOption[]) => void,
   onError?: (err: ServiceResultError) => void,
 ): Unsubscribe {
   const db = getFirebaseFirestore();
   const usersRef = collection(db, 'users');
-  const q = query(usersRef, where('role', '==', 'assistant'));
+  const q = query(usersRef, where('role', '==', 'assistant'), where('requestedRole', '==', 'assistant'));
 
   return onSnapshot(
     q,
     (snapshot) => {
-      const list = snapshot.docs.map((d) => ({
-        id: d.id,
-        name: d.data().name ?? '',
-        email: d.data().email ?? '',
-      }));
+      const list = snapshot.docs.map((d): ActiveAssistantOption => {
+        const data = d.data();
+        return {
+          id: d.id,
+          name: data.name ?? '',
+          email: data.email ?? '',
+          studentNumber: typeof data.studentNumber === 'string' ? data.studentNumber : undefined,
+        };
+      });
       list.sort((a, b) => a.name.localeCompare(b.name, 'id'));
       onChange(list);
     },
@@ -549,7 +561,7 @@ export function subscribeAllClasses(
           name: data.name ?? '',
           code: data.code ?? '',
           course: data.course ?? '',
-          timeZone: data.timeZone ?? 'Asia/Jakarta',
+          timeZone: data.timeZone ?? APP_TIME_ZONE,
           assistantId: data.assistantId ?? '',
           labId: typeof data.labId === 'string' ? data.labId : '',
           gracePeriodMinutes:
@@ -583,7 +595,6 @@ export async function createClassByCoordinator(
   const course = input.course.trim();
   const assistantId = input.assistantId.trim();
   const labId = input.labId.trim();
-  const timeZone = (input.timeZone ?? 'Asia/Jakarta').trim() || 'Asia/Jakarta';
 
   if (!name || !code || !course || !assistantId || !labId) {
     return {
@@ -606,7 +617,7 @@ export async function createClassByCoordinator(
       course,
       labId,
       ...policy,
-      timeZone,
+      timeZone: APP_TIME_ZONE,
       assistantId,
       isArchived: false,
       createdAt: serverTimestamp(),
@@ -654,7 +665,6 @@ export async function updateClassByCoordinator(
     if (input.name !== undefined) updateData.name = input.name.trim();
     if (input.code !== undefined) updateData.code = input.code.trim();
     if (input.course !== undefined) updateData.course = input.course.trim();
-    if (input.timeZone !== undefined) updateData.timeZone = input.timeZone.trim();
     if (input.assistantId !== undefined) updateData.assistantId = input.assistantId.trim();
     if (input.labId !== undefined) updateData.labId = input.labId.trim();
     if (gracePeriodMinutes !== undefined) updateData.gracePeriodMinutes = gracePeriodMinutes;

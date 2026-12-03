@@ -1,4 +1,5 @@
 import { timestampToDate } from '@/utils/format';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export function formatAttendanceTimestamp(timestamp: string) {
   const date = timestampToDate(timestamp);
@@ -8,6 +9,7 @@ export function formatAttendanceTimestamp(timestamp: string) {
   }
 
   return new Intl.DateTimeFormat('id-ID', {
+    timeZone: APP_TIME_ZONE,
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
@@ -21,6 +23,7 @@ export function formatAttendanceDate(timestamp: string) {
   }
 
   return new Intl.DateTimeFormat('id-ID', {
+    timeZone: APP_TIME_ZONE,
     day: 'numeric',
     month: 'long',
     year: 'numeric',

@@ -1,12 +1,18 @@
+import { requestLabCheckInApi as requestLabCheckInApiModule } from '@/lib/labCheckInApi';
 import React from 'react';
+import ClassMembersScreen from '@/app/(assistant)/classes/[classId]/members';
+import CreateClassScreen from '@/app/(assistant)/classes/new';
+import { isAssistantOwner } from '@/features/practicum/assistantAccess';
+import { archiveSession, closeSession, createSession, updateSession, upsertMembership } from '@/features/practicum/practicumService';
+import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 
-const { renderToStaticMarkup } = require('react-dom/server') as {
+const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
-};
+}>('react-dom/server');
 
 jest.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => {
-    const ReactRuntime = require('react') as typeof React;
+    const ReactRuntime = jest.requireActual<typeof React>('react');
     return ReactRuntime.createElement('redirect', { href });
   },
 }));
@@ -36,19 +42,23 @@ jest.mock('firebase/firestore', () => ({
   where: jest.fn(),
 }));
 
-import ClassMembersScreen from '@/app/(assistant)/classes/[classId]/members';
-import CreateClassScreen from '@/app/(assistant)/classes/new';
-import { isAssistantOwner } from '@/features/practicum/assistantAccess';
-import { archiveSession, closeSession, createSession, updateSession, upsertMembership } from '@/features/practicum/practicumService';
-import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
-
 const mockedAuth = getFirebaseAuth as jest.MockedFunction<typeof getFirebaseAuth>;
 const mockedFirestore = getFirebaseFirestore as jest.MockedFunction<typeof getFirebaseFirestore>;
-const firestore = require('firebase/firestore') as {
-  getDoc: jest.Mock;
-  runTransaction: jest.Mock;
+type SnapshotStub = {
+  exists: () => boolean;
+  data: () => { assistantId: string; status?: string; isArchived?: boolean };
 };
-const requestLabCheckInApi = require('@/lib/labCheckInApi').requestLabCheckInApi as jest.Mock;
+
+type TransactionStub = {
+  get: () => Promise<SnapshotStub>;
+  update: jest.Mock;
+};
+
+const firestore = jest.requireMock<{
+  getDoc: jest.Mock<Promise<SnapshotStub>>;
+  runTransaction: jest.Mock<Promise<unknown>, [unknown, (transaction: TransactionStub) => Promise<unknown>]>;
+}>('firebase/firestore');
+const requestLabCheckInApi = jest.mocked(requestLabCheckInApiModule);
 
 describe('S4-SRS-26 local route restrictions', () => {
   test('redirects the participant-management route instead of rendering CRUD', () => {
@@ -94,7 +104,7 @@ describe('S4-SRS-26 local session ownership guards', () => {
   });
 
   test('rejects closing a session owned by another assistant', async () => {
-    firestore.runTransaction.mockImplementation(async (_db: unknown, callback: (transaction: unknown) => Promise<void>) => callback({
+    firestore.runTransaction.mockImplementation(async (_db, callback) => callback({
       get: async () => ({
         exists: () => true,
         data: () => ({ assistantId: 'assistant-2', status: 'open', isArchived: false }),

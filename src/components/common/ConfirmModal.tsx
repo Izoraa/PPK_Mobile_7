@@ -69,7 +69,8 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
   },
   card: {
     ...panelStyle(colors),
@@ -85,7 +86,7 @@ const useStyles = createThemedStyles((colors) => ({
   message: {
     ...typography.body,
     color: colors.textMuted,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
   buttonRow: {
     flexDirection: 'row',

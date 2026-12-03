@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   collection,
@@ -28,48 +29,43 @@ import {
   updateSession,
   type SessionDoc,
 } from "@/features/practicum";
+import { SessionDateField } from "@/features/practicum/components/SessionDateField";
 import { SessionTimeField } from "@/features/practicum/components/SessionTimeField";
 import { getFirebaseFirestore } from "@/lib/firebase/client";
 import { useApp } from "@/state/AppContext";
 import { radius, spacing, typography, dimensions } from "@/theme";
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from "@/theme/styles";
-import DateTimePicker from "@expo/ui/community/datetime-picker";
+import { formatWibDateInput, formatWibTimeInput, parseWibDateTime } from "@/utils/timeZone";
 import { Dropdown } from "@/components/common/Dropdown";
 
-function formatLocalDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-function parseLocalDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-
-  return year && month && day ? new Date(year, month - 1, day, 12) : new Date();
-}
-
-
 export default function EditSessionScreen() {
-  const styles = useStyles();
-  const colors = usePalette();
-  const router = useRouter();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { currentUser } = useApp();
+  return <SessionEditor key={JSON.stringify([sessionId, currentUser?.id, currentUser?.role])} sessionId={sessionId} />;
+}
+
+function SessionEditor({ sessionId }: { sessionId: string }) {
+  const styles = useStyles();
+  const showSnackbar = useSnackbar();
+  const colors = usePalette();
+  const router = useRouter();
+  const { currentUser } = useApp();
+  const accessError = !sessionId || typeof sessionId !== "string"
+    ? "Parameter sesi tidak valid."
+    : currentUser?.role !== "assistant" ? "Masuk sebagai Asprak untuk mengubah sesi." : null;
 
   const [session, setSession] = useState<SessionDoc | null>(null);
   const [title, setTitle] = useState("");
   const [labId, setLabId] = useState("");
   const [labOptions, setLabOptions] = useState<
-    Array<{ id: string; name: string }>
+    { id: string; name: string }[]
   >([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [dateStr, setDateStr] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
   const [endTimeStr, setEndTimeStr] = useState("");
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!accessError);
   const [saving, setSaving] = useState(false);
   const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -79,6 +75,7 @@ export default function EditSessionScreen() {
   const requiresRefresh = unconfirmedSessionId === sessionId;
 
   useEffect(() => {
+    if (accessError) return;
     let active = true;
 
     setLoading(true);
@@ -129,12 +126,12 @@ export default function EditSessionScreen() {
 
         if (sess.startsAt) {
           const sDate = sess.startsAt.toDate();
-          setDateStr(formatLocalDate(sDate));
-          setStartTimeStr(sDate.toTimeString().substring(0, 5));
+          setDateStr(formatWibDateInput(sDate));
+          setStartTimeStr(formatWibTimeInput(sDate));
         }
         if (sess.endsAt) {
           const eDate = sess.endsAt.toDate();
-          setEndTimeStr(eDate.toTimeString().substring(0, 5));
+          setEndTimeStr(formatWibTimeInput(eDate));
         }
 
         try {
@@ -181,7 +178,7 @@ export default function EditSessionScreen() {
     return () => {
       active = false;
     };
-  }, [currentUser, sessionId]);
+  }, [accessError, sessionId]);
 
   const handleSave = async () => {
     if (
@@ -224,19 +221,32 @@ export default function EditSessionScreen() {
       );
     };
 
-    if (!isValidTime(startTimeStr, 7, 19)) {
+    const originalStart = session.startsAt?.toDate();
+    const originalEnd = session.endsAt?.toDate();
+    const originalStartDate = originalStart && formatWibDateInput(originalStart);
+    const originalEndDate = originalEnd && formatWibDateInput(originalEnd);
+    const dateChanged = dateStr !== originalStartDate;
+    const startChanged = dateChanged || !originalStart || startTimeStr !== formatWibTimeInput(originalStart);
+    const endChanged = dateChanged || !originalEnd || endTimeStr !== formatWibTimeInput(originalEnd);
+
+    if (startChanged && !isValidTime(startTimeStr, 7, 19)) {
       setErrorMsg("Jam mulai harus antara 07:00 dan 19:59.");
       return;
     }
 
-    if (!isValidTime(endTimeStr, 8, 21, true)) {
+    if (endChanged && !isValidTime(endTimeStr, 8, 21, true)) {
       setErrorMsg("Jam selesai harus antara 08:00 dan 21:00.");
       return;
     }
-    const startsAt = new Date(`${dateStr.trim()}T${startTimeStr.trim()}:00`);
-    const endsAt = new Date(`${dateStr.trim()}T${endTimeStr.trim()}:00`);
+    const selectedDay = parseWibDateTime(dateStr, "00:00");
+    const oldStartDay = originalStartDate ? parseWibDateTime(originalStartDate, "00:00") : null;
+    const oldEndDay = originalEndDate ? parseWibDateTime(originalEndDate, "00:00") : null;
+    const endDayOffset = oldStartDay && oldEndDay ? oldEndDay.getTime() - oldStartDay.getTime() : 0;
+    const endDate = selectedDay && formatWibDateInput(new Date(selectedDay.getTime() + endDayOffset));
+    const startsAt = startChanged ? parseWibDateTime(dateStr, startTimeStr) : originalStart;
+    const endsAt = endChanged && endDate ? parseWibDateTime(endDate, endTimeStr) : originalEnd;
 
-    if (isNaN(startsAt.getTime()) || isNaN(endsAt.getTime())) {
+    if (!selectedDay || !startsAt || !endsAt) {
       setErrorMsg("Format tanggal atau jam tidak valid.");
       return;
     }
@@ -254,8 +264,8 @@ export default function EditSessionScreen() {
     setSaving(true);
     const res = await updateSession(sessionId, {
       labId: selectedLab.id,
-      startsAt,
-      endsAt,
+      ...(startChanged ? { startsAt } : {}),
+      ...(endChanged ? { endsAt } : {}),
     });
     setSaving(false);
 
@@ -265,7 +275,7 @@ export default function EditSessionScreen() {
       if (res.error.code === "SESSION_STATE_UNCONFIRMED") {
         setUnconfirmedSessionId(sessionId);
       }
-      setErrorMsg(res.error.message || "Gagal memperbarui sesi.");
+      showSnackbar("error", res.error.message || "Gagal memperbarui sesi.");
     }
   };
 
@@ -286,9 +296,10 @@ export default function EditSessionScreen() {
     setSaving(false);
 
     if (res.ok) {
+      showSnackbar("success", "Sesi berhasil diarsipkan.");
       router.replace("/" as any);
     } else {
-      setErrorMsg(res.error.message || "Gagal mengarsipkan sesi.");
+      showSnackbar("error", res.error.message || "Gagal mengarsipkan sesi.");
     }
   };
 
@@ -447,7 +458,7 @@ export default function EditSessionScreen() {
 
           <View style={styles.row}>
             <View style={[styles.formGroup, styles.flex1]}>
-              <Text style={styles.label}>Jam Mulai (HH:mm)</Text>
+              <Text style={styles.label}>Jam Mulai (WIB)</Text>
               <SessionTimeField
                 label="Jam Mulai"
                 value={startTimeStr}
@@ -457,7 +468,7 @@ export default function EditSessionScreen() {
             </View>
 
             <View style={[styles.formGroup, styles.flex1]}>
-              <Text style={styles.label}>Jam Selesai (HH:mm)</Text>
+              <Text style={styles.label}>Jam Selesai (WIB)</Text>
               <SessionTimeField
                 label="Jam Selesai"
                 value={endTimeStr}

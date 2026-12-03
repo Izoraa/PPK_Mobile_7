@@ -26,6 +26,7 @@ const STATUS_CONFIG: Partial<Record<string, { label: string; tone: Tone }>> = {
   excused_absence: { label: 'Izin (Bebas Denda)', tone: 'info' },
   unpaid: { label: 'Belum dibayar', tone: 'warning' },
   'Belum dibayar': { label: 'Belum dibayar', tone: 'warning' },
+  'Menunggu pembayaran': { label: 'Menunggu pembayaran', tone: 'info' },
   paid: { label: 'Lunas', tone: 'success' },
   Lunas: { label: 'Lunas', tone: 'success' },
   success: { label: 'Berhasil', tone: 'success' },

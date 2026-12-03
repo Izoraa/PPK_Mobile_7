@@ -94,27 +94,21 @@ export function useSessionPendingLeaveReviews(
     hasPendingWrites: false,
   });
 
-  useEffect(() => {
-    let active = true;
-
-    if (!sessionId) {
-      setState({
-        status: "ready",
-        records: [],
-        error: null,
-        fromCache: false,
-        hasPendingWrites: false,
-      });
-      return () => {
-        active = false;
-      };
-    }
-
-    setState((previous) => ({
-      ...previous,
-      status: "loading",
+  const [previousSessionId, setPreviousSessionId] = useState(sessionId);
+  if (previousSessionId !== sessionId) {
+    setPreviousSessionId(sessionId);
+    setState({
+      status: sessionId ? "loading" : "ready",
+      records: [],
       error: null,
-    }));
+      fromCache: false,
+      hasPendingWrites: false,
+    });
+  }
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
 
     const unsubscribe = subscribeSessionPendingLeaveReviews(
       sessionId,
