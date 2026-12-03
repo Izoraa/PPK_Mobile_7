@@ -18,7 +18,8 @@ export const colors = {
   surfaceSubtle: '#F8FAFC',
   card: '#FFFFFF',
   text: '#101828', // Brand Ink
-  textMuted: '#667085', // Brand Slate Muted
+  textMuted: '#5B6578', // Brand Slate Muted
+  link: '#1D4ED8',
   border: '#E6EAF2', // Subtle Card Border
   borderStrong: '#C6D1DE',
   infoBg: '#EAF0F7',
@@ -64,6 +65,7 @@ export const darkColors: Palette = {
   card: '#17283B',
   text: '#F2F5FC',
   textMuted: '#B5C0D4',
+  link: '#9AC4FF',
   border: '#2C3950',
   borderStrong: '#52617B',
   infoBg: '#233B56',
@@ -91,6 +93,14 @@ export const darkColors: Palette = {
   warningBorder: '#755727',
   warningText: '#FFDE98',
 };
+
+// Fixed contrast for assets whose pixels are independent of the app theme.
+export const mediaColors = {
+  qrBackground: '#FFFFFF',
+  cameraBackground: '#101828',
+  cameraText: '#FFFFFF',
+  cameraTextShadow: '#000000',
+} as const;
 
 export const spacing = {
   xs: 4,

@@ -1,7 +1,7 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   archiveClassByCoordinator,
   subscribeActiveAssistants,
@@ -32,24 +33,22 @@ import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle }
 
 export default function CoordinatorClassesScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [assistants, setAssistants] = useState<{ id: string; name: string; email: string }[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmArchiveItem, setConfirmArchiveItem] = useState<CoordinatorClassDoc | null>(null);
   const [archiving, setArchiving] = useState(false);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -124,13 +123,14 @@ export default function CoordinatorClassesScreen() {
 
   const handleConfirmArchive = async () => {
     if (!confirmArchiveItem || archiving) return;
-    setActionError(null);
     setArchiving(true);
     const res = await archiveClassByCoordinator(confirmArchiveItem.id);
     setArchiving(false);
     setConfirmArchiveItem(null);
-    if (!res.ok) {
-      setActionError(res.error.message ?? 'Tidak dapat mengarsipkan kelas.');
+    if (res.ok) {
+      showSnackbar('success', 'Kelas berhasil diarsipkan.');
+    } else {
+      showSnackbar('error', res.error.message ?? 'Tidak dapat mengarsipkan kelas.');
     }
   };
 
@@ -149,45 +149,46 @@ export default function CoordinatorClassesScreen() {
           <View style={styles.headerTitleContainer}>
             <Text accessibilityRole="header" style={styles.title}>Manajemen Kelas</Text>
             <Text style={styles.subtitle}>
-              Atur ruang lab default, grace period, nominal denda, bulk insert & pindah kelas
+              Kelola ruang lab, toleransi keterlambatan, dan denda kelas.
             </Text>
           </View>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickActionRow}
-        >
+        <Text accessibilityRole="header" style={styles.quickActionHeading}>Impor CSV dan pindah lab</Text>
+        <View style={styles.quickActionRow}>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.quickActionBtn}
             onPress={() => router.push('/(coordinator)/bulk-classes' as any)}
             activeOpacity={0.8}
           >
-            <Text style={styles.quickActionText}>📥 Bulk Kelas</Text>
+            <CoordinatorIconLabel icon="class" style={styles.quickActionText}>Impor Kelas</CoordinatorIconLabel>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.quickActionBtn}
             onPress={() => router.push('/(coordinator)/bulk-students' as any)}
             activeOpacity={0.8}
           >
-            <Text style={styles.quickActionText}>👥 Bulk Praktikan</Text>
+            <CoordinatorIconLabel icon="students" style={styles.quickActionText}>Impor Praktikan</CoordinatorIconLabel>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.quickActionBtn}
             onPress={() => router.push('/(coordinator)/bulk-assistants' as any)}
             activeOpacity={0.8}
           >
-            <Text style={styles.quickActionText}>🧑‍🏫 Bulk Asprak</Text>
+            <CoordinatorIconLabel icon="assistant" style={styles.quickActionText}>Impor Asprak</CoordinatorIconLabel>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
             style={[styles.quickActionBtn, styles.quickActionGold]}
             onPress={() => router.push('/(coordinator)/transfer' as any)}
             activeOpacity={0.8}
           >
-            <Text style={[styles.quickActionText, styles.quickActionGoldText]}>⇄ Pindah Lab</Text>
+            <CoordinatorIconLabel icon="transfer" style={[styles.quickActionText, styles.quickActionGoldText]}>Pindah Lab</CoordinatorIconLabel>
           </TouchableOpacity>
-        </ScrollView>
+        </View>
 
         <TextInput
           style={styles.searchInput}
@@ -214,21 +215,19 @@ export default function CoordinatorClassesScreen() {
         </View>
       </View>
 
-      {actionError ? (
-        <View style={styles.inlineErrorBanner}>
-          <Text style={styles.inlineErrorText}>{actionError}</Text>
-        </View>
-      ) : null}
-
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
         emptyTitle={searchQuery.trim() ? 'Kelas tidak ditemukan' : 'Belum ada kelas praktikum'}
         emptyMessage={
           searchQuery.trim()
             ? 'Coba ubah kata kunci pencarian Anda.'
-            : 'Tambahkan kelas secara satuan atau melalui Bulk Kelas CSV.'
+            : 'Tambahkan kelas secara satuan atau gunakan Impor Kelas.'
         }
       >
         <FlatList
@@ -260,29 +259,30 @@ export default function CoordinatorClassesScreen() {
                 <Text style={styles.className}>{item.name}</Text>
 
                 <View style={styles.metaGrid}>
-                  <Text style={styles.metaLine}>
-                    🏢 Ruang Lab:{' '}
+                  <CoordinatorIconLabel icon="lab" style={styles.metaLine}>
+                    Ruang Lab:{' '}
                     {lab ? `${lab.geotagId ? `${lab.geotagId} · ` : ''}${lab.name}` : 'Belum ditautkan'}
-                  </Text>
-                  <Text style={styles.metaLine}>👨‍🏫 Asprak: {assistantName}</Text>
-                  {aslabName ? <Text style={styles.metaLine}>🛡️ Aslab: {aslabName}</Text> : null}
+                  </CoordinatorIconLabel>
+                  <CoordinatorIconLabel icon="assistant" style={styles.metaLine}>Asprak: {assistantName}</CoordinatorIconLabel>
+                  {aslabName ? <CoordinatorIconLabel icon="staff" style={styles.metaLine}>Aslab: {aslabName}</CoordinatorIconLabel> : null}
                 </View>
 
                 <View style={styles.policyRow}>
                   <View style={styles.policyChip}>
-                    <Text style={styles.policyChipText}>
-                      ⏱ Toleransi {item.gracePeriodMinutes} mnt
-                    </Text>
+                    <CoordinatorIconLabel icon="time" style={styles.policyChipText}>
+                      Toleransi {item.gracePeriodMinutes} mnt
+                    </CoordinatorIconLabel>
                   </View>
                   <View style={[styles.policyChip, item.fineAmount <= 0 && styles.policyChipWarn]}>
-                    <Text
+                    <CoordinatorIconLabel
+                      icon="fine"
                       style={[
                         styles.policyChipText,
                         item.fineAmount <= 0 && styles.policyChipWarnText,
                       ]}
                     >
-                      💰 Denda {item.fineAmount > 0 ? formatRupiah(item.fineAmount) : 'Belum diatur'}
-                    </Text>
+                      Denda {item.fineAmount > 0 ? formatRupiah(item.fineAmount) : 'Belum diatur'}
+                    </CoordinatorIconLabel>
                   </View>
                 </View>
 
@@ -381,8 +381,11 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.accent,
   },
   manageStudentsText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
-  quickActionRow: { gap: spacing.xs, paddingVertical: 2 },
+  quickActionRow: { gap: spacing.xs, paddingVertical: 2, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  quickActionHeading: { ...typography.control, color: colors.text },
   quickActionBtn: {
+    flexGrow: 1,
+    flexBasis: 144,
     minHeight: dimensions.touchTarget,
     justifyContent: 'center',
     backgroundColor: colors.primaryLight,
@@ -392,23 +395,13 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: spacing.xs + 3,
     borderRadius: radius.md,
   },
-  quickActionText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  quickActionText: { ...typography.control, color: colors.primary },
   quickActionGold: {
     backgroundColor: colors.accentLight,
     borderColor: colors.accent,
   },
   quickActionGoldText: { color: colors.warningText },
   searchInput: fieldStyle(colors),
-  inlineErrorBanner: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
   card: panelStyle(colors),
   cardArchived: { opacity: 0.65 },

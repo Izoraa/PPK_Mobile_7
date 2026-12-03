@@ -13,6 +13,8 @@ export interface DashboardLaboratory {
   radiusMeters?: number | null;
   geotagId?: string | null;
   isActive: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface DashboardClass {
@@ -20,6 +22,7 @@ export interface DashboardClass {
   name: string;
   course: string;
   labId: string | null;
+  assistantId?: string;
   isArchived: boolean;
 }
 
@@ -27,12 +30,14 @@ export interface DashboardSession {
   id: string;
   classId: string;
   labId: string | null;
+  assistantId?: string;
   title: string;
   room: string;
   status: 'not_open' | 'open' | 'closed' | string;
   isArchived: boolean;
   startsAt: unknown;
   endsAt: unknown;
+  closedAt?: unknown;
 }
 
 export interface DashboardMembership {

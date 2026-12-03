@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useSnackbar } from '@/components/common/Snackbar';
+import { useState, type ComponentProps } from "react";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
@@ -19,36 +20,36 @@ import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle }
 
 export default function GeotagManagementScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { currentUser } = useApp();
   const geotags = useGeotagPoints();
-  const [selectedLabId, setSelectedLabId] = useState<string | null>(null);
+  const [requestedLabId, setRequestedLabId] = useState<string | null>(null);
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [radiusMeters, setRadiusMeters] = useState("");
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const selectedPoint = useMemo(
-    () => geotags.points.find((point) => point.id === selectedLabId) ?? null,
-    [geotags.points, selectedLabId],
-  );
+  const selectedPoint = geotags.points.find((point) => point.id === requestedLabId)
+    ?? geotags.points[0];
+  const selectedLabId = selectedPoint?.id ?? null;
+  if (requestedLabId !== selectedLabId) {
+    setRequestedLabId(selectedLabId);
+  }
 
-  useEffect(() => {
-    if (!selectedLabId && geotags.points.length) {
-      setSelectedLabId(geotags.points[0].id);
-    } else if (selectedLabId && !geotags.points.some((point) => point.id === selectedLabId)) {
-      setSelectedLabId(geotags.points[0]?.id ?? null);
+  const pointVersion = selectedPoint
+    ? JSON.stringify([selectedPoint.id, selectedPoint.latitude, selectedPoint.longitude, selectedPoint.radiusMeters])
+    : null;
+  const [draftVersion, setDraftVersion] = useState<string | null>(null);
+  if (draftVersion !== pointVersion) {
+    setDraftVersion(pointVersion);
+    if (selectedPoint) {
+      setLatitude(String(selectedPoint.latitude));
+      setLongitude(String(selectedPoint.longitude));
+      setRadiusMeters(String(selectedPoint.radiusMeters));
     }
-  }, [geotags.points, selectedLabId]);
-
-  useEffect(() => {
-    if (!selectedPoint) return;
-    setLatitude(String(selectedPoint.latitude));
-    setLongitude(String(selectedPoint.longitude));
-    setRadiusMeters(String(selectedPoint.radiusMeters));
-  }, [selectedPoint?.id, selectedPoint?.latitude, selectedPoint?.longitude, selectedPoint?.radiusMeters]);
+  }
 
   const parsedLatitude = Number(latitude.trim());
   const parsedLongitude = Number(longitude.trim());
@@ -70,7 +71,6 @@ export default function GeotagManagementScreen() {
     if (!selectedPoint || !fieldsValid || saving) return;
 
     setSaving(true);
-    setNotice(null);
     const result = await updateGeotagPoint(
       selectedPoint.id,
       parsedLatitude,
@@ -80,12 +80,9 @@ export default function GeotagManagementScreen() {
     setSaving(false);
 
     if (result.ok) {
-      setNotice({
-        type: "success",
-        text: `Titik ${selectedPoint.geotagId} (${selectedPoint.name}) berhasil diperbarui dan tersinkronisasi ke peta.`,
-      });
+      showSnackbar("success", `Titik ${selectedPoint.geotagId} berhasil diperbarui.`);
     } else {
-      setNotice({ type: "error", text: result.error.message });
+      showSnackbar("error", result.error.message);
     }
   };
 
@@ -144,8 +141,7 @@ export default function GeotagManagementScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ selected: selectedLabId === point.id }}
                   onPress={() => {
-                    setSelectedLabId(point.id);
-                    setNotice(null);
+                    setRequestedLabId(point.id);
                   }}
                   style={[styles.pointButton, selectedLabId === point.id && styles.pointButtonSelected]}
                 >
@@ -203,17 +199,6 @@ export default function GeotagManagementScreen() {
                 <Text style={styles.validationText}>
                   Masukkan latitude −90 sampai 90, longitude −180 sampai 180, dan radius lebih dari 0.
                 </Text>
-              ) : null}
-
-              {notice ? (
-                <View
-                  style={[
-                    styles.noticeBox,
-                    notice.type === "success" ? styles.successBox : styles.errorBox,
-                  ]}
-                >
-                  <Text style={styles.noticeText}>{notice.text}</Text>
-                </View>
               ) : null}
 
               <Pressable
@@ -343,8 +328,6 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.surface,
     gap: spacing.xs,
   },
-  successBox: { borderColor: colors.successBorder, backgroundColor: colors.successBg },
-  errorBox: { borderColor: colors.dangerBorder, backgroundColor: colors.dangerBg },
   noticeText: { color: colors.text, fontSize: 13, lineHeight: 18 },
   retryText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
   saveButton: {

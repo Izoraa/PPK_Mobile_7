@@ -7,16 +7,39 @@
     <title>Peta Laboratorium LabCheckIn</title>
     <link rel="stylesheet" href="./leaflet/leaflet.css" />
     <style>
-      html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; background: #eef2f7; }
+      :root {
+        --map-background: #f8fafc;
+        --map-surface: #fff;
+        --map-text: #101828;
+        --map-muted: #5b6578;
+        --map-link: #1d4ed8;
+        --map-action: #eaf0f7;
+        --map-border: #e6eaf2;
+      }
+      html, body, #map { width: 100%; height: 100%; margin: 0; padding: 0; background: var(--map-background); }
       body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       .lab-icon { display: grid; place-items: center; width: 36px; height: 36px; border: 3px solid #fff; border-radius: 50%; color: #fff; background: #2563eb; box-shadow: 0 2px 8px #0f172a55; font-size: 12px; font-weight: 800; }
       .lab-icon.selected { background: #0f172a; }
       .lab-popup { min-width: 190px; }
-      .lab-popup-title { margin: 0 0 8px; color: #0f172a; font-size: 14px; font-weight: 700; }
-      .lab-popup-button { display: block; width: 100%; margin: 5px 0; padding: 9px 10px; border: 0; border-radius: 8px; color: #0f172a; background: #eff6ff; text-align: left; font-size: 13px; }
-      .lab-popup-button:active { background: #dbeafe; }
+      .lab-popup-title { margin: 0 0 8px; color: var(--map-text); font-size: 14px; font-weight: 700; }
+      .lab-popup-button { display: block; width: 100%; margin: 5px 0; padding: 9px 10px; border: 0; border-radius: 8px; color: var(--map-text); background: var(--map-action); text-align: left; font-size: 13px; }
+      .lab-popup-button:active { background: var(--map-border); }
       .user-icon { width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #0284c7; box-shadow: 0 1px 7px #0f172a66; }
-      .leaflet-control-attribution { font-size: 10px !important; }
+      .leaflet-popup-content-wrapper, .leaflet-popup-tip,
+      .leaflet-bar a, .leaflet-container .leaflet-control-attribution {
+        background: var(--map-surface);
+        color: var(--map-text);
+      }
+      .leaflet-bar a { border-bottom-color: var(--map-border); }
+      .leaflet-bar a:hover { background: var(--map-action); }
+      .leaflet-bar a.leaflet-disabled, .leaflet-bar a.leaflet-disabled:hover {
+        background: var(--map-background);
+        color: var(--map-muted);
+      }
+      .leaflet-container a.leaflet-popup-close-button { color: var(--map-muted); }
+      .leaflet-container a.leaflet-popup-close-button:hover { color: var(--map-text); }
+      .leaflet-container .leaflet-control-attribution { color: var(--map-muted); font-size: 10px; }
+      .leaflet-container .leaflet-control-attribution a { color: var(--map-link); }
     </style>
   </head>
   <body>
@@ -24,6 +47,15 @@
     <script src="./leaflet/leaflet.js"></script>
     <script>
       (function () {
+        window.setMapTheme = (colors) => {
+          for (const key of ['background', 'surface', 'text', 'muted', 'link', 'action', 'border']) {
+            const value = colors[key];
+            if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) {
+              document.documentElement.style.setProperty('--map-' + key, value);
+            }
+          }
+        };
+
         const map = L.map('map', { zoomControl: true, preferCanvas: true });
         const pointsLayer = L.layerGroup().addTo(map);
         let userMarker = null;

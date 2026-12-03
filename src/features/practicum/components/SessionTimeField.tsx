@@ -1,10 +1,12 @@
-import DateTimePicker from '@expo/ui/community/datetime-picker';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useState } from 'react';
 import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { radius, spacing, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
+import { APP_TIME_ZONE, formatWibDateInput, formatWibTimeInput, parseWibDateTime } from '@/utils/timeZone';
 
 type Props = {
   label: string;
@@ -22,19 +24,25 @@ function toClockTime(date: Date): string {
 export function SessionTimeField({ label, value, onChange, disabled }: Props) {
   const styles = useStyles();
   const colors = usePalette();
+  const colorScheme = useColorScheme();
   const [draft, setDraft] = useState<Date | null>(null);
+  const isAndroid = Platform.OS === 'android';
 
   function open() {
-    const initial = new Date();
-    if (/^\d{2}:\d{2}$/.test(value)) {
-      const [hour, minute] = value.split(':').map(Number);
-      initial.setHours(hour, minute, 0, 0);
+    const now = new Date();
+    const date = formatWibDateInput(now);
+    const time = parseWibDateTime(date, value) ?? now;
+    if (isAndroid) {
+      // Android carries clock fields in local time. Use a fixed date independent of the session day.
+      const [hour, minute] = formatWibTimeInput(time).split(':').map(Number);
+      setDraft(new Date(2024, 0, 15, hour, minute));
+      return;
     }
-    setDraft(initial);
+    setDraft(time);
   }
 
   function confirm(date: Date) {
-    onChange(toClockTime(date));
+    onChange(isAndroid ? toClockTime(date) : formatWibTimeInput(date));
     setDraft(null);
   }
 
@@ -58,7 +66,7 @@ export function SessionTimeField({ label, value, onChange, disabled }: Props) {
       >
         <Text style={value ? styles.value : styles.placeholder}>{value || 'Pilih jam'}</Text>
       </Pressable>
-      {draft && !disabled && (Platform.OS === 'android' ? (
+      {draft && !disabled && (isAndroid ? (
         <DateTimePicker value={draft} mode="time" presentation="dialog" is24Hour
           onValueChange={(_event, date) => confirm(date)} onDismiss={() => setDraft(null)} />
       ) : (
@@ -66,8 +74,8 @@ export function SessionTimeField({ label, value, onChange, disabled }: Props) {
           <SafeAreaView style={styles.backdrop}>
             <View style={styles.dialog}>
               <Text accessibilityRole="header" style={styles.value}>{label}</Text>
-              <DateTimePicker value={draft} mode="time" display="spinner"
-                onValueChange={(_event, date) => setDraft(date)} />
+              <DateTimePicker value={draft} mode="time" display="spinner" timeZoneName={APP_TIME_ZONE}
+                themeVariant={colorScheme} onValueChange={(_event, date) => setDraft(date)} />
               <View style={styles.actions}>
                 <Pressable accessibilityRole="button" onPress={() => setDraft(null)} style={styles.action}>
                   <Text style={styles.actionLabel}>Batal</Text>

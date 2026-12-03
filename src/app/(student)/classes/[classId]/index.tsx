@@ -14,21 +14,27 @@ import { radius, spacing, typography, dimensions } from "@/theme";
 import { createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { AsyncState } from "@/components/common/AsyncState";
-import EmptyState from "@/components/common/EmptyState";
+import { EmptyState } from "@/components/common/EmptyState";
 import type { AppErrorCode } from "@/types";
 import { mapFirestoreReadError } from "@/utils/errors";
 import { formatSessionDateTime } from "@/utils/format";
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export default function StudentClassDetailScreen() {
+  const { classId } = useLocalSearchParams<{ classId: string }>();
+  const validClassId = typeof classId === 'string' ? classId : '';
+  return <ClassDetail key={validClassId} classId={validClassId} />;
+}
+
+function ClassDetail({ classId }: { classId: string }) {
   const styles = useStyles();
   const router = useRouter();
-  const { classId } = useLocalSearchParams<{ classId: string }>();
 
   const [classData, setClassData] = useState<ClassDoc | null>(null);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
+    classId ? "loading" : "ready",
   );
   const [error, setError] = useState<{
     code: AppErrorCode;
@@ -40,18 +46,12 @@ export default function StudentClassDetailScreen() {
   });
 
   useEffect(() => {
-    if (!classId || typeof classId !== "string") {
-      setClassData(null);
-      setStatus("ready");
-      return;
-    }
+    if (!classId) return;
 
     let active = true;
     let failed = false;
     let classLoaded = false;
     let sessionsLoaded = false;
-    setStatus("loading");
-    setError(null);
     const db = getFirebaseFirestore();
 
     const fail = (loadError: Error) => {
@@ -72,7 +72,7 @@ export default function StudentClassDetailScreen() {
             name: d.name ?? "",
             code: d.code ?? "",
             course: d.course ?? "",
-            timeZone: d.timeZone ?? "Asia/Jakarta",
+            timeZone: d.timeZone ?? APP_TIME_ZONE,
             assistantId: d.assistantId ?? "",
             isArchived: Boolean(d.isArchived),
             createdAt: d.createdAt ?? null,
@@ -168,7 +168,11 @@ export default function StudentClassDetailScreen() {
           error={error}
           fromCache={metadata.fromCache}
           hasPendingWrites={metadata.hasPendingWrites}
-          onRetry={() => setAttempt((value) => value + 1)}
+          onRetry={() => {
+            setStatus("loading");
+            setError(null);
+            setAttempt((value) => value + 1);
+          }}
           emptyTitle="Kelas tidak ditemukan"
           emptyMessage="Kelas ini tidak tersedia di akun Anda."
         >

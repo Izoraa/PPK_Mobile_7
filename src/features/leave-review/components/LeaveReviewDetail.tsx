@@ -10,6 +10,7 @@ import { AiSupportNotice } from '@/features/leave/components/AiSupportNotice';
 import { ClassificationRetryButton } from '@/features/leave/components/ClassificationRetryButton';
 import { analyzeLocalSentiment } from '@/features/leave/sentiment/localSentiment';
 import { useApp } from '@/state/AppContext';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export interface LeaveReviewDetailProps {
   record: LeaveReviewRecord | null;
@@ -20,7 +21,7 @@ export interface LeaveReviewDetailProps {
 }
 
 function formatDate(value: string | null) {
-  return value ? new Date(value).toLocaleString('id-ID') : 'Belum tersedia';
+  return value ? new Date(value).toLocaleString('id-ID', { timeZone: APP_TIME_ZONE }) : 'Belum tersedia';
 }
 
 function failureMessage(code: string | null) {

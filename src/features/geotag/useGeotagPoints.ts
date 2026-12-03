@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
+
+import { createSubscriptionSnapshot } from "./subscriptionSnapshot";
 
 import { subscribeActiveGeotagPoints, type GeotagPoint } from "./geotagService";
 
@@ -21,77 +23,35 @@ export type GeotagPointsState = {
   retry: () => void;
 };
 
-export function useGeotagPoints(): GeotagPointsState {
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<Omit<GeotagPointsState, "retry">>({
-    status: "loading",
-    points: [],
-    error: null,
-  });
+type Snapshot = Omit<GeotagPointsState, "retry">;
+const loading: Snapshot = { status: "loading", points: [], error: null };
 
-  useEffect(() => {
-    let active = true;
-
-    setState({
-      status: "loading",
-      points: [],
-      error: null,
-    });
-
-    let unsubscribe = () => {};
-
+function createStore() {
+  return createSubscriptionSnapshot<Snapshot>(loading, (publish) => {
     try {
-      unsubscribe = subscribeActiveGeotagPoints(
-        (points) => {
-          if (!active) return;
-
-          setState({
-            status: "ready",
-            points,
-            error: null,
-          });
-        },
-        (error) => {
-          if (!active) return;
-
-          setState((previous) => ({
-            status: "error",
-            points: previous.points,
-            error,
-          }));
-        },
+      return subscribeActiveGeotagPoints(
+        (points) => publish(() => ({ status: "ready", points, error: null })),
+        (error) => publish((previous) => ({ status: "error", points: previous.points, error })),
       );
     } catch {
-      if (active) {
-        setState({
-          status: "error",
-          points: [],
-          error: {
-            code: "SERVICE_UNAVAILABLE",
-            retryable: true,
-            message: "Listener lokasi gagal dimulai.",
-          },
-        });
-      }
+      publish(() => ({
+        status: "error",
+        points: [],
+        error: {
+          code: "SERVICE_UNAVAILABLE",
+          retryable: true,
+          message: "Listener lokasi gagal dimulai.",
+        },
+      }));
+      return () => {};
     }
+  });
+}
 
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [attempt]);
+export function useGeotagPoints(): GeotagPointsState {
+  const [store, setStore] = useState(createStore);
+  const retry = useCallback(() => setStore(createStore()), []);
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getInitialSnapshot);
 
-  const retry = useCallback(() => {
-    setState({
-      status: "loading",
-      points: [],
-      error: null,
-    });
-    setAttempt((value) => value + 1);
-  }, []);
-
-  return {
-    ...state,
-    retry,
-  };
+  return { ...state, retry };
 }

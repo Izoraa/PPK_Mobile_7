@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { useSnackbar } from '@/components/common/Snackbar';
 
 import type { LeaveAiClassification } from '../types';
 import { requestClassification } from '../aiService';
@@ -21,9 +22,9 @@ const RETRY_COOLDOWN_MS = 30_000;
 
 export function ClassificationRetryButton({ sessionId, studentId, ai }: Props) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [checkedAt, setCheckedAt] = useState(Date.now);
   const startedAt = timestampToDate(ai.startedAt);
   const canTry = ai.attemptCount < MAX_ATTEMPTS;
@@ -41,20 +42,19 @@ export function ClassificationRetryButton({ sessionId, studentId, ai }: Props) {
   async function retry() {
     if (busy) return;
     setBusy(true);
-    setMessage(null);
     try {
       const result = await requestClassification({ sessionId, studentId });
       if (result.ok) {
-        setMessage(result.data.aiStatus === 'succeeded'
-          ? 'Klasifikasi tersedia. Status diperbarui dari server.'
-          : result.data.aiStatus === 'processing'
-            ? 'Klasifikasi sedang diproses oleh server.'
-            : 'Pengajuan tetap tersimpan. Klasifikasi AI belum tersedia; asisten tetap dapat memeriksa.');
+        if (result.data.aiStatus === 'succeeded') {
+          showSnackbar('success', 'Hasil klasifikasi sudah tersedia.');
+        } else if (result.data.aiStatus !== 'processing') {
+          showSnackbar('error', 'Klasifikasi AI belum tersedia. Asisten tetap dapat memeriksa pengajuan.');
+        }
       } else {
-        setMessage(getErrorMessage(result.error.code));
+        showSnackbar('error', getErrorMessage(result.error.code));
       }
     } catch {
-      setMessage('Layanan klasifikasi belum tersedia. Coba lagi nanti.');
+      showSnackbar('error', 'Layanan klasifikasi belum tersedia. Coba lagi nanti.');
     } finally {
       setBusy(false);
     }
@@ -83,7 +83,6 @@ export function ClassificationRetryButton({ sessionId, studentId, ai }: Props) {
       ) : (
         <Text style={styles.message}>Batas percobaan klasifikasi tercapai. Asisten tetap dapat memeriksa.</Text>
       )}
-      {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
     </View>
   );
 }

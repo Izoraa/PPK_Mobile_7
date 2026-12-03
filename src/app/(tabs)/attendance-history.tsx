@@ -1,3 +1,4 @@
+import { TabSnackbarLayout } from '@/components/common/Snackbar';
 import { useFonts } from 'expo-font';
 import { Redirect } from 'expo-router';
 import { Inter_400Regular, Inter_500Medium } from '@expo-google-fonts/inter';
@@ -23,7 +24,11 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 export default function AttendanceHistoryScreen() {
   const { currentUser } = useApp();
   if (currentUser?.role !== 'student') return <Redirect href="/" />;
-  return <StudentAttendanceHistory key={currentUser.id} studentId={currentUser.id} />;
+  return (
+    <TabSnackbarLayout>
+      <StudentAttendanceHistory key={currentUser.id} studentId={currentUser.id} />
+    </TabSnackbarLayout>
+  );
 }
 
 function StudentAttendanceHistory({ studentId }: { studentId: string }) {

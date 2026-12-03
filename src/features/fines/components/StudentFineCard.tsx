@@ -1,23 +1,23 @@
 import { Link } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { StatusBadge } from '@/components/common/StatusBadge';
 import type { PaymentCheckout } from '@/features/payments/paymentCheckoutService';
 import { formatRupiah, paymentAttemptStatusLabels } from '@/features/payments/paymentPresentation';
-import { mergePaymentAttemptStatus, subscribePaymentStatus, type PaymentAttemptStatus } from '@/features/payments/paymentStatusService';
+import { mergePaymentAttemptStatus, watchPaymentStatus, type PaymentAttemptStatus } from '@/features/payments/paymentStatusService';
 import type { PaymentStatusCheck } from '@/features/payments/usePaymentStatusChecks';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, panelStyle } from '@/theme/styles';
 
 import type { createFineSessionReader, FineSession, StudentFine } from '../studentFinesService';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type Props = {
   fine: StudentFine;
   studentId: string;
   orderId: string | null;
   checkoutLink: PaymentCheckout | null;
-  checkoutError: string | null;
   creating: boolean;
   checkoutBusy: boolean;
   fromCache: boolean;
@@ -37,19 +37,20 @@ const fineStatusLabels: Record<StudentFine['status'], string> = {
 
 function formatFineDate(fine: StudentFine, session: FineSession | null): string {
   const sessionDate = session?.startsAt;
-  if (sessionDate) return sessionDate.toLocaleDateString('id-ID', { dateStyle: 'long' });
+  if (sessionDate) return sessionDate.toLocaleDateString('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'long' });
   if (fine.createdAt) {
-    return `Tagihan dibuat ${fine.createdAt.toLocaleDateString('id-ID', { dateStyle: 'long' })}`;
+    return `Tagihan dibuat ${fine.createdAt.toLocaleDateString('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'long' })}`;
   }
   return 'Tanggal tidak tersedia';
 }
 
 export function StudentFineCard({
-  fine, studentId, orderId, checkoutLink, checkoutError, creating, checkoutBusy, fromCache,
+  fine, studentId, orderId, checkoutLink, creating, checkoutBusy, fromCache,
   check, readSession, onPay, onOpenCheckout, onCheckStatus,
 }: Props) {
   const styles = useStyles();
-  const [snapshotStatus, setSnapshotStatus] = useState<PaymentAttemptStatus>();
+  const [paymentSnapshot, setPaymentSnapshot] = useState<{ orderId: string; status?: PaymentAttemptStatus }>();
+  const paymentWatch = useRef<ReturnType<typeof watchPaymentStatus> | null>(null);
   const [session, setSession] = useState<FineSession | null>(null);
   const fineId = fine.id;
   const { sessionId } = fine;
@@ -63,11 +64,25 @@ export function StudentFineCard({
 
   useEffect(() => {
     if (!orderId) return;
-    return subscribePaymentStatus({ fineId, orderId }, studentId, (status) => {
-      setSnapshotStatus((previous) => mergePaymentAttemptStatus(previous, status));
+    const watch = watchPaymentStatus({ fineId, orderId }, studentId, (status) => {
+      setPaymentSnapshot((previous) => ({
+        orderId,
+        status: mergePaymentAttemptStatus(previous?.orderId === orderId ? previous.status : undefined, status),
+      }));
     });
+    paymentWatch.current = watch;
+    return () => {
+      watch.stop();
+      paymentWatch.current = null;
+    };
   }, [fineId, orderId, studentId]);
 
+  useEffect(() => {
+    // The parent fine query already reports changes to this row.
+    paymentWatch.current?.refresh();
+  }, [fineId, fine.orderId, fine.status, fine.updatedAt, fromCache, orderId, studentId]);
+
+  const snapshotStatus = paymentSnapshot && paymentSnapshot.orderId === orderId ? paymentSnapshot.status : undefined;
   const status = mergePaymentAttemptStatus(snapshotStatus, check?.status);
   const canPay = !fromCache && fine.status !== 'paid' && status !== 'success';
   const retry = fine.status === 'failed' || status === 'failed';
@@ -105,9 +120,6 @@ export function StudentFineCard({
               </Text>
             </Pressable>
           )}
-          {check?.error && status !== 'success' && (
-            <Text accessibilityRole="alert" style={styles.error}>{check.error}</Text>
-          )}
         </View>
       )}
 
@@ -135,7 +147,6 @@ export function StudentFineCard({
           </Text>
         </Pressable>
       )}
-      {checkoutError && canPay && <Text accessibilityRole="alert" style={styles.error}>{checkoutError}</Text>}
     </View>
   );
 }
@@ -166,5 +177,4 @@ const useStyles = createThemedStyles((colors) => ({
   statusButton: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: dimensions.touchTarget },
   statusButtonText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
   pressed: { opacity: 0.7 },
-  error: { color: colors.dangerText, fontSize: 14, lineHeight: 20 },
 }));

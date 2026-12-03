@@ -1,3 +1,17 @@
+/**
+ * @param {{
+ *   schema_version: number;
+ *   preprocessing: string;
+ *   aliases: Record<string, string>;
+ *   vocabulary: Record<string, number>;
+ *   idf: number[];
+ *   weights: number[][];
+ *   bias: number[];
+ *   labels: string[];
+ *   algorithm: string;
+ *   status: string;
+ * }} model
+ */
 function createSentimentClassifier(model) {
     if (model.schema_version !== 1 || ![
       'ascii_lowercase_words_unigram_bigram_sublinear_tf_l2_v1',
@@ -6,6 +20,7 @@ function createSentimentClassifier(model) {
       throw new Error('Unsupported sentiment model format');
     }
     const owns = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+    /** @param {string} text */
     return function classify(text) {
       if (typeof text !== 'string') throw new TypeError('text must be a string');
       const normalized = model.preprocessing.startsWith('unicode_')

@@ -20,7 +20,7 @@ export const BULK_CSV_TEMPLATES: Record<BulkFlowKind, CsvTemplateDefinition> = {
     filename: 'template_bulk_classes.csv',
     title: 'Template Bulk Kelas / Grup Lab',
     description:
-      'Kolom: course, name, code, lab_code_or_id, assistant_email_or_uid, grace_period_minutes, fine_amount, time_zone',
+      'Kolom: course, name, code, lab_code_or_id, assistant_email_or_uid, grace_period_minutes, fine_amount',
     headers: [
       'course',
       'name',
@@ -29,12 +29,11 @@ export const BULK_CSV_TEMPLATES: Record<BulkFlowKind, CsvTemplateDefinition> = {
       'assistant_email_or_uid',
       'grace_period_minutes',
       'fine_amount',
-      'time_zone',
     ],
     csvContent: [
-      'course,name,code,lab_code_or_id,assistant_email_or_uid,grace_period_minutes,fine_amount,time_zone',
-      'Pemrograman Mobile,Kelas A - Lab A,PPK-A,A,asprak1@lab.ac.id,15,10000,Asia/Jakarta',
-      'Pemrograman Mobile,Kelas B - Lab B,PPK-B,B,,15,10000,Asia/Jakarta',
+      'course,name,code,lab_code_or_id,assistant_email_or_uid,grace_period_minutes,fine_amount',
+      'Pemrograman Mobile,Kelas A - Lab A,PPK-A,A,asprak1@lab.ac.id,15,10000',
+      'Pemrograman Mobile,Kelas B - Lab B,PPK-B,B,,15,10000',
     ].join('\n'),
   },
   students: {

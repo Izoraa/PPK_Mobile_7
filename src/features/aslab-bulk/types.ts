@@ -14,6 +14,7 @@ export type BulkRowCommitStatus =
 export interface BulkStagedRow<TData> {
   rowKey: string;
   rowNumber: number;
+  source: 'csv' | 'manual';
   decision: RowDecision;
   data: TData;
   errors: string[];
@@ -36,7 +37,6 @@ export interface BulkClassRowData {
   resolvedAssistantName: string | null;
   gracePeriodMinutes: string;
   fineAmount: string;
-  timeZone: string;
 }
 
 export interface BulkStudentRowData {
@@ -87,12 +87,12 @@ export interface TransferStudentSummary {
   movedCount: number;
   skippedCount: number;
   failedCount: number;
-  details: Array<{
+  details: {
     studentId: string;
     studentName: string;
     status: 'moved' | 'skipped' | 'failed';
     message: string;
-  }>;
+  }[];
   error?: ServiceResultError;
 }
 

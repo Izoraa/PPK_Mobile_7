@@ -1,11 +1,14 @@
 import React from 'react';
+import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
+import { useAslabDashboard, useAslabFinance } from '@/features/aslab-dashboard/hooks';
+import type { DashboardFinanceSnapshot, DashboardSnapshot } from '@/features/aslab-dashboard/types';
 
-const { renderToStaticMarkup } = require('react-dom/server') as {
+const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
-};
+}>('react-dom/server');
 
 jest.mock('react-native', () => {
-  const ReactRuntime = require('react') as typeof React;
+  const ReactRuntime = jest.requireActual<typeof React>('react');
   const host = (tag: string) => (props: Record<string, unknown>) => {
     const { children, style: _style, ...rest } = props;
     return ReactRuntime.createElement(tag, rest, children as React.ReactNode);
@@ -39,10 +42,6 @@ jest.mock('@/features/attendance/subscriptions', () => ({
     retry: jest.fn(),
   })),
 }));
-
-import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
-import { useAslabDashboard, useAslabFinance } from '@/features/aslab-dashboard/hooks';
-import type { DashboardFinanceSnapshot, DashboardSnapshot } from '@/features/aslab-dashboard/types';
 
 const mockedUseAslabDashboard = useAslabDashboard as jest.MockedFunction<typeof useAslabDashboard>;
 const mockedUseAslabFinance = useAslabFinance as jest.MockedFunction<typeof useAslabFinance>;

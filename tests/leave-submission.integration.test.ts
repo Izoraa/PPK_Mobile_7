@@ -18,6 +18,12 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { submitLeave } from '@/features/leave/leaveService';
+import {
+  clearFirestoreEmulatorData,
+  createFirebaseTestEnvironment,
+  FIREBASE_TEST_PROJECT_ID,
+} from './helpers/firebase-emulator';
 
 let mockAuth: Auth;
 let mockFirestore: Firestore;
@@ -26,13 +32,6 @@ jest.mock('@/lib/firebase/client', () => ({
   getFirebaseAuth: () => mockAuth,
   getFirebaseFirestore: () => mockFirestore,
 }));
-
-import { submitLeave } from '@/features/leave/leaveService';
-import {
-  clearFirestoreEmulatorData,
-  createFirebaseTestEnvironment,
-  FIREBASE_TEST_PROJECT_ID,
-} from './helpers/firebase-emulator';
 
 const AUTH_EMULATOR_URL = 'http://127.0.0.1:9099';
 const FIRESTORE_EMULATOR_HOST = '127.0.0.1';

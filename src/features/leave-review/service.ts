@@ -275,18 +275,33 @@ export function subscribePendingLeaveReviews(
   }
 
   let active = true;
-  let classScope: string | null = null;
-  let generation = 0;
-  let subscriptions: Unsubscribe[] = [];
+  type ClassListener = {
+    unsubscribe: Unsubscribe;
+    records?: LeaveReviewRecord[];
+    fromCache: boolean;
+  };
+  const listeners = new Map<string, ClassListener>();
   const stopClasses = () => {
-    generation += 1;
-    subscriptions.forEach((unsubscribe) => unsubscribe());
-    subscriptions = [];
-    classScope = null;
+    const current = [...listeners.values()];
+    listeners.clear();
+    for (const listener of current) listener.unsubscribe();
   };
   const fail = (error: LeaveReviewError) => {
     stopClasses();
     if (active && auth.currentUser === user) onError(error);
+  };
+  const publish = (resetWhileLoading = false) => {
+    const entries = [...listeners.values()];
+    if (entries.some(({ records }) => records === undefined)) {
+      if (resetWhileLoading) onChange([], { fromCache: false, hasPendingWrites: false });
+      return;
+    }
+    const records = entries.flatMap((listener) => listener.records ?? []);
+    records.sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+    onChange(records, {
+      fromCache: entries.some((listener) => listener.fromCache),
+      hasPendingWrites: false,
+    });
   };
 
   try {
@@ -301,39 +316,43 @@ export function subscribePendingLeaveReviews(
           return;
         }
 
-        const classIds = assigned.docs.map((document) => document.id).sort();
-        const key = JSON.stringify(classIds);
-        if (classScope === key) return;
-        stopClasses();
-        classScope = key;
-        const currentGeneration = generation;
-        const recordsByClass = new Map<string, LeaveReviewRecord[]>();
-        const cacheByClass = new Map<string, boolean>();
+        const classIds = new Set(assigned.docs.map((document) => document.id));
+        let changed = classIds.size !== listeners.size;
+        for (const [classId, listener] of listeners) {
+          if (classIds.has(classId)) continue;
+          listeners.delete(classId);
+          listener.unsubscribe();
+          changed = true;
+        }
+        for (const classId of classIds) {
+          if (listeners.has(classId)) continue;
+          changed = true;
+          const listener: ClassListener = { unsubscribe: () => {}, fromCache: false };
+          listeners.set(classId, listener);
+          const isCurrent = () => active && auth.currentUser === user && listeners.get(classId) === listener;
 
-        onChange([], { fromCache: false, hasPendingWrites: false });
-        subscriptions = classIds.map((classId) => onSnapshot(
-          createPendingLeaveReviewQuery(classId),
-          { includeMetadataChanges: true },
-          (snapshot) => {
-            if (!active || generation !== currentGeneration || auth.currentUser !== user) return;
-
-            const cached = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites;
-            cacheByClass.set(classId, cached);
-            recordsByClass.set(classId, cached ? [] : snapshot.docs
-              .map(parseLeaveReviewRecord)
-              .filter((record): record is LeaveReviewRecord => record !== null));
-            if (recordsByClass.size !== classIds.length) return;
-
-            onChange([...recordsByClass.values()].flat().sort((a, b) =>
-              (b.createdAt ?? "").localeCompare(a.createdAt ?? "")), {
-              fromCache: [...cacheByClass.values()].some(Boolean),
-              hasPendingWrites: false,
-            });
-          },
-          (error) => {
-            if (generation === currentGeneration) fail(mapListenerError(error));
-          },
-        ));
+          const unsubscribe = onSnapshot(
+            createPendingLeaveReviewQuery(classId),
+            { includeMetadataChanges: true },
+            (snapshot) => {
+              if (!isCurrent()) return;
+              listener.fromCache = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites;
+              listener.records = listener.fromCache ? [] : snapshot.docs
+                .map(parseLeaveReviewRecord)
+                .filter((record): record is LeaveReviewRecord => record !== null);
+              publish();
+            },
+            (error) => {
+              if (isCurrent()) fail(mapListenerError(error));
+            },
+          );
+          if (!isCurrent()) {
+            unsubscribe();
+            return;
+          }
+          listener.unsubscribe = unsubscribe;
+        }
+        if (changed || classIds.size === 0) publish(true);
       },
       (error) => fail(mapListenerError(error)),
     );

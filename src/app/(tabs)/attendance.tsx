@@ -1,3 +1,4 @@
+import { TabSnackbarLayout } from '@/components/common/Snackbar';
 import { useMemo, useState } from 'react';
 import { Redirect, type Href } from 'expo-router';
 import {
@@ -25,7 +26,15 @@ const STATUS_LABELS: Record<Session['status'], string> = {
   closed: 'Selesai',
 };
 
-export default function AttendanceScreen() {
+export default function AttendanceRoute() {
+  return (
+    <TabSnackbarLayout>
+      <AttendanceScreen />
+    </TabSnackbarLayout>
+  );
+}
+
+function AttendanceScreen() {
   const styles = useStyles();
   const { currentUser, sessions } = useApp();
   const [selectedSession, setSelectedSession] = useState<Session | null>(null);

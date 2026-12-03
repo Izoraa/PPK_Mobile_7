@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSnackbar } from '@/components/common/Snackbar';
 
 import { register, signOutAfterRegistration } from '@/features/auth/authService';
 import { getActiveProfileAccount, saveRegistrationProfile, type ProfileStatus } from '@/features/auth/profileService';
@@ -29,10 +30,10 @@ const roleOptions: { value: Role; label: string }[] = [
 ];
 
 const profileStatusMessages: Record<ProfileStatus, string> = {
-  student: 'Profil praktikan sudah tersimpan.',
+  student: 'Masuk dengan akun praktikan untuk membuka LabCheckIn.',
   assistantPending: 'Permintaan akun asisten menunggu aktivasi oleh pengelola.',
-  assistant: 'Akun asisten sudah aktif.',
-  coordinator: 'Akun koordinator laboratorium aktif.',
+  assistant: 'Masuk dengan akun Asprak untuk membuka LabCheckIn.',
+  coordinator: 'Masuk dengan akun Koordinator Lab untuk membuka LabCheckIn.',
 };
 
 const registrationErrorMessages: Partial<Record<AppErrorCode, string>> = {
@@ -59,6 +60,7 @@ type RegistrationStep =
 
 export default function RegisterScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold, Inter_400Regular, Inter_500Medium });
   const [step, setStep] = useState<RegistrationStep>({ kind: 'checking' });
@@ -125,7 +127,12 @@ export default function RegisterScreen() {
       const result = await register(credentials);
       if (!result.ok) {
         setIsSubmitting(false);
-        setErrorMessage(registrationErrorMessages[result.error.code] ?? 'Pendaftaran gagal. Coba lagi nanti.');
+        const message = registrationErrorMessages[result.error.code] ?? 'Pendaftaran gagal. Coba lagi nanti.';
+        if (result.error.code === 'VALIDATION_ERROR' || result.error.code === 'PASSWORD_POLICY') {
+          setErrorMessage(message);
+        } else {
+          showSnackbar('error', message);
+        }
         submissionLocked.current = false;
         return;
       }
@@ -137,11 +144,14 @@ export default function RegisterScreen() {
       if (profileResult.ok) {
         await signOutAfterRegistration();
         setStep({ kind: 'complete', status: profileResult.data });
+        showSnackbar('success', 'Pendaftaran berhasil disimpan.');
         return;
       }
 
       setStep({ kind: 'profile', uid: result.data.uid, email: email.trim() });
-      setErrorMessage(profileErrorMessages[profileResult.error.code] ?? 'Profil belum dapat disimpan. Coba lagi.');
+      const message = profileErrorMessages[profileResult.error.code] ?? 'Profil belum dapat disimpan. Coba lagi.';
+      if (profileResult.error.code === 'VALIDATION_ERROR') setErrorMessage(message);
+      else showSnackbar('error', message);
       setCanRetryProfile(profileResult.error.retryable);
       submissionLocked.current = false;
       return;
@@ -157,10 +167,13 @@ export default function RegisterScreen() {
     if (result.ok) {
       await signOutAfterRegistration();
       setStep({ kind: 'complete', status: result.data });
+      showSnackbar('success', 'Profil berhasil disimpan.');
       return;
     }
 
-    setErrorMessage(profileErrorMessages[result.error.code] ?? 'Profil belum dapat disimpan. Coba lagi.');
+    const message = profileErrorMessages[result.error.code] ?? 'Profil belum dapat disimpan. Coba lagi.';
+    if (result.error.code === 'VALIDATION_ERROR') setErrorMessage(message);
+    else showSnackbar('error', message);
     setCanRetryProfile(result.error.retryable);
     submissionLocked.current = false;
   }
@@ -389,11 +402,12 @@ const useStyles = createThemedStyles((colors) => ({
     alignSelf: 'center',
     width: '100%',
     maxWidth: dimensions.formWidth,
-    padding: spacing.lg,
-    gap: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
+    gap: spacing.md,
   },
   card: { ...panelStyle(colors), padding: spacing.lg, gap: spacing.md },
-  heading: { gap: spacing.xs, marginBottom: spacing.xs },
+  heading: { gap: spacing.xs },
   title: { ...typography.screenTitle, color: colors.text },
   description: { ...typography.body, color: colors.textMuted },
   poppins: { fontFamily: 'Poppins_600SemiBold' },

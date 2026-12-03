@@ -1,4 +1,5 @@
 import { Dropdown } from "@/components/common/Dropdown";
+import { AssistantDropdown } from "@/features/coordinator/components/AssistantDropdown";
 import { useEffect, useMemo, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 
@@ -8,6 +9,7 @@ import {
   subscribeCoordinators,
 } from "@/features/coordinator/coordinatorService";
 import type {
+  ActiveAssistantOption,
   CoordinatorClassDoc,
   CoordinatorUserItem,
 } from "@/features/coordinator/types";
@@ -36,9 +38,7 @@ export default function BulkAssistantsScreen() {
   const styles = useStyles();
   const colors = usePalette();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
-  const [assistants, setAssistants] = useState<
-    Array<{ id: string; name: string; email: string }>
-  >([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{
@@ -52,8 +52,6 @@ export default function BulkAssistantsScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -101,11 +99,13 @@ export default function BulkAssistantsScreen() {
     [classes, assistants, coordinators, defaultClassId],
   );
 
-  useEffect(() => {
+  const [previousRefs, setPreviousRefs] = useState(refs);
+  if (previousRefs !== refs) {
+    setPreviousRefs(refs);
     setRows((prev) =>
       prev.length > 0 ? revalidateAssistantRows(prev, refs) : prev,
     );
-  }, [refs]);
+  }
 
   const updateRowData = (
     rowKey: string,
@@ -114,7 +114,7 @@ export default function BulkAssistantsScreen() {
     setRows((prev) =>
       revalidateAssistantRows(
         prev.map((row) =>
-          row.rowKey === rowKey
+          row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" && row.decision === "accepted"
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
             : row,
         ),
@@ -130,11 +130,17 @@ export default function BulkAssistantsScreen() {
       subtitle="Tetapkan atau perbarui Asprak pengampu (dan opsional Aslab PIC) ke kelas/grup laboratorium tertentu."
       loading={loading}
       loadError={loadError}
-      onRetryLoad={() => setAttempt((prev) => prev + 1)}
+      onRetryLoad={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       rows={rows}
-      onLoadCsvText={(csvText) =>
-        setRows(buildAssistantRowsFromCsv(csvText, refs))
-      }
+      onLoadCsvText={(csvText) => {
+        const imported = buildAssistantRowsFromCsv(csvText, refs);
+        if (imported.length) setRows(imported);
+        return imported.length;
+      }}
       onAddManualRow={() =>
         setRows((prev) => [
           ...prev,
@@ -145,7 +151,7 @@ export default function BulkAssistantsScreen() {
         setRows((prev) =>
           revalidateAssistantRows(
             prev.map((row) =>
-              row.rowKey === rowKey ? { ...row, decision } : row,
+              row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" ? { ...row, decision } : row,
             ),
             refs,
           ),
@@ -155,7 +161,7 @@ export default function BulkAssistantsScreen() {
         setRows((prev) =>
           revalidateAssistantRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate
+              row.errors.length === 0 && !row.isDuplicate && row.commitStatus !== "saved"
                 ? { ...row, decision: "accepted" }
                 : row,
             ),
@@ -166,7 +172,7 @@ export default function BulkAssistantsScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.map((row) => ({ ...row, decision: "denied" })),
+            prev.map((row) => row.isDuplicate || row.commitStatus === "saved" ? row : { ...row, decision: "denied" }),
             refs,
           ),
         )
@@ -175,7 +181,7 @@ export default function BulkAssistantsScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.filter((row) => row.rowKey !== rowKey),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate || row.commitStatus === "saved"),
             refs,
           ),
         )
@@ -213,7 +219,7 @@ export default function BulkAssistantsScreen() {
           </Dropdown>
         </View>
       }
-      renderRowFields={(row) => (
+      renderRowFields={(row, fieldsDisabled) => (
         <View style={styles.rowFields}>
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>
@@ -223,6 +229,7 @@ export default function BulkAssistantsScreen() {
                 : ""}
             </Text>
             <Dropdown
+              enabled={!fieldsDisabled}
               label="Kelas tujuan"
               selectedValue={row.data.resolvedClassId ?? ""}
               onValueChange={(val) =>
@@ -242,8 +249,11 @@ export default function BulkAssistantsScreen() {
 
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Asprak Aktif</Text>
-            <Dropdown
+            <AssistantDropdown
+              enabled={!fieldsDisabled}
               label="Asisten Praktikum"
+              placeholder="Pilih Asprak..."
+              assistants={assistants}
               selectedValue={row.data.resolvedAssistantId ?? ""}
               onValueChange={(val) => {
                 const picked = assistants.find((a) => a.id === String(val));
@@ -253,26 +263,19 @@ export default function BulkAssistantsScreen() {
                     assistantEmail: picked.email,
                   });
                 } else {
-                  updateRowData(row.rowKey, { assistantUid: "" });
+                  updateRowData(row.rowKey, { assistantUid: "", assistantEmail: "" });
                 }
               }}
-            >
-              <Dropdown.Item label="Pilih Asprak..." value="" />
-              {assistants.map((ast) => (
-                <Dropdown.Item
-                  key={ast.id}
-                  label={`${ast.name} (${ast.email})`}
-                  value={ast.id}
-                />
-              ))}
-            </Dropdown>
+            />
           </View>
 
           <View style={styles.rowTwo}>
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Email Asprak</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="asprak@..."
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -285,7 +288,9 @@ export default function BulkAssistantsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>UID Asprak (Opsional)</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="UID"
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -302,6 +307,7 @@ export default function BulkAssistantsScreen() {
               Aslab Penanggung Jawab (Opsional)
             </Text>
             <Dropdown
+              enabled={!fieldsDisabled}
               label="Aslab penanggung jawab"
               selectedValue={row.data.resolvedAslabId ?? ""}
               onValueChange={(val) =>
@@ -334,4 +340,5 @@ const useStyles = createThemedStyles((colors) => ({
   half: { flex: 1 },
   subLabel: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
   input: fieldStyle(colors),
+  inputDisabled: { backgroundColor: colors.disabledBg, color: colors.disabledText },
 }));

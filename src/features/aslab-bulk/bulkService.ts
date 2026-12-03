@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   query,
   runTransaction,
   serverTimestamp,
@@ -10,6 +11,7 @@ import {
 } from 'firebase/firestore';
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 import type {
   CoordinatorClassDoc,
   CoordinatorUserItem,
@@ -74,6 +76,16 @@ function mapBatchFirestoreError(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+function savedRowResult<TData>(row: BulkStagedRow<TData>, label: string): BulkCommitItemResult {
+  return {
+    rowKey: row.rowKey,
+    rowNumber: row.rowNumber,
+    label,
+    status: 'saved',
+    message: row.commitMessage ?? 'Tersimpan',
+  };
+}
+
 function resolveLabMatch(input: string, labs: LaboratoryDoc[]): LaboratoryDoc | null {
   const needle = input.trim().toLowerCase();
   if (!needle) return null;
@@ -129,26 +141,19 @@ function resolveStudentMatch(
   nimInput: string,
   emailInput: string,
   students: StudentUserItem[],
-): StudentUserItem | null {
-  const uid = uidInput.trim().toLowerCase();
-  const nim = nimInput.trim().toLowerCase();
+): { student: StudentUserItem | null; ambiguous: boolean } {
+  const uid = uidInput.trim();
+  const nim = nimInput.trim();
   const email = emailInput.trim().toLowerCase();
-
-  if (uid) {
-    const byUid = students.find((s) => s.uid.toLowerCase() === uid);
-    if (byUid) return byUid;
-  }
-  if (email) {
-    const byEmail = students.find((s) => (s.email ?? '').trim().toLowerCase() === email);
-    if (byEmail) return byEmail;
-  }
-  if (nim) {
-    const byNim = students.find((s) => s.studentNumber.trim().toLowerCase() === nim);
-    if (byNim) return byNim;
-  }
-  return null;
+  const byNim = nim ? students.filter((student) => student.studentNumber.trim() === nim) : [];
+  const matches = students.filter((student) =>
+    (!uid || student.uid === uid)
+    && (!nim || student.studentNumber.trim() === nim)
+    && (!email || (student.email ?? '').trim().toLowerCase() === email),
+  );
+  const ambiguous = byNim.length > 1 || matches.length > 1;
+  return { student: !ambiguous && matches.length === 1 ? matches[0] : null, ambiguous };
 }
-
 // ============================================================================
 // 1. BULK / SINGLE INSERT KELAS PER MATA KULIAH (S4-SRS-14, S4-SRS-15, S4-SRS-20)
 // ============================================================================
@@ -181,11 +186,11 @@ export function buildClassRowsFromCsv(
     const fineAmount =
       pickCell(raw, ['fine_amount', 'fineamount', 'fine', 'denda']) ||
       (refs.defaultFineAmount ?? '10000');
-    const timeZone = pickCell(raw, ['time_zone', 'timezone', 'zona_waktu']) || 'Asia/Jakarta';
 
     return {
       rowKey: `cls-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       rowNumber: idx + 1,
+      source: 'csv',
       decision: 'accepted',
       data: {
         course,
@@ -199,7 +204,6 @@ export function buildClassRowsFromCsv(
         resolvedAssistantName: null,
         gracePeriodMinutes,
         fineAmount,
-        timeZone,
       },
       errors: [],
       warnings: [],
@@ -217,6 +221,7 @@ export function createEmptyClassStageRow(
 ): BulkStagedRow<BulkClassRowData> {
   const row: BulkStagedRow<BulkClassRowData> = {
     rowKey: `cls-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    source: 'manual',
     rowNumber,
     decision: 'accepted',
     data: {
@@ -231,7 +236,6 @@ export function createEmptyClassStageRow(
       resolvedAssistantName: null,
       gracePeriodMinutes: refs.defaultGracePeriodMinutes ?? '15',
       fineAmount: refs.defaultFineAmount ?? '10000',
-      timeZone: 'Asia/Jakarta',
     },
     errors: [],
     warnings: [],
@@ -252,6 +256,13 @@ export function revalidateClassRows(
   const defaultCourseLower = refs.defaultCourse?.trim().toLowerCase() ?? '';
 
   return rows.map((row) => {
+    // A duplicate stays locked until the preview is cleared or replaced.
+    if (row.isDuplicate) return row;
+    if (row.commitStatus === 'saved') {
+      seenAcceptedCodes.add(row.data.code.trim().toLowerCase());
+      return row;
+    }
+
     const errors: string[] = [];
     const warnings: string[] = [];
     let isDuplicate = false;
@@ -350,7 +361,14 @@ export async function commitBulkClasses(
   for (const row of rows) {
     const label = row.data.code.trim() || row.data.name.trim() || `Baris #${row.rowNumber}`;
 
-    if (row.decision === 'denied') {
+    if (row.commitStatus === 'saved') {
+      savedCount += 1;
+      details.push(savedRowResult(row, label));
+      updatedRows.push(row);
+      continue;
+    }
+
+    if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
       details.push({
         rowKey: row.rowKey,
@@ -374,7 +392,7 @@ export async function commitBulkClasses(
         status: 'duplicate',
         message: reason,
       });
-      updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: reason });
+      updatedRows.push({ ...row, isDuplicate: true, duplicateReason: reason, commitStatus: 'skipped_duplicate', commitMessage: reason });
       continue;
     }
 
@@ -402,7 +420,7 @@ export async function commitBulkClasses(
           labId: row.data.resolvedLabId,
           gracePeriodMinutes: Number(row.data.gracePeriodMinutes.trim()),
           fineAmount: Number(row.data.fineAmount.trim()),
-          timeZone: row.data.timeZone.trim() || 'Asia/Jakarta',
+          timeZone: APP_TIME_ZONE,
           assistantId: row.data.resolvedAssistantId,
           isArchived: false,
           createdAt: serverTimestamp(),
@@ -471,6 +489,7 @@ export function buildStudentRowsFromCsv(
     return {
       rowKey: `stu-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       rowNumber: idx + 1,
+      source: 'csv',
       decision: 'accepted',
       data: {
         classInput,
@@ -499,6 +518,7 @@ export function createEmptyStudentStageRow(
 ): BulkStagedRow<BulkStudentRowData> {
   const row: BulkStagedRow<BulkStudentRowData> = {
     rowKey: `stu-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    source: 'manual',
     rowNumber,
     decision: 'accepted',
     data: {
@@ -527,13 +547,19 @@ export function revalidateStudentRows(
   const seenAcceptedPairs = new Set<string>();
 
   return rows.map((row) => {
+    if (row.isDuplicate) return row;
+    if (row.commitStatus === 'saved') {
+      seenAcceptedPairs.add(`${row.data.resolvedClassId}_${row.data.resolvedStudentId}`);
+      return row;
+    }
+
     const errors: string[] = [];
     const warnings: string[] = [];
     let isDuplicate = false;
     let duplicateReason: string | undefined;
 
     const targetClass = resolveClassMatch(row.data.classInput, refs.classes);
-    const student = resolveStudentMatch(
+    const { student, ambiguous } = resolveStudentMatch(
       row.data.studentUid,
       row.data.studentNumber,
       row.data.studentEmail,
@@ -550,8 +576,10 @@ export function revalidateStudentRows(
 
     if (!row.data.studentUid.trim() && !row.data.studentNumber.trim() && !row.data.studentEmail.trim()) {
       errors.push('Isi NIM, email, atau UID praktikan yang terdaftar.');
+    } else if (ambiguous) {
+      errors.push('Identitas praktikan cocok dengan lebih dari satu akun. Gunakan UID yang tepat tanpa NIM ganda.');
     } else if (!student) {
-      errors.push('Akun praktikan aktif tidak ditemukan (pastikan sudah registrasi sebagai praktikan).');
+      errors.push('Data identitas praktikan tidak cocok dengan akun aktif yang sama.');
     }
 
     if (targetClass && student) {
@@ -593,6 +621,7 @@ export async function commitBulkStudents(
   const db = getFirebaseFirestore();
   const classMap = new Map(classes.map((c) => [c.id, c]));
   const seenInRun = new Set<string>();
+  let liveStudents: Promise<StudentUserItem[]> | undefined;
 
   const details: BulkCommitItemResult[] = [];
   let savedCount = 0;
@@ -607,7 +636,14 @@ export async function commitBulkStudents(
         ? `${row.data.resolvedStudentName} (${row.data.resolvedStudentNumber || '-'})`
         : row.data.studentNumber || row.data.studentEmail || row.data.studentUid || `Baris #${row.rowNumber}`;
 
-    if (row.decision === 'denied') {
+    if (row.commitStatus === 'saved') {
+      savedCount += 1;
+      details.push(savedRowResult(row, label));
+      updatedRows.push(row);
+      continue;
+    }
+
+    if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
       details.push({
         rowKey: row.rowKey,
@@ -634,7 +670,7 @@ export async function commitBulkStudents(
         status: 'duplicate',
         message: reason,
       });
-      updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: reason });
+      updatedRows.push({ ...row, isDuplicate: true, duplicateReason: reason, commitStatus: 'skipped_duplicate', commitMessage: reason });
       continue;
     }
 
@@ -667,6 +703,21 @@ export async function commitBulkStudents(
     }
 
     try {
+      if (row.data.studentNumber.trim()) {
+        liveStudents ??= getDocsFromServer(query(
+          collection(db, 'users'), where('role', '==', 'student'), where('requestedRole', '==', 'student'),
+        )).then((snapshot) => snapshot.docs.flatMap((document) => {
+          const { name, studentNumber, email } = document.data();
+          return typeof name === 'string' && typeof studentNumber === 'string'
+            ? [{ uid: document.id, name, studentNumber, ...(typeof email === 'string' ? { email } : {}) }]
+            : [];
+        }));
+        const live = resolveStudentMatch(row.data.studentUid, row.data.studentNumber, row.data.studentEmail, await liveStudents);
+        if (live.ambiguous || live.student?.uid !== studentId) {
+          throw new Error('Identitas praktikan berubah atau NIM tidak unik. Periksa ulang sebelum menyimpan.');
+        }
+      }
+
       const memRef = doc(db, 'memberships', pairKey);
       const classRef = doc(db, 'classes', classId);
       const userRef = doc(db, 'users', studentId);
@@ -679,11 +730,19 @@ export async function commitBulkStudents(
         if (!classSnap.exists() || classSnap.data().isArchived === true) {
           throw new Error('Kelas tujuan tidak ditemukan atau sudah diarsipkan.');
         }
-        if (!userSnap.exists() || userSnap.data().role !== 'student') {
+        if (!userSnap.exists() || userSnap.data().role !== 'student' || userSnap.data().requestedRole !== 'student') {
           throw new Error('Akun praktikan tidak ditemukan.');
+        }
+        if (snap.exists() && (snap.data().classId !== classId || snap.data().studentId !== studentId)) {
+          throw new Error('ID keanggotaan sudah digunakan oleh kelas atau praktikan lain.');
         }
         if (snap.exists() && snap.data().isActive === true) {
           return 'duplicate' as const;
+        }
+        const liveStudent = userSnap.data();
+        if ((row.data.studentNumber.trim() && row.data.studentNumber.trim() !== String(liveStudent.studentNumber ?? '').trim())
+          || (row.data.studentEmail.trim() && row.data.studentEmail.trim().toLowerCase() !== String(liveStudent.email ?? '').trim().toLowerCase())) {
+          throw new Error('Identitas akun praktikan berubah. Periksa ulang sebelum menyimpan.');
         }
         const liveAssistantId = classSnap.data().assistantId ?? targetClass.assistantId;
         const liveStudentName = userSnap.data().name ?? row.data.resolvedStudentName ?? '';
@@ -717,7 +776,7 @@ export async function commitBulkStudents(
         duplicateCount += 1;
         const msg = 'Sudah terdaftar aktif di kelas tujuan.';
         details.push({ rowKey: row.rowKey, rowNumber: row.rowNumber, label, status: 'duplicate', message: msg });
-        updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: msg });
+        updatedRows.push({ ...row, isDuplicate: true, duplicateReason: msg, commitStatus: 'skipped_duplicate', commitMessage: msg });
       } else {
         savedCount += 1;
         const msg = `Berhasil dimasukkan ke ${targetClass.code}.`;
@@ -765,6 +824,7 @@ export function buildAssistantRowsFromCsv(
     return {
       rowKey: `ast-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       rowNumber: idx + 1,
+      source: 'csv',
       decision: 'accepted',
       data: {
         classInput,
@@ -794,6 +854,7 @@ export function createEmptyAssistantStageRow(
 ): BulkStagedRow<BulkAssistantRowData> {
   const row: BulkStagedRow<BulkAssistantRowData> = {
     rowKey: `ast-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    source: 'manual',
     rowNumber,
     decision: 'accepted',
     data: {
@@ -823,6 +884,12 @@ export function revalidateAssistantRows(
   const seenAcceptedClasses = new Set<string>();
 
   return rows.map((row) => {
+    if (row.isDuplicate) return row;
+    if (row.commitStatus === 'saved') {
+      if (row.data.resolvedClassId) seenAcceptedClasses.add(row.data.resolvedClassId);
+      return row;
+    }
+
     const errors: string[] = [];
     const warnings: string[] = [];
     let isDuplicate = false;
@@ -903,7 +970,15 @@ export async function commitBulkAssistants(
   for (const row of rows) {
     const label = row.data.resolvedClassLabel || row.data.classInput || `Baris #${row.rowNumber}`;
 
-    if (row.decision === 'denied') {
+    if (row.commitStatus === 'saved') {
+      if (row.data.resolvedClassId) seenClasses.add(row.data.resolvedClassId);
+      savedCount += 1;
+      details.push(savedRowResult(row, label));
+      updatedRows.push(row);
+      continue;
+    }
+
+    if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
       details.push({
         rowKey: row.rowKey,
@@ -929,7 +1004,7 @@ export async function commitBulkAssistants(
         status: 'duplicate',
         message: reason,
       });
-      updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: reason });
+      updatedRows.push({ ...row, isDuplicate: true, duplicateReason: reason, commitStatus: 'skipped_duplicate', commitMessage: reason });
       continue;
     }
 
@@ -1086,6 +1161,10 @@ export async function transferStudentsBetweenClasses(params: {
           txn.get(toClassRef),
           txn.get(studentUserRef),
         ]);
+        if ((sourceSnap.exists() && (sourceSnap.data().classId !== fromClass.id || sourceSnap.data().studentId !== member.studentId))
+          || (targetSnap.exists() && (targetSnap.data().classId !== toClass.id || targetSnap.data().studentId !== member.studentId))) {
+          throw new Error('ID keanggotaan tidak cocok dengan kelas atau praktikan.');
+        }
         if (!sourceSnap.exists() || sourceSnap.data().isActive !== true) {
           return 'missing_source' as const;
         }
@@ -1096,7 +1175,6 @@ export async function transferStudentsBetweenClasses(params: {
           throw new Error('Kelas asal atau tujuan tidak aktif.');
         }
 
-        const liveFromAssistantId = fromClassSnap.data().assistantId ?? fromClass.assistantId;
         const liveToAssistantId = toClassSnap.data().assistantId ?? toClass.assistantId;
         const liveStudentName = studentSnap.exists() ? (studentSnap.data().name ?? member.studentName) : member.studentName;
         const liveStudentNumber = studentSnap.exists()
@@ -1106,9 +1184,6 @@ export async function transferStudentsBetweenClasses(params: {
         // Keep source membership record intact for historical audit, only set isActive: false.
         txn.update(sourceRef, {
           isActive: false,
-          assistantId: liveFromAssistantId,
-          studentName: liveStudentName,
-          studentNumber: liveStudentNumber,
           updatedAt: serverTimestamp(),
         });
 

@@ -18,9 +18,10 @@ import {
   type PaymentHistoryTransaction,
 } from '../paymentHistoryService';
 import { formatRupiah, paymentAttemptStatusLabels } from '../paymentPresentation';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
-const dateFormatter = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' });
-const transactionTimeFormatter = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const dateFormatter = new Intl.DateTimeFormat('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'long' });
+const transactionTimeFormatter = new Intl.DateTimeFormat('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' });
 const HISTORY_PAGE_SIZE = 20;
 
 export default function PaymentHistoryScreen() {

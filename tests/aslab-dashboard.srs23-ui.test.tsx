@@ -1,11 +1,15 @@
 import React from 'react';
+import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
+import { mapLaboratory } from '@/features/aslab-dashboard/service';
+import { useAslabDashboard } from '@/features/aslab-dashboard/hooks';
+import type { DashboardSnapshot } from '@/features/aslab-dashboard/types';
 
-const { renderToStaticMarkup } = require('react-dom/server') as {
+const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
-};
+}>('react-dom/server');
 
 jest.mock('react-native', () => {
-  const ReactRuntime = require('react') as typeof React;
+  const ReactRuntime = jest.requireActual<typeof React>('react');
   const host = (tag: string) => (props: Record<string, unknown>) => {
     const {
       children,
@@ -37,11 +41,6 @@ jest.mock('@/features/aslab-dashboard/hooks', () => ({
     retry: jest.fn(),
   })),
 }));
-
-import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
-import { mapLaboratory } from '@/features/aslab-dashboard/service';
-import { useAslabDashboard } from '@/features/aslab-dashboard/hooks';
-import type { DashboardSnapshot } from '@/features/aslab-dashboard/types';
 
 const mockedUseAslabDashboard = useAslabDashboard as jest.MockedFunction<typeof useAslabDashboard>;
 
