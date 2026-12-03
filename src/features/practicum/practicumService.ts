@@ -210,7 +210,9 @@ export async function upsertMembership(input: UpsertMembershipInput): Promise<Re
       return { ok: false, error: { code: 'NOT_FOUND', message: 'Kelas tidak ditemukan.', retryable: false } };
     }
     const classData = classSnap.data();
-    if (classData.assistantId !== user.uid) {
+    const actorSnap = await getDoc(doc(db, 'users', user.uid));
+    const isCoordinator = actorSnap.exists() && actorSnap.data().role === 'coordinator';
+    if (classData.assistantId !== user.uid && !isCoordinator) {
       return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya pemilik kelas yang dapat mengelola peserta.', retryable: false } };
     }
     if (classData.isArchived) {

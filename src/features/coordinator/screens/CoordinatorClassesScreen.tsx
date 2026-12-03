@@ -152,13 +152,6 @@ export default function CoordinatorClassesScreen() {
               Kelola ruang lab, toleransi keterlambatan, dan denda kelas.
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => router.push('/(coordinator)/classes/new' as any)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.addButtonText}>+ Kelas Baru</Text>
-          </TouchableOpacity>
         </View>
 
         <Text accessibilityRole="header" style={styles.quickActionHeading}>Impor CSV dan pindah lab</Text>
@@ -204,6 +197,22 @@ export default function CoordinatorClassesScreen() {
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
+        <View style={styles.primaryActionRow}>
+          <TouchableOpacity
+            style={[styles.primaryActionButton, styles.addButton]}
+            onPress={() => router.push('/(coordinator)/classes/new' as any)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.addButtonText}>+ Kelas Baru</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.primaryActionButton, styles.addButton, styles.manageStudentsButton]}
+            onPress={() => router.push('/(coordinator)/manage-students' as any)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.manageStudentsText}>Kelola Praktikan</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <AsyncState
@@ -361,8 +370,19 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
   },
   addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
+  primaryActionRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  primaryActionButton: {
+    flex: 1,
+  },
+  manageStudentsButton: {
+    backgroundColor: colors.accent,
+  },
+  manageStudentsText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
+  quickActionRow: { gap: spacing.xs, paddingVertical: 2, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   quickActionHeading: { ...typography.control, color: colors.text },
-  quickActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   quickActionBtn: {
     flexGrow: 1,
     flexBasis: 144,
