@@ -8,7 +8,7 @@ import { approveAssistant, subscribeAssistants } from '@/features/coordinator/co
 import type { AssistantUser } from '@/features/coordinator/types';
 import { useApp } from '@/state/AppContext';
 import { radius, spacing, typography, dimensions } from '@/theme';
-import { brandHeaderStyle, createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
+import { brandHeaderStyle, createThemedStyles, usePalette, contentColumn } from '@/theme/styles';
 
 export default function CoordinatorDashboard() {
   const styles = useStyles();
@@ -100,7 +100,7 @@ export default function CoordinatorDashboard() {
                     <Text accessibilityRole="header" style={styles.pendingSectionTitle}>
                       Permohonan Akun Asisten ({pendingAssistants.length})
                     </Text>
-                    <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(tabs)/coordinator-assistants' as any)}>
+                    <TouchableOpacity accessibilityRole="button" style={styles.seeAllButton} onPress={() => router.push('/(tabs)/coordinator-assistants' as any)}>
                       <Text style={styles.seeAllText}>Lihat Semua →</Text>
                     </TouchableOpacity>
                   </View>
@@ -158,17 +158,19 @@ const useStyles = createThemedStyles((colors) => ({
   listenerErrorText: { color: colors.warningText, fontSize: 12, lineHeight: 18 },
   retryText: { color: colors.primary, fontSize: 12, fontWeight: '700', marginTop: spacing.xs },
   pendingSection: {
-    backgroundColor: colors.warningBg, borderRadius: radius.lg, padding: spacing.md,
-    borderWidth: 1, borderColor: colors.warningBorder, marginBottom: spacing.lg,
+    backgroundColor: colors.surface, borderRadius: radius.lg, paddingHorizontal: spacing.md,
+    borderWidth: 1, borderColor: colors.border, marginBottom: spacing.md,
   },
   pendingSectionHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm,
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center',
+    gap: spacing.xs, paddingVertical: spacing.xs,
   },
-  pendingSectionTitle: { fontSize: 14, fontWeight: '700', color: colors.warningText },
+  pendingSectionTitle: { ...typography.control, color: colors.text, flex: 1, flexBasis: 150 },
+  seeAllButton: { minHeight: dimensions.touchTarget, justifyContent: 'center' },
   seeAllText: { fontSize: 12, fontWeight: '700', color: colors.primary },
   pendingItem: {
-    ...panelStyle(colors), flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
-    gap: spacing.sm, padding: spacing.sm, marginBottom: spacing.sm,
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm,
+    paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
   },
   pendingItemInfo: { flex: 1, flexBasis: 144 },
   pendingItemName: { fontSize: 14, fontWeight: '700', color: colors.text },

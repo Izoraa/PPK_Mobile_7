@@ -361,7 +361,7 @@ const useStyles = createThemedStyles((colors) => ({
   labStatusTextScheduled: { color: colors.primary },
   labStatusTextIdle: { color: colors.neutralText },
   locationText: { color: colors.textMuted, fontSize: 12 },
-  sessionBox: { backgroundColor: colors.neutralBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.sm, marginTop: spacing.xs },
+  sessionBox: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.sm, marginTop: spacing.xs },
   sessionHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   sessionTitle: { color: colors.text, fontSize: 13, fontWeight: '700', flex: 1 },
   sessionStatus: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },

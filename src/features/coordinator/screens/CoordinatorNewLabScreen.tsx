@@ -14,6 +14,7 @@ import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
 
 import { createLaboratory } from '@/features/coordinator/coordinatorService';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 
@@ -190,7 +191,7 @@ export default function CoordinatorNewLabScreen() {
               {locating ? (
                 <ActivityIndicator size="small" color={colors.primary} />
               ) : (
-                <Text style={styles.gpsButtonText}>📍 Ambil Lokasi Saat Ini</Text>
+                <CoordinatorIconLabel icon="location" style={styles.gpsButtonText}>Ambil Lokasi Saat Ini</CoordinatorIconLabel>
               )}
             </TouchableOpacity>
           </View>

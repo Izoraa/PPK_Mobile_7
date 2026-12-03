@@ -14,6 +14,7 @@ import { Dropdown } from '@/components/common/Dropdown';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   subscribeActiveAssistants,
   subscribeAllClasses,
@@ -277,25 +278,25 @@ export default function TransferScreen() {
                   style={[styles.tabBtn, activeTab === 'students' && styles.tabBtnActive]}
                   onPress={() => setActiveTab('students')}
                 >
-                  <Text style={[styles.tabBtnText, activeTab === 'students' && styles.tabBtnTextActive]}>
-                    👥 Pindah Praktikan
-                  </Text>
+                  <CoordinatorIconLabel icon="students" style={[styles.tabBtnText, activeTab === 'students' && styles.tabBtnTextActive]}>
+                    Pindah Praktikan
+                  </CoordinatorIconLabel>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.tabBtn, activeTab === 'staff' && styles.tabBtnActive]}
                   onPress={() => setActiveTab('staff')}
                 >
-                  <Text style={[styles.tabBtnText, activeTab === 'staff' && styles.tabBtnTextActive]}>
-                    🛡️ Pindah Aslab / Asprak
-                  </Text>
+                  <CoordinatorIconLabel icon="staff" style={[styles.tabBtnText, activeTab === 'staff' && styles.tabBtnTextActive]}>
+                    Pindah Aslab / Asprak
+                  </CoordinatorIconLabel>
                 </TouchableOpacity>
               </View>
             </View>
 
             <View style={styles.ruleNotice}>
-              <Text style={styles.ruleNoticeText}>
-                ℹ️ Jadwal praktikum (`sessions`) tetap melekat pada kelas asal dan riwayat presensi/izin/denda tidak pernah dihapus.
-              </Text>
+              <CoordinatorIconLabel icon="info" style={styles.ruleNoticeText}>
+                Jadwal praktikum tetap melekat pada kelas asal. Riwayat presensi, izin, dan denda tetap tersimpan.
+              </CoordinatorIconLabel>
             </View>
 
             {activeTab === 'students' ? (

@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Dropdown } from '@/components/common/Dropdown';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 
 import {
   createClassByCoordinator,
@@ -194,9 +195,9 @@ export default function CoordinatorNewClassScreen() {
               </Dropdown>
             )}
             {activeLabs.length === 0 && !loadingLabs ? (
-              <Text style={styles.hintWarning}>
-                ⚠️ Belum ada ruang lab aktif. Tambahkan ruang lab terlebih dahulu di tab Ruang Lab.
-              </Text>
+              <CoordinatorIconLabel icon="warning" style={styles.hintWarning}>
+                Belum ada ruang lab aktif. Tambahkan ruang lab terlebih dahulu di tab Ruang Lab.
+              </CoordinatorIconLabel>
             ) : null}
           </View>
 
@@ -248,9 +249,9 @@ export default function CoordinatorNewClassScreen() {
               </Dropdown>
             )}
             {assistants.length === 0 && !loadingAssistants ? (
-              <Text style={styles.hintWarning}>
-                ⚠️ Belum ada Asprak aktif. Pastikan Anda telah meng-ACC pendaftaran Asprak terlebih dahulu.
-              </Text>
+              <CoordinatorIconLabel icon="warning" style={styles.hintWarning}>
+                Belum ada Asprak aktif. Pastikan Anda telah meng-ACC pendaftaran Asprak terlebih dahulu.
+              </CoordinatorIconLabel>
             ) : null}
           </View>
 

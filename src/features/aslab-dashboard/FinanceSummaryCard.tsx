@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
-import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, usePalette } from '@/theme/styles';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { spacing, typography, dimensions } from '@/theme';
+import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
 import { timestampToDate } from '@/utils/format';
 import type { DashboardFine, DashboardPaymentTransaction } from './types';
 
@@ -59,16 +60,6 @@ export function getVisibleFinanceFines(fines: DashboardFine[], visibleCount: num
   return fines.slice(0, Math.max(0, visibleCount));
 }
 
-function StatusTile({ label, value, tone }: { label: string; value: string | number; tone: 'success' | 'warning' | 'danger' | 'primary' }) {
-  const styles = useStyles();
-  return (
-    <View style={[styles.tile, styles[`tile${tone[0].toUpperCase()}${tone.slice(1)}` as 'tileSuccess' | 'tileWarning' | 'tileDanger' | 'tilePrimary']]}>
-      <Text style={styles.value}>{value}</Text>
-      <Text style={styles.label}>{label}</Text>
-    </View>
-  );
-}
-
 function FineDetail({ fine, transactions }: { fine: DashboardFine; transactions: DashboardPaymentTransaction[] }) {
   const styles = useStyles();
   const linkedTransactions = getLinkedPaymentTransactions(fine, transactions);
@@ -123,12 +114,24 @@ export function FinanceSummaryCard({
         <Text style={styles.message}>Belum ada denda atau transaksi pada periode ini.</Text>
       ) : (
         <>
-          <View style={styles.grid}>
-            <StatusTile label="Denda lunas" value={paidFines.length} tone="success" />
-            <StatusTile label="Total lunas" value={formatAmount(paidTotal)} tone="primary" />
-            <StatusTile label="Denda belum bayar" value={unpaidFines.length} tone="warning" />
-            <StatusTile label="Denda pending" value={pendingFines.length} tone="warning" />
-            <StatusTile label="Denda gagal" value={failedFines.length} tone="danger" />
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>Total lunas</Text>
+            <Text style={styles.value}>{formatAmount(paidTotal)}</Text>
+          </View>
+          <View style={styles.statusList}>
+            {([
+              ['paid', paidFines.length],
+              ['unpaid', unpaidFines.length],
+              ['pending', pendingFines.length],
+              ['failed', failedFines.length],
+            ] as const).map(([key, count]) => (
+              <View key={key} style={styles.summaryRow}>
+                <View style={styles.statusLabel}>
+                  <StatusBadge size="sm" status={key === 'pending' ? fineStatusLabels.pending : key} />
+                </View>
+                <Text style={styles.value}>{count}</Text>
+              </View>
+            ))}
           </View>
           {getVisibleFinanceFines(fines, visibleFineCount).map((fine) => (
             <FineDetail key={fine.id} fine={fine} transactions={paymentTransactions} />
@@ -149,20 +152,17 @@ export function FinanceSummaryCard({
 }
 
 const useStyles = createThemedStyles((colors) => ({
-  container: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.md, backgroundColor: colors.neutralBg, borderWidth: 1, borderColor: colors.border, gap: spacing.xs },
+  container: { ...panelStyle(colors), gap: spacing.sm },
   title: { ...typography.control, color: colors.text },
   messageRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   message: { color: colors.textMuted, fontSize: 12, lineHeight: 17 },
   errorContent: { gap: spacing.xs },
   retryText: { color: colors.primary, fontSize: 12, fontWeight: '700' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  tile: { flex: 1, minWidth: '45%', padding: spacing.xs, borderRadius: radius.sm, borderWidth: 1 },
-  tileSuccess: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
-  tileWarning: { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
-  tileDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-  tilePrimary: { backgroundColor: colors.primaryLight, borderColor: colors.infoBorder },
-  value: { color: colors.text, fontSize: 16, fontWeight: '800' },
-  label: { color: colors.textMuted, fontSize: 10, fontWeight: '700', marginTop: 1 },
+  summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  summaryLabel: { ...typography.control, color: colors.textMuted, flexShrink: 1 },
+  statusList: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.sm, gap: spacing.xs },
+  statusLabel: { flex: 1 },
+  value: { ...typography.control, color: colors.text, fontVariant: ['tabular-nums'] },
   detailRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingVertical: spacing.xs, borderTopWidth: 1, borderTopColor: colors.border },
   detailText: { flex: 1 },
   sessionTitle: { color: colors.text, fontSize: 12, fontWeight: '700' },

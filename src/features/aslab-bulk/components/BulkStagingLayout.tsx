@@ -14,6 +14,7 @@ import { useRouter } from 'expo-router';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import { useApp } from '@/state/AppContext';
 import { radius, shadows, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle } from '@/theme/styles';
@@ -193,12 +194,14 @@ export function BulkStagingLayout<TData>({
 
             {/* Template & Upload Card */}
             <View style={styles.card}>
-              <Text accessibilityRole="header" style={styles.cardTitle}>1. Template & Sumber Data (Single / Bulk)</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>Sumber Data</Text>
               <Text style={styles.cardDesc}>{template.description}</Text>
 
               <View style={styles.buttonGrid}>
                 <TouchableOpacity
-                  style={styles.outlineBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Unduh Template CSV"
+                  style={[styles.outlineBtn, styles.csvFileButton]}
                   onPress={() => {
                     void handleDownloadTemplate();
                   }}
@@ -207,12 +210,14 @@ export function BulkStagingLayout<TData>({
                   {downloadingTemplate ? (
                     <ActivityIndicator size="small" color={colors.primary} />
                   ) : (
-                    <Text style={styles.outlineBtnText}>⬇ Unduh Template CSV</Text>
+                    <CoordinatorIconLabel icon="download" style={styles.outlineBtnText}>Unduh Template CSV</CoordinatorIconLabel>
                   )}
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.primaryBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Unggah File CSV"
+                  style={[styles.primaryBtn, styles.csvFileButton]}
                   onPress={() => {
                     void handlePickCsv();
                   }}
@@ -221,13 +226,14 @@ export function BulkStagingLayout<TData>({
                   {pickingFile ? (
                     <ActivityIndicator size="small" color={colors.onPrimary} />
                   ) : (
-                    <Text style={styles.primaryBtnText}>📂 Unggah File CSV</Text>
+                    <CoordinatorIconLabel icon="upload" style={styles.primaryBtnText}>Unggah File CSV</CoordinatorIconLabel>
                   )}
                 </TouchableOpacity>
               </View>
 
               <View style={styles.secondaryActionRow}>
                 <TouchableOpacity
+                  accessibilityRole="button"
                   style={styles.pillBtn}
                   onPress={() => {
                     setSummary(null);
@@ -237,12 +243,14 @@ export function BulkStagingLayout<TData>({
                   <Text style={styles.pillBtnText}>+ Tambah 1 Baris Manual</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showPasteBox }}
                   style={styles.pillBtn}
                   onPress={() => setShowPasteBox((v) => !v)}
                 >
-                  <Text style={styles.pillBtnText}>
-                    {showPasteBox ? 'Tutup Input Teks CSV' : '📋 Tempel Teks CSV'}
-                  </Text>
+                  <CoordinatorIconLabel icon="clipboard" style={styles.pillBtnText}>
+                    {showPasteBox ? 'Tutup Input Teks CSV' : 'Tempel Teks CSV'}
+                  </CoordinatorIconLabel>
                 </TouchableOpacity>
               </View>
 
@@ -257,8 +265,8 @@ export function BulkStagingLayout<TData>({
                     value={pasteText}
                     onChangeText={setPasteText}
                   />
-                  <TouchableOpacity style={styles.primaryBtn} onPress={handleImportPasted}>
-                    <Text style={styles.primaryBtnText}>Proses Teks ke Staging</Text>
+                  <TouchableOpacity accessibilityRole="button" style={styles.primaryBtn} onPress={handleImportPasted}>
+                    <Text style={styles.primaryBtnText}>Proses Teks CSV</Text>
                   </TouchableOpacity>
                 </View>
               ) : null}
@@ -288,7 +296,7 @@ export function BulkStagingLayout<TData>({
             <View style={styles.card}>
               <View style={styles.stagingHeaderRow}>
                 <Text accessibilityRole="header" style={styles.cardTitle}>
-                  2. Staging Review Interaktif ({rows.length} Baris)
+                  Tinjau Data ({rows.length} Baris)
                 </Text>
                 {rows.length > 0 ? (
                   <TouchableOpacity onPress={onClearRows}>
@@ -314,11 +322,11 @@ export function BulkStagingLayout<TData>({
 
               {rows.length > 0 ? (
                 <View style={styles.bulkActionRow}>
-                  <TouchableOpacity style={styles.miniBtn} onPress={onAcceptAllValid}>
-                    <Text style={styles.miniBtnText}>✓ Terima Semua Valid</Text>
+                  <TouchableOpacity accessibilityRole="button" style={[styles.bulkActionButton, styles.statSuccess]} onPress={onAcceptAllValid}>
+                    <CoordinatorIconLabel icon="approve" style={styles.statSuccessText}>Terima Semua Baris Valid</CoordinatorIconLabel>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.miniBtn} onPress={onDenyAll}>
-                    <Text style={styles.miniBtnText}>✕ Tolak Semua</Text>
+                  <TouchableOpacity accessibilityRole="button" style={[styles.bulkActionButton, styles.statDanger]} onPress={onDenyAll}>
+                    <CoordinatorIconLabel icon="deny" style={styles.statDangerText}>Tolak Semua Baris</CoordinatorIconLabel>
                   </TouchableOpacity>
                 </View>
               ) : null}
@@ -427,13 +435,13 @@ export function BulkStagingLayout<TData>({
                     {/* Warnings & Validation Errors */}
                     {row.isDuplicate && row.duplicateReason ? (
                       <View style={styles.warnBox}>
-                        <Text style={styles.warnText}>⚠️ {row.duplicateReason}</Text>
+                        <CoordinatorIconLabel icon="warning" style={styles.warnText}>{row.duplicateReason}</CoordinatorIconLabel>
                       </View>
                     ) : null}
 
                     {row.warnings.map((w, idx) => (
                       <View key={`w-${idx}`} style={styles.warnBox}>
-                        <Text style={styles.warnText}>ℹ️ {w}</Text>
+                        <CoordinatorIconLabel icon="info" style={styles.warnText}>{w}</CoordinatorIconLabel>
                       </View>
                     ))}
 
@@ -551,8 +559,8 @@ const useStyles = createThemedStyles((colors) => ({
   cardTitle: { ...typography.sectionTitle, color: colors.text },
   cardDesc: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   buttonGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  csvFileButton: { flexGrow: 1, flexBasis: 140 },
   outlineBtn: {
-    flex: 1,
     minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -564,7 +572,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   outlineBtnText: { color: colors.primary, fontWeight: '700', fontSize: 13, textAlign: 'center' },
   primaryBtn: {
-    flex: 1,
     minHeight: dimensions.touchTarget,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
@@ -575,6 +582,8 @@ const useStyles = createThemedStyles((colors) => ({
   primaryBtnText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13, textAlign: 'center' },
   secondaryActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   pillBtn: {
+    minHeight: dimensions.touchTarget,
+    justifyContent: 'center',
     paddingHorizontal: spacing.sm + 4,
     paddingVertical: spacing.xs + 3,
     borderRadius: radius.full,
@@ -608,17 +617,17 @@ const useStyles = createThemedStyles((colors) => ({
   statDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   statDangerText: { fontSize: 12, fontWeight: '700', color: colors.dangerText },
   bulkActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  miniBtn: {
-    flex: 1,
+  bulkActionButton: {
+    flexGrow: 1,
+    flexBasis: 140,
     minHeight: dimensions.touchTarget,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.background,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  miniBtnText: { fontSize: 12, fontWeight: '700', color: colors.text },
   emptyStageCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,

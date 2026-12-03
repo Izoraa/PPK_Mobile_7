@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   deleteLaboratory,
   subscribeLaboratories,
@@ -173,11 +174,11 @@ export default function CoordinatorLaboratoriesScreen() {
                 </View>
 
                 <View style={styles.geoStrip}>
-                  <Text style={styles.geoText}>
+                  <CoordinatorIconLabel icon="location" style={styles.geoText}>
                     {hasCoords
-                      ? `📍 ${item.latitude!.toFixed(6)}, ${item.longitude!.toFixed(6)}`
-                      : '📍 Koordinat belum diatur'}
-                  </Text>
+                      ? `${item.latitude!.toFixed(6)}, ${item.longitude!.toFixed(6)}`
+                      : 'Koordinat belum diatur'}
+                  </CoordinatorIconLabel>
                   <Text style={styles.radiusBadge}>
                     {item.radiusMeters ? `Radius ${item.radiusMeters} m` : 'Radius belum diatur'}
                   </Text>

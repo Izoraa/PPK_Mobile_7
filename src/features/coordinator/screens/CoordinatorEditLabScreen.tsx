@@ -16,6 +16,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, GeoPoint, getDoc } from 'firebase/firestore';
 
 import { AsyncState } from '@/components/common/AsyncState';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import { updateLaboratory } from '@/features/coordinator/coordinatorService';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { radius, spacing, typography, dimensions } from '@/theme';
@@ -222,7 +223,7 @@ export default function CoordinatorEditLabScreen() {
                 {locating ? (
                   <ActivityIndicator size="small" color={colors.primary} />
                 ) : (
-                  <Text style={styles.gpsButtonText}>📍 Gunakan Lokasi Sekarang</Text>
+                  <CoordinatorIconLabel icon="location" style={styles.gpsButtonText}>Gunakan Lokasi Sekarang</CoordinatorIconLabel>
                 )}
               </TouchableOpacity>
             </View>

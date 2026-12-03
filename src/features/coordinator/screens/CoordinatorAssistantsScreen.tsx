@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   approveAssistant,
   rejectAssistant,
@@ -102,34 +103,34 @@ export default function CoordinatorAssistantsScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <View style={styles.headerTitleContainer}>
-            <Text accessibilityRole="header" style={styles.title}>Manajemen Asprak</Text>
-            <Text style={styles.subtitle}>
-              Verifikasi pendaftaran Asprak dan atur penugasan kelas
-            </Text>
-          </View>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={styles.headerPillBtn}
-              onPress={() => router.push('/(coordinator)/bulk-assistants' as any)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.headerPillText}>📥 Bulk Asprak</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.headerPillBtn, styles.headerPillGold]}
-              onPress={() =>
-                router.push({
-                  pathname: '/(coordinator)/transfer' as any,
-                  params: { tab: 'staff' },
-                })
-              }
-              activeOpacity={0.8}
-            >
-              <Text style={styles.headerPillGoldText}>⇄ Rotasi</Text>
-            </TouchableOpacity>
-          </View>
+        <View>
+          <Text accessibilityRole="header" style={styles.title}>Manajemen Asprak</Text>
+          <Text style={styles.subtitle}>
+            Verifikasi pendaftaran Asprak dan atur penugasan kelas
+          </Text>
+        </View>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.headerPillBtn}
+            onPress={() => router.push('/(coordinator)/bulk-assistants' as any)}
+            activeOpacity={0.8}
+          >
+            <CoordinatorIconLabel icon="upload" style={styles.headerPillText}>Impor Asprak (CSV)</CoordinatorIconLabel>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.headerPillBtn, styles.headerPillGold]}
+            onPress={() =>
+              router.push({
+                pathname: '/(coordinator)/transfer' as any,
+                params: { tab: 'staff' },
+              })
+            }
+            activeOpacity={0.8}
+          >
+            <CoordinatorIconLabel icon="transfer" style={styles.headerPillGoldText}>Rotasi Asprak</CoordinatorIconLabel>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.tabContainer}>
@@ -174,7 +175,7 @@ export default function CoordinatorAssistantsScreen() {
         emptyMessage={
           activeTab === 'pending'
             ? 'Permohonan akun baru yang mendaftar sebagai Asprak akan muncul di sini.'
-            : 'Asprak yang telah disetujui dapat ditugaskan ke kelas melalui Bulk Asprak atau Rotasi.'
+            : 'Asprak yang telah disetujui dapat ditugaskan ke kelas melalui Impor Asprak atau Rotasi Asprak.'
         }
       >
         <FlatList
@@ -209,7 +210,7 @@ export default function CoordinatorAssistantsScreen() {
                       {isProcessing ? (
                         <ActivityIndicator color="#FFFFFF" size="small" />
                       ) : (
-                        <Text style={styles.approveBtnText}>✓ Setujui (ACC)</Text>
+                        <CoordinatorIconLabel icon="approve" style={styles.approveBtnText}>Setujui (ACC)</CoordinatorIconLabel>
                       )}
                     </TouchableOpacity>
 
@@ -225,7 +226,7 @@ export default function CoordinatorAssistantsScreen() {
                 ) : (
                   <View style={styles.activeTagRow}>
                     <View style={styles.activeTag}>
-                      <Text style={styles.activeTagText}>✓ Asprak Terdaftar</Text>
+                      <CoordinatorIconLabel icon="approve" style={styles.activeTagText}>Asprak Terdaftar</CoordinatorIconLabel>
                     </View>
                   </View>
                 )}
@@ -273,18 +274,12 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.border,
     gap: spacing.sm,
   },
-  headerTop: {
-    flexWrap: 'wrap',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  headerTitleContainer: { flex: 1, flexBasis: 160 },
   title: { ...typography.screenTitle, color: colors.text, letterSpacing: -0.3 },
   subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, flexShrink: 0 },
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   headerPillBtn: {
+    flexGrow: 1,
+    flexBasis: 144,
     minHeight: dimensions.touchTarget,
     justifyContent: 'center',
     backgroundColor: colors.primaryLight,
@@ -294,12 +289,12 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: spacing.xs + 3,
     borderRadius: radius.md,
   },
-  headerPillText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  headerPillText: { ...typography.control, color: colors.primary },
   headerPillGold: {
     backgroundColor: colors.accentLight,
     borderColor: colors.accent,
   },
-  headerPillGoldText: { fontSize: 12, fontWeight: '700', color: colors.warningText },
+  headerPillGoldText: { ...typography.control, color: colors.warningText },
   tabContainer: {
     flexDirection: 'row',
     gap: spacing.sm,

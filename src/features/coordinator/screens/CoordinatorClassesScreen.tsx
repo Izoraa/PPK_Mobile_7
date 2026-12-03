@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
-  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
@@ -13,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   archiveClassByCoordinator,
   subscribeActiveAssistants,
@@ -149,7 +149,7 @@ export default function CoordinatorClassesScreen() {
           <View style={styles.headerTitleContainer}>
             <Text accessibilityRole="header" style={styles.title}>Manajemen Kelas</Text>
             <Text style={styles.subtitle}>
-              Atur ruang lab default, grace period, nominal denda, bulk insert & pindah kelas
+              Kelola ruang lab, toleransi keterlambatan, dan denda kelas.
             </Text>
           </View>
           <TouchableOpacity
@@ -161,40 +161,41 @@ export default function CoordinatorClassesScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.quickActionRow}
-        >
+        <Text accessibilityRole="header" style={styles.quickActionHeading}>Impor CSV dan pindah lab</Text>
+        <View style={styles.quickActionRow}>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.quickActionBtn}
             onPress={() => router.push('/(coordinator)/bulk-classes' as any)}
             activeOpacity={0.8}
           >
-            <Text style={styles.quickActionText}>📥 Bulk Kelas</Text>
+            <CoordinatorIconLabel icon="class" style={styles.quickActionText}>Impor Kelas</CoordinatorIconLabel>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.quickActionBtn}
             onPress={() => router.push('/(coordinator)/bulk-students' as any)}
             activeOpacity={0.8}
           >
-            <Text style={styles.quickActionText}>👥 Bulk Praktikan</Text>
+            <CoordinatorIconLabel icon="students" style={styles.quickActionText}>Impor Praktikan</CoordinatorIconLabel>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.quickActionBtn}
             onPress={() => router.push('/(coordinator)/bulk-assistants' as any)}
             activeOpacity={0.8}
           >
-            <Text style={styles.quickActionText}>🧑‍🏫 Bulk Asprak</Text>
+            <CoordinatorIconLabel icon="assistant" style={styles.quickActionText}>Impor Asprak</CoordinatorIconLabel>
           </TouchableOpacity>
           <TouchableOpacity
+            accessibilityRole="button"
             style={[styles.quickActionBtn, styles.quickActionGold]}
             onPress={() => router.push('/(coordinator)/transfer' as any)}
             activeOpacity={0.8}
           >
-            <Text style={[styles.quickActionText, styles.quickActionGoldText]}>⇄ Pindah Lab</Text>
+            <CoordinatorIconLabel icon="transfer" style={[styles.quickActionText, styles.quickActionGoldText]}>Pindah Lab</CoordinatorIconLabel>
           </TouchableOpacity>
-        </ScrollView>
+        </View>
 
         <TextInput
           style={styles.searchInput}
@@ -219,7 +220,7 @@ export default function CoordinatorClassesScreen() {
         emptyMessage={
           searchQuery.trim()
             ? 'Coba ubah kata kunci pencarian Anda.'
-            : 'Tambahkan kelas secara satuan atau melalui Bulk Kelas CSV.'
+            : 'Tambahkan kelas secara satuan atau gunakan Impor Kelas.'
         }
       >
         <FlatList
@@ -251,29 +252,30 @@ export default function CoordinatorClassesScreen() {
                 <Text style={styles.className}>{item.name}</Text>
 
                 <View style={styles.metaGrid}>
-                  <Text style={styles.metaLine}>
-                    🏢 Ruang Lab:{' '}
+                  <CoordinatorIconLabel icon="lab" style={styles.metaLine}>
+                    Ruang Lab:{' '}
                     {lab ? `${lab.geotagId ? `${lab.geotagId} · ` : ''}${lab.name}` : 'Belum ditautkan'}
-                  </Text>
-                  <Text style={styles.metaLine}>👨‍🏫 Asprak: {assistantName}</Text>
-                  {aslabName ? <Text style={styles.metaLine}>🛡️ Aslab: {aslabName}</Text> : null}
+                  </CoordinatorIconLabel>
+                  <CoordinatorIconLabel icon="assistant" style={styles.metaLine}>Asprak: {assistantName}</CoordinatorIconLabel>
+                  {aslabName ? <CoordinatorIconLabel icon="staff" style={styles.metaLine}>Aslab: {aslabName}</CoordinatorIconLabel> : null}
                 </View>
 
                 <View style={styles.policyRow}>
                   <View style={styles.policyChip}>
-                    <Text style={styles.policyChipText}>
-                      ⏱ Toleransi {item.gracePeriodMinutes} mnt
-                    </Text>
+                    <CoordinatorIconLabel icon="time" style={styles.policyChipText}>
+                      Toleransi {item.gracePeriodMinutes} mnt
+                    </CoordinatorIconLabel>
                   </View>
                   <View style={[styles.policyChip, item.fineAmount <= 0 && styles.policyChipWarn]}>
-                    <Text
+                    <CoordinatorIconLabel
+                      icon="fine"
                       style={[
                         styles.policyChipText,
                         item.fineAmount <= 0 && styles.policyChipWarnText,
                       ]}
                     >
-                      💰 Denda {item.fineAmount > 0 ? formatRupiah(item.fineAmount) : 'Belum diatur'}
-                    </Text>
+                      Denda {item.fineAmount > 0 ? formatRupiah(item.fineAmount) : 'Belum diatur'}
+                    </CoordinatorIconLabel>
                   </View>
                 </View>
 
@@ -361,8 +363,11 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
   },
   addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
-  quickActionRow: { gap: spacing.xs, paddingVertical: 2 },
+  quickActionHeading: { ...typography.control, color: colors.text },
+  quickActionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   quickActionBtn: {
+    flexGrow: 1,
+    flexBasis: 144,
     minHeight: dimensions.touchTarget,
     justifyContent: 'center',
     backgroundColor: colors.primaryLight,
@@ -372,7 +377,7 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: spacing.xs + 3,
     borderRadius: radius.md,
   },
-  quickActionText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  quickActionText: { ...typography.control, color: colors.primary },
   quickActionGold: {
     backgroundColor: colors.accentLight,
     borderColor: colors.accent,
