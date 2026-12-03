@@ -108,7 +108,7 @@ export default function BulkStudentsScreen() {
     setRows((prev) =>
       revalidateStudentRows(
         prev.map((row) =>
-          row.rowKey === rowKey && !row.isDuplicate
+          row.rowKey === rowKey && !row.isDuplicate && row.decision === 'accepted'
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: 'idle' }
             : row,
         ),
@@ -193,14 +193,14 @@ export default function BulkStudentsScreen() {
           </Dropdown>
         </View>
       }
-      renderRowFields={(row) => (
+      renderRowFields={(row, fieldsDisabled) => (
         <View style={styles.rowFields}>
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>
               Kelas Tujuan {row.data.resolvedClassLabel ? `(${row.data.resolvedClassLabel})` : ''}
             </Text>
             <Dropdown
-              enabled={!row.isDuplicate}
+              enabled={!fieldsDisabled}
               label="Kelas tujuan"
               selectedValue={row.data.resolvedClassId ?? ''}
               onValueChange={(val) => updateRowData(row.rowKey, { classInput: String(val) })}
@@ -215,7 +215,7 @@ export default function BulkStudentsScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Praktikan Terdaftar</Text>
             <Dropdown
-              enabled={!row.isDuplicate}
+              enabled={!fieldsDisabled}
               label="Praktikan terdaftar"
               selectedValue={row.data.resolvedStudentId ?? ''}
               onValueChange={(val) => {
@@ -246,9 +246,9 @@ export default function BulkStudentsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>NIM Praktikan</Text>
               <TextInput
-                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-                editable={!row.isDuplicate}
-                accessibilityState={{ disabled: row.isDuplicate }}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="240601..."
                 placeholderTextColor={colors.textMuted}
                 value={row.data.studentNumber}
@@ -258,9 +258,9 @@ export default function BulkStudentsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Email Praktikan</Text>
               <TextInput
-                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-                editable={!row.isDuplicate}
-                accessibilityState={{ disabled: row.isDuplicate }}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="mhs@..."
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -273,9 +273,9 @@ export default function BulkStudentsScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>UID Praktikan (Opsional bila NIM/Email terisi)</Text>
             <TextInput
-              style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-              editable={!row.isDuplicate}
-              accessibilityState={{ disabled: row.isDuplicate }}
+              style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+              editable={!fieldsDisabled}
+              accessibilityState={{ disabled: fieldsDisabled }}
               placeholder="Firebase Auth UID"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"

@@ -48,7 +48,7 @@ interface Props<TData> {
   onRemoveRow: (rowKey: string) => void;
   onCommit: () => Promise<BulkCommitSummary | null>;
   configSection?: ReactNode;
-  renderRowFields: (row: BulkStagedRow<TData>) => ReactNode;
+  renderRowFields: (row: BulkStagedRow<TData>, fieldsDisabled: boolean) => ReactNode;
   rowLabel: (row: BulkStagedRow<TData>) => string;
 }
 
@@ -349,9 +349,9 @@ export function BulkStagingLayout<TData>({
                 const isAccepted = !isDuplicate && row.decision === 'accepted';
                 const hasErrors = row.errors.length > 0;
                 const badge = isDuplicate
-                  ? { label: 'Duplikat', style: styles.badgeDenied, text: styles.badgeTextDenied }
+                  ? { label: 'Duplikat', style: styles.badgeDuplicate, text: styles.badgeTextDuplicate }
                   : isDenied
-                    ? { label: 'Ditolak', style: styles.badgeDenied, text: styles.badgeTextDenied }
+                    ? { label: 'Ditandai untuk ditolak', style: styles.badgeDanger, text: styles.badgeTextDanger }
                     : hasErrors
                       ? { label: 'Perlu Dilengkapi', style: styles.badgeDanger, text: styles.badgeTextDanger }
                       : { label: 'Diterima & Valid', style: styles.badgeSuccess, text: styles.badgeTextSuccess };
@@ -361,8 +361,7 @@ export function BulkStagingLayout<TData>({
                     key={row.rowKey}
                     style={[
                       styles.rowCard,
-                      isDuplicate && styles.rowCardDuplicate,
-                      isDenied && styles.rowCardDenied,
+                      !isAccepted && styles.rowCardReadOnly,
                       isAccepted && hasErrors && styles.rowCardAttention,
                     ]}
                   >
@@ -432,7 +431,7 @@ export function BulkStagingLayout<TData>({
                     </View>
 
                     {/* Editable Fields */}
-                    <View style={styles.fieldsWrap}>{renderRowFields(row)}</View>
+                    <View style={styles.fieldsWrap}>{renderRowFields(row, !isAccepted)}</View>
 
                     {/* Warnings & Validation Errors */}
                     {row.isDuplicate && row.duplicateReason ? (
@@ -651,11 +650,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderColor: colors.border,
     gap: spacing.sm,
   },
-  rowCardDenied: {
-    opacity: 0.7,
-    backgroundColor: colors.neutralBg,
-  },
-  rowCardDuplicate: { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
+  rowCardReadOnly: { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
   duplicateControl: { backgroundColor: colors.disabledBg, borderColor: colors.neutralBorder },
   duplicateNoticeText: { fontSize: 12, color: colors.disabledText },
   rowCardAttention: {
@@ -666,6 +661,7 @@ const useStyles = createThemedStyles((colors) => ({
   rowNumber: { fontSize: 11, fontWeight: '700', color: colors.textMuted },
   rowPreviewTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   rowBadge: {
+    flexShrink: 1,
     paddingHorizontal: spacing.sm,
     paddingVertical: 3,
     borderRadius: radius.full,
@@ -673,8 +669,8 @@ const useStyles = createThemedStyles((colors) => ({
   },
   badgeSuccess: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
   badgeTextSuccess: { color: colors.successText },
-  badgeDenied: { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
-  badgeTextDenied: { color: colors.neutralText },
+  badgeDuplicate: { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
+  badgeTextDuplicate: { color: colors.neutralText },
   badgeDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   badgeTextDanger: { color: colors.dangerText },
   rowBadgeText: { fontSize: 11, fontWeight: '700' },

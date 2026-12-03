@@ -123,7 +123,7 @@ export default function BulkClassesScreen() {
     setRows((prev) =>
       revalidateClassRows(
         prev.map((row) =>
-          row.rowKey === rowKey && !row.isDuplicate
+          row.rowKey === rowKey && !row.isDuplicate && row.decision === "accepted"
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
             : row,
         ),
@@ -135,25 +135,29 @@ export default function BulkClassesScreen() {
   const handleApplyDefaultsToBlank = () => {
     setRows((prev) =>
       revalidateClassRows(
-        prev.map((row) => row.isDuplicate ? row : ({
-          ...row,
-          data: {
-            ...row.data,
-            course: row.data.course.trim()
-              ? row.data.course
-              : defaultCourse.trim(),
-            labInput: row.data.labInput.trim()
-              ? row.data.labInput
-              : defaultLabId,
-            gracePeriodMinutes: row.data.gracePeriodMinutes.trim()
-              ? row.data.gracePeriodMinutes
-              : defaultGracePeriodMinutes,
-            fineAmount: row.data.fineAmount.trim()
-              ? row.data.fineAmount
-              : defaultFineAmount,
-          },
-          commitStatus: "idle",
-        })),
+        prev.map((row) => {
+          if (row.isDuplicate || row.decision === "denied") return row;
+
+          return {
+            ...row,
+            data: {
+              ...row.data,
+              course: row.data.course.trim()
+                ? row.data.course
+                : defaultCourse.trim(),
+              labInput: row.data.labInput.trim()
+                ? row.data.labInput
+                : defaultLabId,
+              gracePeriodMinutes: row.data.gracePeriodMinutes.trim()
+                ? row.data.gracePeriodMinutes
+                : defaultGracePeriodMinutes,
+              fineAmount: row.data.fineAmount.trim()
+                ? row.data.fineAmount
+                : defaultFineAmount,
+            },
+            commitStatus: "idle",
+          };
+        }),
         refs,
       ),
     );
@@ -309,14 +313,14 @@ export default function BulkClassesScreen() {
           ) : null}
         </View>
       }
-      renderRowFields={(row) => (
+      renderRowFields={(row, fieldsDisabled) => (
         <View style={styles.rowFields}>
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Mata Kuliah</Text>
             <TextInput
-              style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-              editable={!row.isDuplicate}
-              accessibilityState={{ disabled: row.isDuplicate }}
+              style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+              editable={!fieldsDisabled}
+              accessibilityState={{ disabled: fieldsDisabled }}
               placeholder="Mata Kuliah"
               placeholderTextColor={colors.textMuted}
               value={row.data.course}
@@ -328,9 +332,9 @@ export default function BulkClassesScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Nama Kelas</Text>
               <TextInput
-                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-                editable={!row.isDuplicate}
-                accessibilityState={{ disabled: row.isDuplicate }}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="Kelas A"
                 placeholderTextColor={colors.textMuted}
                 value={row.data.name}
@@ -340,9 +344,9 @@ export default function BulkClassesScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Kode Kelas</Text>
               <TextInput
-                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-                editable={!row.isDuplicate}
-                accessibilityState={{ disabled: row.isDuplicate }}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="PPK-A"
                 placeholderTextColor={colors.textMuted}
                 value={row.data.code}
@@ -357,7 +361,7 @@ export default function BulkClassesScreen() {
               {row.data.resolvedLabName ? `(${row.data.resolvedLabName})` : ""}
             </Text>
             <Dropdown
-              enabled={!row.isDuplicate}
+              enabled={!fieldsDisabled}
               label="Ruang laboratorium"
               selectedValue={row.data.resolvedLabId ?? ""}
               onValueChange={(val) =>
@@ -383,7 +387,7 @@ export default function BulkClassesScreen() {
                 : ""}
             </Text>
             <Dropdown
-              enabled={!row.isDuplicate}
+              enabled={!fieldsDisabled}
               label="Asisten Praktikum"
               selectedValue={row.data.resolvedAssistantId ?? ""}
               onValueChange={(val) =>
@@ -405,9 +409,9 @@ export default function BulkClassesScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Toleransi (mnt)</Text>
               <TextInput
-                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-                editable={!row.isDuplicate}
-                accessibilityState={{ disabled: row.isDuplicate }}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 keyboardType="number-pad"
                 value={row.data.gracePeriodMinutes}
                 onChangeText={(val) =>
@@ -418,9 +422,9 @@ export default function BulkClassesScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Denda (Rp)</Text>
               <TextInput
-                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
-                editable={!row.isDuplicate}
-                accessibilityState={{ disabled: row.isDuplicate }}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 keyboardType="number-pad"
                 value={row.data.fineAmount}
                 onChangeText={(val) =>
