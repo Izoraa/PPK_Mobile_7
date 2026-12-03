@@ -155,7 +155,7 @@ export default function CoordinatorDashboard({ fullApplicants = false }: { fullA
       <View style={styles.sessionActions}>
         <TouchableOpacity accessibilityRole="button"
           style={styles.sessionActionButton}
-          onPress={() => router.push('/(tabs)/new-session' as any)}
+          onPress={() => router.push('/(coordinator)/sessions/new')}
           activeOpacity={0.8}
         >
           <Text style={styles.sessionActionText}>+ Tambah Sesi</Text>
@@ -215,7 +215,7 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: radius.md, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
   },
   addButtonText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
-  sessionActions: { ...contentColumn, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingTop: spacing.md },
+  sessionActions: { ...contentColumn, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   sessionActionButton: { minHeight: dimensions.touchTarget, backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   reviewActionButton: { backgroundColor: colors.accent },
   sessionActionText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },

@@ -5,15 +5,27 @@ import CreateClassScreen from '@/app/(assistant)/classes/new';
 import { isAssistantOwner } from '@/features/practicum/assistantAccess';
 import { archiveSession, closeSession, createSession, updateSession, upsertMembership } from '@/features/practicum/practicumService';
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { useApp } from '@/state/AppContext';
 
 const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
 }>('react-dom/server');
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ classId: 'class-1' }),
   Redirect: ({ href }: { href: string }) => {
     const ReactRuntime = jest.requireActual<typeof React>('react');
     return ReactRuntime.createElement('redirect', { href });
+  },
+}));
+
+jest.mock('@/state/AppContext', () => ({ useApp: jest.fn() }));
+
+jest.mock('@/features/practicum/screens/AssistantClassMembersScreen', () => ({
+  __esModule: true,
+  default: ({ classId, assistantId }: { classId: string; assistantId: string }) => {
+    const ReactRuntime = jest.requireActual<typeof React>('react');
+    return ReactRuntime.createElement('class-roster', { 'data-class': classId, 'data-assistant': assistantId });
   },
 }));
 
@@ -61,12 +73,20 @@ const firestore = jest.requireMock<{
 const requestLabCheckInApi = jest.mocked(requestLabCheckInApiModule);
 
 describe('S4-SRS-26 local route restrictions', () => {
-  test('redirects the participant-management route instead of rendering CRUD', () => {
+  test('redirects roster access for roles other than Asprak', () => {
+    jest.mocked(useApp).mockReturnValueOnce({ currentUser: { id: 'student-1', name: 'Praktikan', role: 'student' } } as ReturnType<typeof useApp>);
     const markup = renderToStaticMarkup(React.createElement(ClassMembersScreen));
 
     expect(markup).toContain('href="/"');
-    expect(markup).not.toContain('Peserta');
-    expect(markup).not.toContain('Tambah');
+    expect(markup).not.toContain('class-roster');
+  });
+
+  test('opens the read-only roster with the class and current Asprak', () => {
+    jest.mocked(useApp).mockReturnValueOnce({ currentUser: { id: 'assistant-1', name: 'Asprak', role: 'assistant' } } as ReturnType<typeof useApp>);
+    const markup = renderToStaticMarkup(React.createElement(ClassMembersScreen));
+
+    expect(markup).toContain('data-class="class-1"');
+    expect(markup).toContain('data-assistant="assistant-1"');
   });
 
   test('redirects the create-class route instead of rendering a class form', () => {

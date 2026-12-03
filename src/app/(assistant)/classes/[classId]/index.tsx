@@ -197,6 +197,17 @@ function ClassDetail({ classId, assistantId, role }: { classId: string; assistan
           </View>
         </View>
         <Text style={styles.courseSubtitle}>{classData.course}</Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: '/(assistant)/classes/[classId]/members', params: { classId: classData.id } })}
+          activeOpacity={0.75}
+          style={styles.rosterButton}
+        >
+          <Text style={styles.rosterButtonText}>Daftar Praktikan</Text>
+          <View aria-hidden style={styles.rosterArrowBadge}>
+            <Text style={styles.rosterArrow}>›</Text>
+          </View>
+        </TouchableOpacity>
         {metadata.fromCache ? (
           <Text style={styles.metadataNotice}>Menampilkan data tersimpan; belum terverifikasi dari server.</Text>
         ) : null}
@@ -232,7 +243,7 @@ function ClassDetail({ classId, assistantId, role }: { classId: string; assistan
         ListEmptyComponent={
           <EmptyState
             title="Belum ada sesi"
-            message="Tambahkan sesi praktikum untuk mulai membuka absensi mahasiswa."
+            message="Sesi praktikum akan muncul setelah ditambahkan oleh Korlab."
           />
         }
       />
@@ -298,6 +309,30 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.textMuted,
     marginTop: 2,
   },
+  rosterButton: {
+    alignSelf: 'flex-start',
+    minHeight: dimensions.touchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.primaryLight,
+  },
+  rosterButtonText: { ...typography.control, color: colors.primary, flexShrink: 1 },
+  rosterArrowBadge: {
+    minWidth: 26,
+    minHeight: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+  },
+  rosterArrow: { color: colors.primary, fontSize: 22, lineHeight: 24 },
   metadataNotice: {
     color: colors.textMuted,
     fontSize: 13,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -23,6 +24,7 @@ function formatDateTime(value: string | null | undefined) {
 export default function CoordinatorSessionRequestsScreen() {
   const styles = useStyles();
   const colors = usePalette();
+  const router = useRouter();
   const { currentUser } = useApp();
   const [requests, setRequests] = useState<ScheduleChangeRequest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +78,9 @@ export default function CoordinatorSessionRequestsScreen() {
         contentContainerStyle={styles.content}
         ListHeaderComponent={
           <View style={styles.header}>
+            <Pressable accessibilityRole="button" style={styles.backButton} onPress={() => router.dismissTo('/')}>
+              <Text style={styles.refreshText}>← Kembali ke Beranda</Text>
+            </Pressable>
             <Text accessibilityRole="header" style={styles.title}>Persetujuan Perubahan Jadwal</Text>
             <Text style={styles.subtitle}>Tinjau permintaan Asprak untuk memindahkan waktu atau ruang sesi. Perubahan diterapkan setelah disetujui.</Text>
             <Pressable accessibilityRole="button" style={styles.refreshButton} disabled={saving} onPress={() => {
@@ -145,6 +150,7 @@ const useStyles = createThemedStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { width: '100%', maxWidth: dimensions.contentWidth, alignSelf: 'center', padding: spacing.md, gap: spacing.md, flexGrow: 1 },
   header: { gap: spacing.sm, marginBottom: spacing.sm },
+  backButton: { minHeight: dimensions.touchTarget, alignSelf: 'flex-start', justifyContent: 'center' },
   title: { ...typography.screenTitle, color: colors.text },
   subtitle: { ...typography.body, color: colors.textMuted },
   refreshButton: { minHeight: dimensions.touchTarget, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
