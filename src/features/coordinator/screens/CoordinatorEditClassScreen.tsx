@@ -40,7 +40,6 @@ export default function CoordinatorEditClassScreen() {
   const [labId, setLabId] = useState('');
   const [assistantId, setAssistantId] = useState('');
   const [aslabId, setAslabId] = useState('');
-  const [timeZone, setTimeZone] = useState('Asia/Jakarta');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('');
   const [fineAmount, setFineAmount] = useState('');
   const [isArchived, setIsArchived] = useState(false);
@@ -98,7 +97,6 @@ export default function CoordinatorEditClassScreen() {
         setLabId(typeof d.labId === 'string' ? d.labId : '');
         setAssistantId(d.assistantId ?? '');
         setAslabId(typeof d.aslabId === 'string' ? d.aslabId : '');
-        setTimeZone(d.timeZone ?? 'Asia/Jakarta');
         setGracePeriodMinutes(String(d.gracePeriodMinutes ?? '15'));
         setFineAmount(String(d.fineAmount ?? ''));
         setIsArchived(Boolean(d.isArchived));
@@ -151,7 +149,6 @@ export default function CoordinatorEditClassScreen() {
       labId,
       assistantId,
       aslabId: aslabId || null,
-      timeZone,
       isArchived,
       gracePeriodMinutes: Number(gracePeriodMinutes.trim() || NaN),
       fineAmount: Number(fineAmount.trim() || NaN),

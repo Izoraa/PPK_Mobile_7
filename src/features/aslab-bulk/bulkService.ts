@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 
 import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 import type {
   CoordinatorClassDoc,
   CoordinatorUserItem,
@@ -191,7 +192,6 @@ export function buildClassRowsFromCsv(
     const fineAmount =
       pickCell(raw, ['fine_amount', 'fineamount', 'fine', 'denda']) ||
       (refs.defaultFineAmount ?? '10000');
-    const timeZone = pickCell(raw, ['time_zone', 'timezone', 'zona_waktu']) || 'Asia/Jakarta';
 
     return {
       rowKey: `cls-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -210,7 +210,6 @@ export function buildClassRowsFromCsv(
         resolvedAssistantName: null,
         gracePeriodMinutes,
         fineAmount,
-        timeZone,
       },
       errors: [],
       warnings: [],
@@ -243,7 +242,6 @@ export function createEmptyClassStageRow(
       resolvedAssistantName: null,
       gracePeriodMinutes: refs.defaultGracePeriodMinutes ?? '15',
       fineAmount: refs.defaultFineAmount ?? '10000',
-      timeZone: 'Asia/Jakarta',
     },
     errors: [],
     warnings: [],
@@ -428,7 +426,7 @@ export async function commitBulkClasses(
           labId: row.data.resolvedLabId,
           gracePeriodMinutes: Number(row.data.gracePeriodMinutes.trim()),
           fineAmount: Number(row.data.fineAmount.trim()),
-          timeZone: row.data.timeZone.trim() || 'Asia/Jakarta',
+          timeZone: APP_TIME_ZONE,
           assistantId: row.data.resolvedAssistantId,
           isArchived: false,
           createdAt: serverTimestamp(),

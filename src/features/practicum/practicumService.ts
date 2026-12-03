@@ -21,6 +21,7 @@ import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
 import { timestampToDate } from '@/utils/format';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 import type {
   ClassDoc,
   CreateSessionInput,
@@ -37,7 +38,7 @@ function toClassDoc(id: string, data: Record<string, any>): ClassDoc {
     name: data.name ?? '',
     code: data.code ?? '',
     course: data.course ?? '',
-    timeZone: data.timeZone ?? 'Asia/Jakarta',
+    timeZone: data.timeZone ?? APP_TIME_ZONE,
     assistantId: data.assistantId ?? '',
     isArchived: Boolean(data.isArchived),
     createdAt: data.createdAt ?? null,
@@ -69,7 +70,7 @@ export function toSessionDoc(id: string, data: DocumentData): SessionDoc {
       : {}),
     startsAt: toSessionTimestamp(data.startsAt),
     endsAt: toSessionTimestamp(data.endsAt),
-    timeZone: data.timeZone ?? 'Asia/Jakarta',
+    timeZone: data.timeZone ?? APP_TIME_ZONE,
     status: data.status ?? 'not_open',
     isArchived: Boolean(data.isArchived),
     openedAt: toSessionTimestamp(data.openedAt),
@@ -351,10 +352,9 @@ export async function createSession(input: CreateSessionInput | RoomOnlySessionI
 
   const classId = input.classId.trim();
   const title = input.title.trim();
-  const timeZone = (input.timeZone ?? 'Asia/Jakarta').trim();
 
-  if (!classId || !title || !timeZone) {
-    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Judul, kelas, dan zona waktu wajib diisi.', retryable: false } };
+  if (!classId || !title) {
+    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Judul dan kelas wajib diisi.', retryable: false } };
   }
   if (!('labId' in input)) return rejectRoomOnlySession(classId, user);
   const labId = input.labId.trim();
@@ -376,7 +376,7 @@ export async function createSession(input: CreateSessionInput | RoomOnlySessionI
       classId,
       labId,
       title,
-      timeZone,
+      timeZone: APP_TIME_ZONE,
       startsAt: new Date(startTime).toISOString(),
       endsAt: new Date(endTime).toISOString(),
     };
@@ -501,7 +501,6 @@ export async function updateSession(sessionId: string, input: UpdateSessionInput
   const patch: Partial<Record<keyof UpdateSessionInput, string>> = {};
   if (input.title !== undefined) patch.title = input.title.trim();
   if (input.labId !== undefined) patch.labId = input.labId.trim();
-  if (input.timeZone !== undefined) patch.timeZone = input.timeZone.trim();
   if (input.startsAt !== undefined) patch.startsAt = input.startsAt.toISOString();
   if (input.endsAt !== undefined) patch.endsAt = input.endsAt.toISOString();
 

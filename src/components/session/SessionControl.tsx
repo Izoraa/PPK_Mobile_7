@@ -14,6 +14,7 @@ import {
   getSessionControlState,
   type SessionListenerStatus,
 } from './sessionControlState';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export interface SessionControlProps {
   sessionId: string;
@@ -71,6 +72,7 @@ export function SessionControl({
   const { listenerReady, canOpen } = controlState;
   const hasSchedule = Boolean(session.startsAt && session.endsAt);
   const scheduledStart = session.startsAt?.toDate().toLocaleString('id-ID', {
+    timeZone: APP_TIME_ZONE,
     weekday: 'long',
     day: 'numeric',
     month: 'short',
@@ -81,6 +83,7 @@ export function SessionControl({
     ? `Sesi hanya bisa dibuka setelah melewati atau sama dengan jam mulai (${scheduledStart}).`
     : 'Jadwal belum tersedia. Periksa jadwal sesi sebelum membuka sesi.';
   const openedTime = session.openedAt?.toDate().toLocaleTimeString('id-ID', {
+    timeZone: APP_TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
   });

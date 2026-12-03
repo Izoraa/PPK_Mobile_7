@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 
 import { getFirebaseFirestore } from '@/lib/firebase/client';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 import type { Result as PracticumResult, StudentUserItem } from '@/features/practicum';
 import {
   isFineAmount,
@@ -549,7 +550,7 @@ export function subscribeAllClasses(
           name: data.name ?? '',
           code: data.code ?? '',
           course: data.course ?? '',
-          timeZone: data.timeZone ?? 'Asia/Jakarta',
+          timeZone: data.timeZone ?? APP_TIME_ZONE,
           assistantId: data.assistantId ?? '',
           labId: typeof data.labId === 'string' ? data.labId : '',
           gracePeriodMinutes:
@@ -583,7 +584,6 @@ export async function createClassByCoordinator(
   const course = input.course.trim();
   const assistantId = input.assistantId.trim();
   const labId = input.labId.trim();
-  const timeZone = (input.timeZone ?? 'Asia/Jakarta').trim() || 'Asia/Jakarta';
 
   if (!name || !code || !course || !assistantId || !labId) {
     return {
@@ -606,7 +606,7 @@ export async function createClassByCoordinator(
       course,
       labId,
       ...policy,
-      timeZone,
+      timeZone: APP_TIME_ZONE,
       assistantId,
       isArchived: false,
       createdAt: serverTimestamp(),
@@ -654,7 +654,6 @@ export async function updateClassByCoordinator(
     if (input.name !== undefined) updateData.name = input.name.trim();
     if (input.code !== undefined) updateData.code = input.code.trim();
     if (input.course !== undefined) updateData.course = input.course.trim();
-    if (input.timeZone !== undefined) updateData.timeZone = input.timeZone.trim();
     if (input.assistantId !== undefined) updateData.assistantId = input.assistantId.trim();
     if (input.labId !== undefined) updateData.labId = input.labId.trim();
     if (gracePeriodMinutes !== undefined) updateData.gracePeriodMinutes = gracePeriodMinutes;

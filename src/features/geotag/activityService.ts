@@ -14,6 +14,7 @@ import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { timestampToDate } from '@/utils/format';
 
 import type { GeotagError, GeotagPoint } from './geotagService';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export interface LabSessionActivity {
   id: string;
@@ -82,7 +83,7 @@ function parseSession(
     status: data.status,
     startsAt,
     endsAt,
-    timeZone: typeof data.timeZone === 'string' ? data.timeZone : 'Asia/Jakarta',
+    timeZone: typeof data.timeZone === 'string' ? data.timeZone : APP_TIME_ZONE,
   };
 }
 

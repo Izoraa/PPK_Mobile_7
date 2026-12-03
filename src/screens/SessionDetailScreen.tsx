@@ -24,6 +24,7 @@ import { createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
 import { mapFirestoreReadError } from "../utils/errors";
 import { formatDate, timestampToDate } from "../utils/format";
 import { StudentSessionActions } from "./StudentSessionActions";
+import { APP_TIME_ZONE, formatWibDateInput } from '@/utils/timeZone';
 
 export default function SessionDetailScreen() {
   const styles = useStyles();
@@ -118,8 +119,9 @@ export default function SessionDetailScreen() {
     let endStr = "-";
     const s = timestampToDate(liveSession.startsAt);
     if (s) {
-      dateStr = s.toISOString().split("T")[0];
+      dateStr = formatWibDateInput(s);
       startStr = s.toLocaleTimeString("id-ID", {
+        timeZone: APP_TIME_ZONE,
         hour: "2-digit",
         minute: "2-digit",
       });
@@ -127,6 +129,7 @@ export default function SessionDetailScreen() {
     const e = timestampToDate(liveSession.endsAt);
     if (e) {
       endStr = e.toLocaleTimeString("id-ID", {
+        timeZone: APP_TIME_ZONE,
         hour: "2-digit",
         minute: "2-digit",
       });

@@ -78,7 +78,6 @@ export interface CreateClassByCoordinatorInput extends AttendancePolicy {
   name: string;
   code: string;
   course: string;
-  timeZone?: string;
   assistantId: string;
   labId: string;
   aslabId?: string | null;
@@ -88,7 +87,6 @@ export interface UpdateClassByCoordinatorInput {
   name?: string;
   code?: string;
   course?: string;
-  timeZone?: string;
   assistantId?: string;
   labId?: string;
   gracePeriodMinutes?: number;

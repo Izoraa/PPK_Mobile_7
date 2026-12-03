@@ -29,6 +29,7 @@ import { radius, spacing, typography } from "@/theme";
 import { brandHeaderStyle, createThemedStyles, contentColumn, panelStyle } from "@/theme/styles";
 import type { AppErrorCode } from "@/types";
 import { mapFirestoreReadError } from "@/utils/errors";
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type LoadStatus = "loading" | "ready" | "error";
 type DataMetadata = { fromCache: boolean; hasPendingWrites: boolean };
@@ -38,16 +39,19 @@ function formatSessionSchedule({ startsAt, endsAt }: SessionDoc) {
   const start = startsAt.toDate();
   const end = endsAt.toDate();
   const dateStr = start.toLocaleDateString("id-ID", {
+    timeZone: APP_TIME_ZONE,
     weekday: "short",
     day: "numeric",
     month: "short",
   });
   const startTime = start.toLocaleTimeString("id-ID", {
+    timeZone: APP_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   });
   const endTime = end.toLocaleTimeString("id-ID", {
+    timeZone: APP_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,

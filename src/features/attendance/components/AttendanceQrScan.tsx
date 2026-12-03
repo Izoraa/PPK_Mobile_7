@@ -14,6 +14,7 @@ import {
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
 import { ActionButton } from '@/components/common/ActionButton';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type ScanResult = { kind: 'success'; message: string } | { kind: 'failure'; message: string };
 
@@ -153,7 +154,7 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
       );
       if (controller.signal.aborted) return;
       if (checkIn.ok) {
-        const time = new Date(checkIn.data.checkedInAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        const time = new Date(checkIn.data.checkedInAt).toLocaleTimeString('id-ID', { timeZone: APP_TIME_ZONE, hour: '2-digit', minute: '2-digit' });
         const message = 'Presensi berhasil tercatat pada ' + time + '.';
         if (expectedSessionId) setCompletedMessage(message);
         setResult({ kind: 'success', message });

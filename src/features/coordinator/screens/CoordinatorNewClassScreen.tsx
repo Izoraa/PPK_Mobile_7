@@ -34,7 +34,6 @@ export default function CoordinatorNewClassScreen() {
   const [labId, setLabId] = useState('');
   const [assistantId, setAssistantId] = useState('');
   const [aslabId, setAslabId] = useState('');
-  const [timeZone] = useState('Asia/Jakarta');
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState('15');
   const [fineAmount, setFineAmount] = useState('10000');
 
@@ -100,7 +99,6 @@ export default function CoordinatorNewClassScreen() {
       code: trimmedCode,
       course: trimmedCourse,
       labId,
-      timeZone,
       assistantId,
       aslabId: aslabId || null,
       gracePeriodMinutes: Number(gracePeriodMinutes.trim() || NaN),
@@ -269,15 +267,6 @@ export default function CoordinatorNewClassScreen() {
             </Dropdown>
           </View>
 
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Zona Waktu</Text>
-            <TextInput
-              style={[styles.input, styles.disabledInput]}
-              value={timeZone}
-              editable={false}
-            />
-          </View>
-
           <TouchableOpacity
             style={[styles.submitButton, submitting && styles.disabledButton]}
             onPress={handleSubmit}
@@ -319,7 +308,6 @@ const useStyles = createThemedStyles((colors) => ({
   halfCol: { flex: 1 },
   label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: spacing.xs },
   input: fieldStyle(colors),
-  disabledInput: { backgroundColor: colors.neutralBg, color: colors.textMuted },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   loadingText: { fontSize: 14, color: colors.textMuted },
   hintWarning: { fontSize: 12, color: colors.warningText, marginTop: 4 },

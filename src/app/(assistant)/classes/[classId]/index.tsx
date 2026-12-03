@@ -25,6 +25,7 @@ import { useApp } from '@/state/AppContext';
 import type { AppErrorCode } from '@/types';
 import { mapFirestoreReadError } from '@/utils/errors';
 import { formatSessionDateTime } from '@/utils/format';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export default function AssistantClassDetailScreen() {
   const styles = useStyles();
@@ -79,7 +80,7 @@ export default function AssistantClassDetailScreen() {
             name: d.name ?? '',
             code: d.code ?? '',
             course: d.course ?? '',
-            timeZone: d.timeZone ?? 'Asia/Jakarta',
+            timeZone: d.timeZone ?? APP_TIME_ZONE,
             assistantId: d.assistantId ?? '',
             isArchived: Boolean(d.isArchived),
             createdAt: d.createdAt ?? null,

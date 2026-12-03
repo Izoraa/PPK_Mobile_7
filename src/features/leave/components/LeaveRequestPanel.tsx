@@ -12,6 +12,7 @@ import { subscribeMyLeave } from '../leaveSubscriptions';
 import type { LeaveRequestRecord } from '../types';
 import { LeaveRequestForm } from './LeaveRequestForm';
 import { submitLeave } from '../leaveService';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type Props = {
   sessionId: string;
@@ -31,6 +32,7 @@ function decisionLabel(status: LeaveRequestRecord['status']): string {
 function formatTimestamp(timestamp: LeaveRequestRecord['createdAt']): string {
   return timestamp
     ? timestamp.toDate().toLocaleString('id-ID', {
+      timeZone: APP_TIME_ZONE,
       day: 'numeric',
       month: 'short',
       year: 'numeric',

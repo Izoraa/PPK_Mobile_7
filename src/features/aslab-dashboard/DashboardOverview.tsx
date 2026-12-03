@@ -26,6 +26,7 @@ import {
 import { SessionParticipationSummaryCard } from './SessionParticipationSummaryCard';
 import { FinanceSummaryCard } from './FinanceSummaryCard';
 import type { DashboardPeriod, DashboardSession } from './types';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 const PERIODS: { value: DashboardPeriod; label: string }[] = [
   { value: 'day', label: 'Hari Ini' },
@@ -38,7 +39,7 @@ function formatSchedule(value: unknown) {
   const date = timestampToDate(value);
   if (!date) return 'Waktu belum tersedia';
   return new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
+    timeZone: APP_TIME_ZONE,
     weekday: 'short',
     day: 'numeric',
     month: 'short',

@@ -19,6 +19,7 @@ import type { LeaveListenerError, LeaveRequestRecord } from '../types';
 
 import { AiSentimentBadge } from '../components/AiSentimentBadge';
 import { analyzeLocalSentiment } from '../sentiment/localSentiment';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type ViewState = {
   status: 'loading' | 'ready' | 'error';
@@ -55,7 +56,7 @@ function aiLabel(status: LeaveRequestRecord['ai']['status']): string {
 
 function formatTimestamp(timestamp: LeaveRequestRecord['reviewedAt']): string | null {
   return timestamp
-    ? timestamp.toDate().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+    ? timestamp.toDate().toLocaleString('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' })
     : null;
 }
 
@@ -168,7 +169,7 @@ export default function LeaveDetailScreen() {
               </View>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Waktu Mulai:</Text>
-                <Text style={styles.infoValue}>{sessionContext.startsAt?.toLocaleString('id-ID') ?? 'Tanggal tidak tersedia'}</Text>
+                <Text style={styles.infoValue}>{sessionContext.startsAt?.toLocaleString('id-ID', { timeZone: APP_TIME_ZONE }) ?? 'Tanggal tidak tersedia'}</Text>
               </View>
 
               {request.status === 'approved' ? (

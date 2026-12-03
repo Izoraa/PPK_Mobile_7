@@ -29,6 +29,7 @@ import type {
   DashboardSource,
   JakartaPeriodBounds,
 } from './types';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 const EMPTY_SNAPSHOT: DashboardSnapshot = {
   laboratories: [],
@@ -354,7 +355,7 @@ export function filterFinanceRecordsByPeriod<T extends { createdAt: unknown }>(r
 
 function jakartaParts(date: Date) {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Jakarta',
+    timeZone: APP_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

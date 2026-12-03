@@ -16,6 +16,7 @@ import {
 } from '@/features/geotag';
 import { radius, shadows, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 const LOCAL_MAP_URI = 'file:///android_asset/labcheckin-map/index.html';
 const MAP_USER_AGENT = 'LabCheckInMobile/1.0 (Android; educational app)';
@@ -40,9 +41,9 @@ const mapWebViewProps = {
   mixedContentMode: 'never' as const,
 };
 
-function formatSessionTime(date: Date, timeZone: string): string {
+function formatSessionTime(date: Date): string {
   return date.toLocaleString('id-ID', {
-    timeZone,
+    timeZone: APP_TIME_ZONE,
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -81,7 +82,7 @@ function ActivityItem({ title, session }: { title: string; session: LabSessionAc
         {session.className}{session.classCode ? ` · ${session.classCode}` : ''}
       </Text>
       <Text style={styles.mutedText}>
-        {formatSessionTime(session.startsAt, session.timeZone)}–{formatSessionTime(session.endsAt, session.timeZone)}
+        {formatSessionTime(session.startsAt)}–{formatSessionTime(session.endsAt)}
       </Text>
     </View>
   );

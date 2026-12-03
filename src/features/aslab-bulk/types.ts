@@ -37,7 +37,6 @@ export interface BulkClassRowData {
   resolvedAssistantName: string | null;
   gracePeriodMinutes: string;
   fineAmount: string;
-  timeZone: string;
 }
 
 export interface BulkStudentRowData {

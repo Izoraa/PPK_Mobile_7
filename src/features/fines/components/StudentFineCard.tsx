@@ -11,6 +11,7 @@ import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, panelStyle } from '@/theme/styles';
 
 import type { createFineSessionReader, FineSession, StudentFine } from '../studentFinesService';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type Props = {
   fine: StudentFine;
@@ -37,9 +38,9 @@ const fineStatusLabels: Record<StudentFine['status'], string> = {
 
 function formatFineDate(fine: StudentFine, session: FineSession | null): string {
   const sessionDate = session?.startsAt;
-  if (sessionDate) return sessionDate.toLocaleDateString('id-ID', { dateStyle: 'long' });
+  if (sessionDate) return sessionDate.toLocaleDateString('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'long' });
   if (fine.createdAt) {
-    return `Tagihan dibuat ${fine.createdAt.toLocaleDateString('id-ID', { dateStyle: 'long' })}`;
+    return `Tagihan dibuat ${fine.createdAt.toLocaleDateString('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'long' })}`;
   }
   return 'Tanggal tidak tersedia';
 }

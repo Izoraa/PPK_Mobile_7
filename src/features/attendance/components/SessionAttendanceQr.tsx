@@ -10,6 +10,7 @@ import type { AppErrorCode } from "@/types";
 import { getErrorMessage } from "@/utils/errors";
 
 import { requestSessionAttendanceQr } from "../qrService";
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type DisplayState =
   | { status: "idle" }
@@ -139,7 +140,7 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
           <View style={styles.activeBadge}>
             <View style={styles.activeDot} />
             <Text style={styles.activeBadgeText}>
-              Kode aktif hingga {new Date(display.expiresAt).toLocaleTimeString("id-ID")}
+              Kode aktif hingga {new Date(display.expiresAt).toLocaleTimeString("id-ID", { timeZone: APP_TIME_ZONE })}
             </Text>
           </View>
         </View>

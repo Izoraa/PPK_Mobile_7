@@ -78,7 +78,6 @@ export interface CreateSessionInput {
   labId: string;
   startsAt: Date;
   endsAt: Date;
-  timeZone?: string;
 }
 
 export interface UpdateSessionInput {
@@ -86,7 +85,6 @@ export interface UpdateSessionInput {
   labId?: string;
   startsAt?: Date;
   endsAt?: Date;
-  timeZone?: string;
 }
 
 export interface StudentUserItem {
