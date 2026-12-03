@@ -9,7 +9,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   Timestamp,
   updateDoc,
   where,
@@ -21,6 +20,8 @@ import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
 import { timestampToDate } from '@/utils/format';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
+import { activeMembershipFields } from './membershipFields';
 import type {
   ClassDoc,
   CreateSessionInput,
@@ -37,7 +38,7 @@ function toClassDoc(id: string, data: Record<string, any>): ClassDoc {
     name: data.name ?? '',
     code: data.code ?? '',
     course: data.course ?? '',
-    timeZone: data.timeZone ?? 'Asia/Jakarta',
+    timeZone: data.timeZone ?? APP_TIME_ZONE,
     assistantId: data.assistantId ?? '',
     isArchived: Boolean(data.isArchived),
     createdAt: data.createdAt ?? null,
@@ -69,7 +70,7 @@ export function toSessionDoc(id: string, data: DocumentData): SessionDoc {
       : {}),
     startsAt: toSessionTimestamp(data.startsAt),
     endsAt: toSessionTimestamp(data.endsAt),
-    timeZone: data.timeZone ?? 'Asia/Jakarta',
+    timeZone: data.timeZone ?? APP_TIME_ZONE,
     status: data.status ?? 'not_open',
     isArchived: Boolean(data.isArchived),
     openedAt: toSessionTimestamp(data.openedAt),
@@ -187,7 +188,6 @@ export function subscribeClasses(
 
 export async function upsertMembership(input: UpsertMembershipInput): Promise<Result<{ membershipId: string }>> {
   const auth = getFirebaseAuth();
-  const db = getFirebaseFirestore();
   const user = auth.currentUser;
 
   if (!user) {
@@ -198,62 +198,51 @@ export async function upsertMembership(input: UpsertMembershipInput): Promise<Re
   const studentId = input.studentId.trim();
   const isActive = input.isActive ?? true;
 
-  if (!classId || !studentId) {
+  if (!classId || !studentId || classId.includes('/') || studentId.includes('/')) {
     return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Class ID dan Student UID wajib diisi.', retryable: false } };
   }
 
   try {
-    // 1. Verify class existence and assistant ownership
-    const classSnap = await getDoc(doc(db, 'classes', classId));
-    if (!classSnap.exists()) {
-      return { ok: false, error: { code: 'NOT_FOUND', message: 'Kelas tidak ditemukan.', retryable: false } };
-    }
-    const classData = classSnap.data();
-    if (classData.assistantId !== user.uid) {
-      return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya pemilik kelas yang dapat mengelola peserta.', retryable: false } };
-    }
-    if (classData.isArchived) {
-      return { ok: false, error: { code: 'CLASS_ARCHIVED', message: 'Kelas sudah diarsipkan.', retryable: false } };
-    }
-
-    // 2. Verify target student exists and has 'student' role
-    const studentUserSnap = await getDoc(doc(db, 'users', studentId));
-    if (!studentUserSnap.exists()) {
-      return { ok: false, error: { code: 'NOT_FOUND', message: 'Pengguna dengan UID ini tidak ditemukan.', retryable: false } };
-    }
-    const studentUserData = studentUserSnap.data();
-    if (studentUserData.role !== 'student') {
-      return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'UID yang ditambahkan bukan praktikan.', retryable: false } };
-    }
-
-    // 3. Document ID pattern: `${classId}_${studentId}`
+    const db = getFirebaseFirestore();
     const membershipId = `${classId}_${studentId}`;
     const memRef = doc(db, 'memberships', membershipId);
-    const existingSnap = await getDoc(memRef);
+    return await runTransaction<Result<{ membershipId: string }>>(db, async (txn) => {
+      const actor = await txn.get(doc(db, 'users', user.uid));
+      if (actor.data()?.role !== 'coordinator') {
+        return { ok: false, error: { code: 'FORBIDDEN', message: 'Hanya Aslab yang dapat mengelola peserta.', retryable: false } };
+      }
+      const [course, membership] = await Promise.all([
+        txn.get(doc(db, 'classes', classId)), txn.get(memRef),
+      ]);
+      const classData = course.data();
+      if (!classData) {
+        return { ok: false, error: { code: 'NOT_FOUND', message: 'Kelas tidak ditemukan.', retryable: false } };
+      }
+      const existing = membership.data();
+      if (existing && (existing.classId !== classId || existing.studentId !== studentId)) {
+        return { ok: false, error: { code: 'CONFLICT', message: 'ID keanggotaan sudah digunakan oleh kelas atau praktikan lain.', retryable: false } };
+      }
 
-    if (existingSnap.exists()) {
-      await updateDoc(memRef, {
-        isActive,
-        studentName: studentUserData.name ?? '',
-        studentNumber: studentUserData.studentNumber ?? '',
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(memRef, {
-        classId,
-        studentId,
-        assistantId: classData.assistantId,
-        studentName: studentUserData.name ?? '',
-        studentNumber: studentUserData.studentNumber ?? '',
-        isActive,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    return { ok: true, data: { membershipId } };
-  } catch (err: any) {
-    return { ok: false, error: { code: 'NETWORK_ERROR', message: err.message, retryable: true } };
+      if (!isActive) {
+        if (existing?.isActive === true) txn.update(memRef, { isActive: false, updatedAt: serverTimestamp() });
+        return { ok: true, data: { membershipId } };
+      }
+      if (classData.isArchived !== false) {
+        return { ok: false, error: { code: 'CLASS_ARCHIVED', message: 'Kelas sudah diarsipkan atau statusnya tidak valid.', retryable: false } };
+      }
+      const student = await txn.get(doc(db, 'users', studentId));
+      const studentData = student.data();
+      const fields = studentData && activeMembershipFields(classData, studentData, studentId);
+      if (!fields) {
+        return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Akun praktikan atau penugasan kelas tidak valid.', retryable: false } };
+      }
+      if (existing) txn.update(memRef, fields);
+      else txn.set(memRef, { classId, studentId, ...fields, createdAt: fields.updatedAt });
+      return { ok: true, data: { membershipId } };
+    });
+  } catch (error) {
+    const mapped = mapFirestoreReadError(error instanceof Error ? error : new Error());
+    return { ok: false, error: { ...mapped, message: getErrorMessage(mapped.code) } };
   }
 }
 
@@ -351,10 +340,9 @@ export async function createSession(input: CreateSessionInput | RoomOnlySessionI
 
   const classId = input.classId.trim();
   const title = input.title.trim();
-  const timeZone = (input.timeZone ?? 'Asia/Jakarta').trim();
 
-  if (!classId || !title || !timeZone) {
-    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Judul, kelas, dan zona waktu wajib diisi.', retryable: false } };
+  if (!classId || !title) {
+    return { ok: false, error: { code: 'VALIDATION_ERROR', message: 'Judul dan kelas wajib diisi.', retryable: false } };
   }
   if (!('labId' in input)) return rejectRoomOnlySession(classId, user);
   const labId = input.labId.trim();
@@ -376,7 +364,7 @@ export async function createSession(input: CreateSessionInput | RoomOnlySessionI
       classId,
       labId,
       title,
-      timeZone,
+      timeZone: APP_TIME_ZONE,
       startsAt: new Date(startTime).toISOString(),
       endsAt: new Date(endTime).toISOString(),
     };
@@ -429,7 +417,7 @@ function waitForSessionMutation(
           }
           if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
           const session = snapshot.data();
-          if (session?.assistantId === user.uid && matches(session)) finish(true);
+          if (session && matches(session)) finish(true);
         },
         () => finish(false),
       );
@@ -463,10 +451,24 @@ async function requestSessionMutation(
   if (
     response && typeof response === 'object' && 'ok' in response && response.ok === true &&
     'data' in response && response.data && typeof response.data === 'object' &&
-    'sessionId' in response.data && response.data.sessionId === sessionId &&
-    'status' in response.data && response.data.status === (action === 'open' ? 'open' : 'not_open')
+    (action === 'schedule'
+      ? 'requestId' in response.data && typeof response.data.requestId === 'string' &&
+        'status' in response.data && response.data.status === 'pending'
+      : 'sessionId' in response.data && response.data.sessionId === sessionId &&
+        'status' in response.data && response.data.status === 'open')
   ) {
     return { ok: true, data: undefined };
+  }
+
+  if (action === 'schedule') {
+    return {
+      ok: false,
+      error: {
+        code: 'SESSION_STATE_UNCONFIRMED',
+        message: 'Pengiriman belum dapat dipastikan. Muat ulang status permintaan sebelum mengirim ulang.',
+        retryable: false,
+      },
+    };
   }
 
   // A timed-out request can still commit. Replaying a schedule could overwrite a later edit.
@@ -480,9 +482,7 @@ async function requestSessionMutation(
     ok: false,
     error: {
       code: 'SESSION_STATE_UNCONFIRMED',
-      message: action === 'open'
-        ? 'Status pembukaan sesi belum dapat dipastikan. Periksa status sesi sebelum mencoba lagi.'
-        : 'Perubahan jadwal belum dapat dipastikan. Kembali lalu buka lagi halaman ini untuk memeriksa jadwal terbaru.',
+      message: 'Status pembukaan sesi belum dapat dipastikan. Periksa status sesi sebelum mencoba lagi.',
       retryable: false,
     },
   };
@@ -501,7 +501,6 @@ export async function updateSession(sessionId: string, input: UpdateSessionInput
   const patch: Partial<Record<keyof UpdateSessionInput, string>> = {};
   if (input.title !== undefined) patch.title = input.title.trim();
   if (input.labId !== undefined) patch.labId = input.labId.trim();
-  if (input.timeZone !== undefined) patch.timeZone = input.timeZone.trim();
   if (input.startsAt !== undefined) patch.startsAt = input.startsAt.toISOString();
   if (input.endsAt !== undefined) patch.endsAt = input.endsAt.toISOString();
 
@@ -548,9 +547,6 @@ export async function archiveSession(sessionId: string): Promise<Result<void>> {
 
     if (current.isArchived || current.status !== 'not_open') {
       return { ok: false, error: { code: 'CONFLICT', message: 'Hanya sesi aktif yang belum dibuka yang dapat diarsipkan.', retryable: false } };
-    }
-    if (course.data().isArchived !== false) {
-      return { ok: false, error: { code: 'CLASS_ARCHIVED', message: 'Kelas sudah diarsipkan.', retryable: false } };
     }
     if (auth.currentUser !== user) {
       return { ok: false, error: { code: 'UNAUTHENTICATED', message: getErrorMessage('UNAUTHENTICATED'), retryable: false } };

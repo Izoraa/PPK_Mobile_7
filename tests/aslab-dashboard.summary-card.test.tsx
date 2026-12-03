@@ -1,11 +1,12 @@
 import React from 'react';
+import { SessionParticipationSummaryCard } from '@/features/aslab-dashboard/SessionParticipationSummaryCard';
 
-const { renderToStaticMarkup } = require('react-dom/server') as {
+const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
-};
+}>('react-dom/server');
 
 jest.mock('react-native', () => {
-  const ReactRuntime = require('react') as typeof React;
+  const ReactRuntime = jest.requireActual<typeof React>('react');
   const host = (tag: string) => (props: Record<string, unknown>) => {
     const { children, style: _style, ...rest } = props;
     return ReactRuntime.createElement(tag, rest, children as React.ReactNode);
@@ -18,8 +19,6 @@ jest.mock('react-native', () => {
     View: host('div'),
   };
 });
-
-import { SessionParticipationSummaryCard } from '@/features/aslab-dashboard/SessionParticipationSummaryCard';
 
 const summary = {
   attendanceCount: 8,

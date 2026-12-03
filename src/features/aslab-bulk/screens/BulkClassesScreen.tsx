@@ -1,4 +1,5 @@
 import { Dropdown } from "@/components/common/Dropdown";
+import { AssistantDropdown } from "@/features/coordinator/components/AssistantDropdown";
 import { useEffect, useMemo, useState } from "react";
 import { Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 
@@ -8,6 +9,7 @@ import {
   subscribeLaboratories,
 } from "@/features/coordinator/coordinatorService";
 import type {
+  ActiveAssistantOption,
   CoordinatorClassDoc,
   LaboratoryDoc,
 } from "@/features/coordinator/types";
@@ -32,9 +34,7 @@ export default function BulkClassesScreen() {
   const styles = useStyles();
   const colors = usePalette();
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<
-    Array<{ id: string; name: string; email: string }>
-  >([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [existingClasses, setExistingClasses] = useState<CoordinatorClassDoc[]>(
     [],
   );
@@ -56,8 +56,6 @@ export default function BulkClassesScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubLabs = subscribeLaboratories(
       (list) => {
@@ -111,11 +109,13 @@ export default function BulkClassesScreen() {
     ],
   );
 
-  useEffect(() => {
+  const [previousRefs, setPreviousRefs] = useState(refs);
+  if (previousRefs !== refs) {
+    setPreviousRefs(refs);
     setRows((prev) =>
       prev.length > 0 ? revalidateClassRows(prev, refs) : prev,
     );
-  }, [refs]);
+  }
 
   const activeLabs = useMemo(() => labs.filter((l) => l.isActive), [labs]);
 
@@ -123,7 +123,7 @@ export default function BulkClassesScreen() {
     setRows((prev) =>
       revalidateClassRows(
         prev.map((row) =>
-          row.rowKey === rowKey
+          row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" && row.decision === "accepted"
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
             : row,
         ),
@@ -135,25 +135,29 @@ export default function BulkClassesScreen() {
   const handleApplyDefaultsToBlank = () => {
     setRows((prev) =>
       revalidateClassRows(
-        prev.map((row) => ({
-          ...row,
-          data: {
-            ...row.data,
-            course: row.data.course.trim()
-              ? row.data.course
-              : defaultCourse.trim(),
-            labInput: row.data.labInput.trim()
-              ? row.data.labInput
-              : defaultLabId,
-            gracePeriodMinutes: row.data.gracePeriodMinutes.trim()
-              ? row.data.gracePeriodMinutes
-              : defaultGracePeriodMinutes,
-            fineAmount: row.data.fineAmount.trim()
-              ? row.data.fineAmount
-              : defaultFineAmount,
-          },
-          commitStatus: "idle",
-        })),
+        prev.map((row) => {
+          if (row.isDuplicate || row.commitStatus === "saved" || row.decision === "denied") return row;
+
+          return {
+            ...row,
+            data: {
+              ...row.data,
+              course: row.data.course.trim()
+                ? row.data.course
+                : defaultCourse.trim(),
+              labInput: row.data.labInput.trim()
+                ? row.data.labInput
+                : defaultLabId,
+              gracePeriodMinutes: row.data.gracePeriodMinutes.trim()
+                ? row.data.gracePeriodMinutes
+                : defaultGracePeriodMinutes,
+              fineAmount: row.data.fineAmount.trim()
+                ? row.data.fineAmount
+                : defaultFineAmount,
+            },
+            commitStatus: "idle",
+          };
+        }),
         refs,
       ),
     );
@@ -166,9 +170,17 @@ export default function BulkClassesScreen() {
       subtitle="Buat beberapa kelas/grup praktikum sekaligus berdasarkan satu mata kuliah beserta ruang lab fisik, grace period, dan denda tetap."
       loading={loading}
       loadError={loadError}
-      onRetryLoad={() => setAttempt((prev) => prev + 1)}
+      onRetryLoad={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       rows={rows}
-      onLoadCsvText={(csvText) => setRows(buildClassRowsFromCsv(csvText, refs))}
+      onLoadCsvText={(csvText) => {
+        const imported = buildClassRowsFromCsv(csvText, refs);
+        if (imported.length) setRows(imported);
+        return imported.length;
+      }}
       onAddManualRow={() =>
         setRows((prev) => [
           ...prev,
@@ -179,7 +191,7 @@ export default function BulkClassesScreen() {
         setRows((prev) =>
           revalidateClassRows(
             prev.map((row) =>
-              row.rowKey === rowKey ? { ...row, decision } : row,
+              row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" ? { ...row, decision } : row,
             ),
             refs,
           ),
@@ -189,7 +201,7 @@ export default function BulkClassesScreen() {
         setRows((prev) =>
           revalidateClassRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate
+              row.errors.length === 0 && !row.isDuplicate && row.commitStatus !== "saved"
                 ? { ...row, decision: "accepted" }
                 : row,
             ),
@@ -200,7 +212,7 @@ export default function BulkClassesScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateClassRows(
-            prev.map((row) => ({ ...row, decision: "denied" })),
+            prev.map((row) => row.isDuplicate || row.commitStatus === "saved" ? row : { ...row, decision: "denied" }),
             refs,
           ),
         )
@@ -209,7 +221,7 @@ export default function BulkClassesScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateClassRows(
-            prev.filter((row) => row.rowKey !== rowKey),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate || row.commitStatus === "saved"),
             refs,
           ),
         )
@@ -309,12 +321,14 @@ export default function BulkClassesScreen() {
           ) : null}
         </View>
       }
-      renderRowFields={(row) => (
+      renderRowFields={(row, fieldsDisabled) => (
         <View style={styles.rowFields}>
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Mata Kuliah</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+              editable={!fieldsDisabled}
+              accessibilityState={{ disabled: fieldsDisabled }}
               placeholder="Mata Kuliah"
               placeholderTextColor={colors.textMuted}
               value={row.data.course}
@@ -326,7 +340,9 @@ export default function BulkClassesScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Nama Kelas</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="Kelas A"
                 placeholderTextColor={colors.textMuted}
                 value={row.data.name}
@@ -336,7 +352,9 @@ export default function BulkClassesScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Kode Kelas</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 placeholder="PPK-A"
                 placeholderTextColor={colors.textMuted}
                 value={row.data.code}
@@ -351,6 +369,7 @@ export default function BulkClassesScreen() {
               {row.data.resolvedLabName ? `(${row.data.resolvedLabName})` : ""}
             </Text>
             <Dropdown
+              enabled={!fieldsDisabled}
               label="Ruang laboratorium"
               selectedValue={row.data.resolvedLabId ?? ""}
               onValueChange={(val) =>
@@ -375,29 +394,25 @@ export default function BulkClassesScreen() {
                 ? `(${row.data.resolvedAssistantName})`
                 : ""}
             </Text>
-            <Dropdown
+            <AssistantDropdown
+              enabled={!fieldsDisabled}
               label="Asisten Praktikum"
+              placeholder="Pilih Asprak Aktif..."
+              assistants={assistants}
               selectedValue={row.data.resolvedAssistantId ?? ""}
               onValueChange={(val) =>
                 updateRowData(row.rowKey, { assistantInput: String(val) })
               }
-            >
-              <Dropdown.Item label="Pilih Asprak Aktif..." value="" />
-              {assistants.map((ast) => (
-                <Dropdown.Item
-                  key={ast.id}
-                  label={`${ast.name} (${ast.email})`}
-                  value={ast.id}
-                />
-              ))}
-            </Dropdown>
+            />
           </View>
 
           <View style={styles.rowTwo}>
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Toleransi (mnt)</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 keyboardType="number-pad"
                 value={row.data.gracePeriodMinutes}
                 onChangeText={(val) =>
@@ -408,7 +423,9 @@ export default function BulkClassesScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Denda (Rp)</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, fieldsDisabled && styles.inputDisabled]}
+                editable={!fieldsDisabled}
+                accessibilityState={{ disabled: fieldsDisabled }}
                 keyboardType="number-pad"
                 value={row.data.fineAmount}
                 onChangeText={(val) =>
@@ -434,6 +451,7 @@ const useStyles = createThemedStyles((colors) => ({
   label: { fontSize: 13, fontWeight: "600", color: colors.text },
   subLabel: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
   input: fieldStyle(colors),
+  inputDisabled: { backgroundColor: colors.disabledBg, color: colors.disabledText },
   switchRow: {
     flexDirection: "row",
     justifyContent: "space-between",

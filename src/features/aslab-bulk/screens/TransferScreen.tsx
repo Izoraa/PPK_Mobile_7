@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSnackbar } from '@/components/common/Snackbar';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,18 +12,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Dropdown } from '@/components/common/Dropdown';
+import { AssistantDropdown } from '@/features/coordinator/components/AssistantDropdown';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   subscribeActiveAssistants,
   subscribeAllClasses,
-  subscribeCoordinators,
   subscribeLaboratories,
 } from '@/features/coordinator/coordinatorService';
 import type {
+  ActiveAssistantOption,
   CoordinatorClassDoc,
-  CoordinatorUserItem,
   LaboratoryDoc,
 } from '@/features/coordinator/types';
 import type { MembershipDoc } from '@/features/practicum';
@@ -39,6 +41,7 @@ import type { TransferStudentSummary } from '../types';
 
 export default function TransferScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
@@ -50,14 +53,15 @@ export default function TransferScreen() {
 
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
-  const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
+  const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   // Student Transfer State (S4-SRS-18)
   const [fromStudentClassId, setFromStudentClassId] = useState('');
+  const currentSourceClass = useRef('');
+  const membersRequest = useRef(0);
   const [toStudentClassId, setToStudentClassId] = useState('');
   const [members, setMembers] = useState<MembershipDoc[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -68,25 +72,21 @@ export default function TransferScreen() {
   const [studentSummary, setStudentSummary] = useState<TransferStudentSummary | null>(null);
 
   // Staff Transfer State (S4-SRS-19)
-  const [roleScope, setRoleScope] = useState<'assistant' | 'aslab'>('assistant');
   const [staffMode, setStaffMode] = useState<'reassign' | 'swap'>('reassign');
   const [staffSourceClassId, setStaffSourceClassId] = useState('');
   const [staffTargetClassId, setStaffTargetClassId] = useState('');
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [staffSubmitting, setStaffSubmitting] = useState(false);
   const [confirmStaffModal, setConfirmStaffModal] = useState(false);
-  const [staffFeedback, setStaffFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  );
 
-  useEffect(() => {
+  const [previousTab, setPreviousTab] = useState(tab);
+  if (previousTab !== tab) {
+    setPreviousTab(tab);
     if (tab === 'staff') setActiveTab('staff');
-  }, [tab]);
+  }
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -108,35 +108,32 @@ export default function TransferScreen() {
       if (!active) return;
       setAssistants(list);
     });
-    const unsubCoordinators = subscribeCoordinators((list) => {
-      if (!active) return;
-      setCoordinators(list);
-    });
 
     return () => {
       active = false;
       unsubClasses();
       unsubLabs();
       unsubAssistants();
-      unsubCoordinators();
     };
   }, [attempt]);
 
   const activeClasses = useMemo(() => classes.filter((c) => !c.isArchived), [classes]);
   const labNameMap = useMemo(() => new Map(labs.map((l) => [l.id, l.name])), [labs]);
   const assistantMap = useMemo(() => new Map(assistants.map((a) => [a.id, a])), [assistants]);
-  const coordinatorMap = useMemo(() => new Map(coordinators.map((c) => [c.id, c])), [coordinators]);
 
   const loadMembersForSource = useCallback(async (classId: string) => {
+    const request = ++membersRequest.current;
+    setMembers([]);
     setSelectedStudentIds(new Set());
     setStudentSummary(null);
     setMembersError(null);
     if (!classId) {
-      setMembers([]);
+      setMembersLoading(false);
       return;
     }
     setMembersLoading(true);
     const res = await fetchActiveMembersForClass(classId);
+    if (membersRequest.current !== request) return;
     setMembersLoading(false);
     if (res.ok) {
       setMembers(res.members);
@@ -145,10 +142,6 @@ export default function TransferScreen() {
       setMembersError(res.message);
     }
   }, []);
-
-  useEffect(() => {
-    void loadMembersForSource(fromStudentClassId);
-  }, [fromStudentClassId, loadMembersForSource]);
 
   const fromStudentClass = useMemo(
     () => activeClasses.find((c) => c.id === fromStudentClassId) ?? null,
@@ -181,10 +174,22 @@ export default function TransferScreen() {
       members: chosenMembers,
     });
     setStudentSubmitting(false);
-    setStudentSummary(summary);
-    if (summary.movedCount > 0) {
+    if (summary.error) {
+      showSnackbar('error', summary.error.message ?? 'Pemindahan praktikan belum dapat diselesaikan.');
+      setStudentSummary(null);
+      return;
+    }
+    if (currentSourceClass.current === fromStudentClass.id) setStudentSummary(summary);
+    if (summary.failedCount > 0) {
+      showSnackbar('error', `${summary.movedCount} praktikan dipindahkan, ${summary.failedCount} gagal. Periksa ringkasan.`);
+    } else if (summary.movedCount > 0) {
+      showSnackbar('success', `${summary.movedCount} praktikan berhasil dipindahkan.`);
+    } else {
+      showSnackbar('info', 'Tidak ada praktikan yang dipindahkan. Periksa ringkasan.');
+    }
+    if (summary.movedCount > 0 && currentSourceClass.current === fromStudentClass.id) {
       await loadMembersForSource(fromStudentClass.id);
-      setStudentSummary(summary);
+      if (currentSourceClass.current === fromStudentClass.id) setStudentSummary(summary);
     }
   };
 
@@ -200,16 +205,11 @@ export default function TransferScreen() {
   const handleConfirmStaffTransfer = async () => {
     setConfirmStaffModal(false);
     if (!staffTargetClass || staffSubmitting) return;
-    setStaffFeedback(null);
 
-    const chosenStaffName =
-      roleScope === 'assistant'
-        ? assistantMap.get(selectedStaffId)?.name
-        : coordinatorMap.get(selectedStaffId)?.name;
+    const chosenStaffName = assistantMap.get(selectedStaffId)?.name;
 
     setStaffSubmitting(true);
     const res = await transferStaffAssignment({
-      roleScope,
       mode: staffMode,
       targetClass: staffTargetClass,
       sourceClass: staffSourceClass,
@@ -219,9 +219,9 @@ export default function TransferScreen() {
     setStaffSubmitting(false);
 
     if (res.ok) {
-      setStaffFeedback({ type: 'success', text: res.data.message });
+      showSnackbar('success', res.data.message);
     } else {
-      setStaffFeedback({ type: 'error', text: res.message });
+      showSnackbar('error', res.message);
     }
   };
 
@@ -256,7 +256,11 @@ export default function TransferScreen() {
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -269,7 +273,7 @@ export default function TransferScreen() {
               </TouchableOpacity>
               <Text accessibilityRole="header" style={styles.title}>Pemindahan Antar Kelas / Lab</Text>
               <Text style={styles.subtitle}>
-                Pindahkan praktikan atau rotasi penugasan Aslab/Asprak tanpa memindahkan jadwal sesi dan tanpa menghapus riwayat lama.
+                Pindahkan praktikan atau rotasi penugasan Asprak tanpa memindahkan jadwal sesi dan tanpa menghapus riwayat lama.
               </Text>
 
               <View style={styles.tabSwitch}>
@@ -277,25 +281,25 @@ export default function TransferScreen() {
                   style={[styles.tabBtn, activeTab === 'students' && styles.tabBtnActive]}
                   onPress={() => setActiveTab('students')}
                 >
-                  <Text style={[styles.tabBtnText, activeTab === 'students' && styles.tabBtnTextActive]}>
-                    👥 Pindah Praktikan
-                  </Text>
+                  <CoordinatorIconLabel icon="students" style={[styles.tabBtnText, activeTab === 'students' && styles.tabBtnTextActive]}>
+                    Pindah Praktikan
+                  </CoordinatorIconLabel>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.tabBtn, activeTab === 'staff' && styles.tabBtnActive]}
                   onPress={() => setActiveTab('staff')}
                 >
-                  <Text style={[styles.tabBtnText, activeTab === 'staff' && styles.tabBtnTextActive]}>
-                    🛡️ Pindah Aslab / Asprak
-                  </Text>
+                  <CoordinatorIconLabel icon="staff" style={[styles.tabBtnText, activeTab === 'staff' && styles.tabBtnTextActive]}>
+                    Pindah Asprak
+                  </CoordinatorIconLabel>
                 </TouchableOpacity>
               </View>
             </View>
 
             <View style={styles.ruleNotice}>
-              <Text style={styles.ruleNoticeText}>
-                ℹ️ Jadwal praktikum (`sessions`) tetap melekat pada kelas asal dan riwayat presensi/izin/denda tidak pernah dihapus.
-              </Text>
+              <CoordinatorIconLabel icon="info" style={styles.ruleNoticeText}>
+                Jadwal praktikum tetap melekat pada kelas asal. Riwayat presensi, izin, dan denda tetap tersimpan.
+              </CoordinatorIconLabel>
             </View>
 
             {activeTab === 'students' ? (
@@ -308,7 +312,13 @@ export default function TransferScreen() {
                     <Dropdown
                       label="Kelas atau grup asal"
                       selectedValue={fromStudentClassId}
-                      onValueChange={(val) => setFromStudentClassId(String(val))}
+                      onValueChange={(value) => {
+                        const classId = String(value);
+                        if (classId === fromStudentClassId) return;
+                        currentSourceClass.current = classId;
+                        setFromStudentClassId(classId);
+                        void loadMembersForSource(classId);
+                      }}
                     >
                       <Dropdown.Item label="Pilih Kelas Asal..." value="" />
                       {activeClasses.map((cls) => (
@@ -418,74 +428,30 @@ export default function TransferScreen() {
                 {studentSummary ? (
                   <View style={styles.summaryCard}>
                     <Text accessibilityRole="header" style={styles.cardTitle}>Ringkasan Pemindahan Praktikan</Text>
-                    {studentSummary.error ? (
-                      <Text style={styles.errorText}>{studentSummary.error.message}</Text>
-                    ) : (
-                      <>
-                        <Text style={styles.mutedText}>
-                          Dipindahkan: {studentSummary.movedCount} · Dilewati: {studentSummary.skippedCount} · Gagal: {studentSummary.failedCount}
+                    <Text style={styles.mutedText}>
+                      Dipindahkan: {studentSummary.movedCount} · Dilewati: {studentSummary.skippedCount} · Gagal: {studentSummary.failedCount}
+                    </Text>
+                    {studentSummary.details.map((d) => (
+                      <View key={d.studentId} style={styles.summaryRow}>
+                        <Text style={styles.summaryName}>{d.studentName}</Text>
+                        <Text style={styles.summaryMsg}>
+                          [{d.status.toUpperCase()}] {d.message}
                         </Text>
-                        {studentSummary.details.map((d) => (
-                          <View key={d.studentId} style={styles.summaryRow}>
-                            <Text style={styles.summaryName}>{d.studentName}</Text>
-                            <Text style={styles.summaryMsg}>
-                              [{d.status.toUpperCase()}] {d.message}
-                            </Text>
-                          </View>
-                        ))}
-                      </>
-                    )}
+                      </View>
+                    ))}
                   </View>
                 ) : null}
               </View>
             ) : (
               <View style={styles.section}>
                 <View style={styles.card}>
-                  <Text accessibilityRole="header" style={styles.cardTitle}>1. Jenis Pengampu & Metode Rotasi</Text>
-
-                  <View style={styles.pillSwitchRow}>
-                    <TouchableOpacity
-                      style={[styles.choicePill, roleScope === 'assistant' && styles.choicePillActive]}
-                      onPress={() => {
-                        setRoleScope('assistant');
-                        setSelectedStaffId('');
-                        setStaffFeedback(null);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.choicePillText,
-                          roleScope === 'assistant' && styles.choicePillTextActive,
-                        ]}
-                      >
-                        Asprak (assistant)
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.choicePill, roleScope === 'aslab' && styles.choicePillActive]}
-                      onPress={() => {
-                        setRoleScope('aslab');
-                        setSelectedStaffId('');
-                        setStaffFeedback(null);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.choicePillText,
-                          roleScope === 'aslab' && styles.choicePillTextActive,
-                        ]}
-                      >
-                        Aslab (coordinator)
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
+                  <Text accessibilityRole="header" style={styles.cardTitle}>1. Metode Rotasi Asprak</Text>
 
                   <View style={styles.pillSwitchRow}>
                     <TouchableOpacity
                       style={[styles.choicePill, staffMode === 'reassign' && styles.choicePillActive]}
                       onPress={() => {
                         setStaffMode('reassign');
-                        setStaffFeedback(null);
                       }}
                     >
                       <Text
@@ -501,7 +467,6 @@ export default function TransferScreen() {
                       style={[styles.choicePill, staffMode === 'swap' && styles.choicePillActive]}
                       onPress={() => {
                         setStaffMode('swap');
-                        setStaffFeedback(null);
                       }}
                     >
                       <Text
@@ -519,10 +484,10 @@ export default function TransferScreen() {
                 <View style={styles.card}>
                   <Text accessibilityRole="header" style={styles.cardTitle}>2. Detail Kelas & Pengampu</Text>
 
-                  {(staffMode === 'swap' || roleScope === 'aslab') && (
+                  {staffMode === 'swap' && (
                     <View style={styles.fieldGroup}>
                       <Text style={styles.label}>
-                        {staffMode === 'swap' ? 'Kelas Pertama (Asal)' : 'Kelas Asal (Opsional, lepas Aslab lama)'}
+                        Kelas Pertama (Asal)
                       </Text>
                       <Dropdown
                         label="Kelas asal"
@@ -537,11 +502,7 @@ export default function TransferScreen() {
                       {staffSourceClass ? (
                         <Text style={styles.currentStaffHint}>
                           Pengampu saat ini:{' '}
-                          {roleScope === 'assistant'
-                            ? assistantMap.get(staffSourceClass.assistantId)?.name ?? '-'
-                            : staffSourceClass.aslabId
-                              ? coordinatorMap.get(staffSourceClass.aslabId)?.name ?? '-'
-                              : 'Belum ditentukan'}
+                          {assistantMap.get(staffSourceClass.assistantId)?.name ?? '-'}
                         </Text>
                       ) : null}
                     </View>
@@ -566,11 +527,7 @@ export default function TransferScreen() {
                     {staffTargetClass ? (
                       <Text style={styles.currentStaffHint}>
                         Pengampu saat ini:{' '}
-                        {roleScope === 'assistant'
-                          ? assistantMap.get(staffTargetClass.assistantId)?.name ?? '-'
-                          : staffTargetClass.aslabId
-                            ? coordinatorMap.get(staffTargetClass.aslabId)?.name ?? '-'
-                            : 'Belum ditentukan'}
+                        {assistantMap.get(staffTargetClass.assistantId)?.name ?? '-'}
                       </Text>
                     ) : null}
                   </View>
@@ -578,45 +535,18 @@ export default function TransferScreen() {
                   {staffMode === 'reassign' ? (
                     <View style={styles.fieldGroup}>
                       <Text style={styles.label}>
-                        Pilih {roleScope === 'assistant' ? 'Asprak' : 'Aslab'} Baru untuk Kelas Tujuan
+                        Pilih Asprak Baru untuk Kelas Tujuan
                       </Text>
-                      <Dropdown
-                        label="Pengampu baru"
+                      <AssistantDropdown
+                        label="Asprak baru"
+                        placeholder="Pilih Asprak..."
+                        assistants={assistants}
                         selectedValue={selectedStaffId}
-                        onValueChange={(val) => setSelectedStaffId(String(val))}
-                      >
-                        <Dropdown.Item
-                          label={`Pilih ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'}...`}
-                          value=""
-                        />
-                        {(roleScope === 'assistant' ? assistants : coordinators).map((person) => (
-                          <Dropdown.Item
-                            key={person.id}
-                            label={`${person.name} (${person.email})`}
-                            value={person.id}
-                          />
-                        ))}
-                      </Dropdown>
+                        onValueChange={setSelectedStaffId}
+                      />
                     </View>
                   ) : null}
                 </View>
-
-                {staffFeedback ? (
-                  <View
-                    style={[
-                      styles.feedbackBox,
-                      staffFeedback.type === 'success' ? styles.feedbackSuccess : styles.errorBox,
-                    ]}
-                  >
-                    <Text
-                      style={
-                        staffFeedback.type === 'success' ? styles.feedbackSuccessText : styles.errorText
-                      }
-                    >
-                      {staffFeedback.text}
-                    </Text>
-                  </View>
-                ) : null}
 
                 <TouchableOpacity
                   style={[styles.submitBtn, !canSubmitStaff && styles.disabledBtn]}
@@ -628,8 +558,8 @@ export default function TransferScreen() {
                   ) : (
                     <Text style={styles.submitBtnText}>
                       {staffMode === 'swap'
-                        ? `Tukar Penugasan ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'}`
-                        : `Pindahkan / Tetapkan ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'}`}
+                        ? `Tukar Penugasan Asprak`
+                        : `Pindahkan / Tetapkan Asprak`}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -656,7 +586,7 @@ export default function TransferScreen() {
         title="Konfirmasi Rotasi Pengampu"
         message={
           staffMode === 'swap'
-            ? `Tukar penugasan ${roleScope === 'assistant' ? 'Asprak' : 'Aslab'} antara ${staffSourceClass?.code ?? ''} dan ${staffTargetClass?.code ?? ''}? Jadwal praktikum tetap melekat di masing-masing kelas.`
+            ? `Tukar penugasan Asprak antara ${staffSourceClass?.code ?? ''} dan ${staffTargetClass?.code ?? ''}? Jadwal praktikum tetap melekat di masing-masing kelas.`
             : `Tetapkan pengampu baru pada kelas ${staffTargetClass?.code ?? ''}? Jadwal praktikum kelas tidak dipindahkan.`
         }
         confirmLabel="Konfirmasi"
@@ -792,13 +722,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   summaryName: { fontSize: 12, fontWeight: '700', color: colors.text },
   summaryMsg: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
-  feedbackBox: {
-    padding: spacing.sm + 2,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  feedbackSuccess: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
-  feedbackSuccessText: { fontSize: 13, color: colors.successText, fontWeight: '600' },
   errorBox: {
     padding: spacing.sm,
     borderRadius: radius.md,

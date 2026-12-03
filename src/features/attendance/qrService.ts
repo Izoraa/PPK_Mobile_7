@@ -24,7 +24,7 @@ type AttendanceCheckInRequest = {
 };
 
 type AttendanceApiRequest =
-  | { path: "qr/issue"; body: { sessionId: string } }
+  | { path: "qr/issue" | "qr/active"; body: { sessionId: string } }
   | { path: "qr/validate"; body: { sessionId: string; qrPayload: string } }
   | { path: "check-in"; body: AttendanceCheckInRequest };
 
@@ -86,7 +86,7 @@ function readErrorCode(body: unknown): unknown {
 
 function qrRequestError(status: number, body: unknown): Extract<Result<never>, { ok: false }> {
   const code = readErrorCode(body);
-  if (code === "SESSION_CLOSED" || code === "SESSION_ARCHIVED" || code === "CLASS_ARCHIVED") {
+  if (code === "SESSION_CLOSED" || code === "SESSION_ARCHIVED" || code === "CLASS_ARCHIVED" || code === "LAB_UNAVAILABLE") {
     return { ok: false, error: { code, retryable: false } };
   }
 
@@ -145,15 +145,17 @@ async function postAttendanceRequest(
   }
 }
 
-export async function requestSessionAttendanceQr(
+async function getSessionAttendanceQr(
   sessionId: string,
+  path: "qr/issue" | "qr/active",
   signal?: AbortSignal,
-): Promise<Result<SessionAttendanceQr>> {
-  const result = await postAttendanceRequest({ path: "qr/issue", body: { sessionId } }, signal);
+): Promise<Result<SessionAttendanceQr | null>> {
+  const result = await postAttendanceRequest({ path, body: { sessionId } }, signal);
   if (!result.ok) return result;
 
   const { response, body, requestedAt } = result.data;
   if (!response.ok) return qrRequestError(response.status, body);
+  if (path === "qr/active" && response.status === 204) return { ok: true, data: null };
 
   if (
     response.status !== 200 || typeof body !== "object" || body === null ||
@@ -171,13 +173,32 @@ export async function requestSessionAttendanceQr(
     return { ok: false, error: { code: "SERVICE_UNAVAILABLE", retryable: true } };
   }
 
+  // Older issue responses can use a trusted HTTP Date header during rollout.
   const responseTimeMs = Date.parse(response.headers.get("Date") ?? "");
-  const displayWindowMs = Number.isFinite(responseTimeMs)
-    ? Math.min(QR_VALIDITY_MS, expiresAtMs - responseTimeMs - HTTP_DATE_PRECISION_MS)
-    : QR_VALIDITY_MS;
+  const serverWindow = "validForMs" in body ? body.validForMs
+    : path === "qr/issue" ? Math.max(0, expiresAtMs - responseTimeMs - HTTP_DATE_PRECISION_MS)
+    : undefined;
+  if (typeof serverWindow !== "number" || !Number.isFinite(serverWindow) || serverWindow < 0) {
+    return { ok: false, error: { code: "SERVICE_UNAVAILABLE", retryable: true } };
+  }
   // Start at the request to account for transit and avoid using the device wall clock.
-  const displayUntil = requestedAt + displayWindowMs;
+  const displayUntil = requestedAt + Math.min(QR_VALIDITY_MS, serverWindow);
   return { ok: true, data: { sessionId, qrPayload, expiresAt, displayUntil } };
+}
+
+export async function requestSessionAttendanceQr(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<Result<SessionAttendanceQr>> {
+  const result = await getSessionAttendanceQr(sessionId, "qr/issue", signal);
+  if (!result.ok) return result;
+  return result.data
+    ? { ok: true, data: result.data }
+    : { ok: false, error: { code: "SERVICE_UNAVAILABLE", retryable: true } };
+}
+
+export function restoreSessionAttendanceQr(sessionId: string, signal: AbortSignal) {
+  return getSessionAttendanceQr(sessionId, "qr/active", signal);
 }
 
 export async function verifySessionAttendanceQr(

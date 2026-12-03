@@ -1,13 +1,31 @@
+import { requestLabCheckInApi as requestLabCheckInApiModule } from '@/lib/labCheckInApi';
 import React from 'react';
+import ClassMembersScreen from '@/app/(assistant)/classes/[classId]/members';
+import CreateClassScreen from '@/app/(assistant)/classes/new';
+import { isAssistantOwner } from '@/features/practicum/assistantAccess';
+import { archiveSession, closeSession, createSession, updateSession, upsertMembership } from '@/features/practicum/practicumService';
+import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { useApp } from '@/state/AppContext';
 
-const { renderToStaticMarkup } = require('react-dom/server') as {
+const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
-};
+}>('react-dom/server');
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ classId: 'class-1' }),
   Redirect: ({ href }: { href: string }) => {
-    const ReactRuntime = require('react') as typeof React;
+    const ReactRuntime = jest.requireActual<typeof React>('react');
     return ReactRuntime.createElement('redirect', { href });
+  },
+}));
+
+jest.mock('@/state/AppContext', () => ({ useApp: jest.fn() }));
+
+jest.mock('@/features/practicum/screens/AssistantClassMembersScreen', () => ({
+  __esModule: true,
+  default: ({ classId, assistantId }: { classId: string; assistantId: string }) => {
+    const ReactRuntime = jest.requireActual<typeof React>('react');
+    return ReactRuntime.createElement('class-roster', { 'data-class': classId, 'data-assistant': assistantId });
   },
 }));
 
@@ -36,27 +54,39 @@ jest.mock('firebase/firestore', () => ({
   where: jest.fn(),
 }));
 
-import ClassMembersScreen from '@/app/(assistant)/classes/[classId]/members';
-import CreateClassScreen from '@/app/(assistant)/classes/new';
-import { isAssistantOwner } from '@/features/practicum/assistantAccess';
-import { archiveSession, closeSession, createSession, updateSession, upsertMembership } from '@/features/practicum/practicumService';
-import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
-
 const mockedAuth = getFirebaseAuth as jest.MockedFunction<typeof getFirebaseAuth>;
 const mockedFirestore = getFirebaseFirestore as jest.MockedFunction<typeof getFirebaseFirestore>;
-const firestore = require('firebase/firestore') as {
-  getDoc: jest.Mock;
-  runTransaction: jest.Mock;
+type SnapshotStub = {
+  exists: () => boolean;
+  data: () => { assistantId: string; status?: string; isArchived?: boolean };
 };
-const requestLabCheckInApi = require('@/lib/labCheckInApi').requestLabCheckInApi as jest.Mock;
+
+type TransactionStub = {
+  get: () => Promise<SnapshotStub>;
+  update: jest.Mock;
+};
+
+const firestore = jest.requireMock<{
+  getDoc: jest.Mock<Promise<SnapshotStub>>;
+  runTransaction: jest.Mock<Promise<unknown>, [unknown, (transaction: TransactionStub) => Promise<unknown>]>;
+}>('firebase/firestore');
+const requestLabCheckInApi = jest.mocked(requestLabCheckInApiModule);
 
 describe('S4-SRS-26 local route restrictions', () => {
-  test('redirects the participant-management route instead of rendering CRUD', () => {
+  test('redirects roster access for roles other than Asprak', () => {
+    jest.mocked(useApp).mockReturnValueOnce({ currentUser: { id: 'student-1', name: 'Praktikan', role: 'student' } } as ReturnType<typeof useApp>);
     const markup = renderToStaticMarkup(React.createElement(ClassMembersScreen));
 
     expect(markup).toContain('href="/"');
-    expect(markup).not.toContain('Peserta');
-    expect(markup).not.toContain('Tambah');
+    expect(markup).not.toContain('class-roster');
+  });
+
+  test('opens the read-only roster with the class and current Asprak', () => {
+    jest.mocked(useApp).mockReturnValueOnce({ currentUser: { id: 'assistant-1', name: 'Asprak', role: 'assistant' } } as ReturnType<typeof useApp>);
+    const markup = renderToStaticMarkup(React.createElement(ClassMembersScreen));
+
+    expect(markup).toContain('data-class="class-1"');
+    expect(markup).toContain('data-assistant="assistant-1"');
   });
 
   test('redirects the create-class route instead of rendering a class form', () => {
@@ -94,7 +124,7 @@ describe('S4-SRS-26 local session ownership guards', () => {
   });
 
   test('rejects closing a session owned by another assistant', async () => {
-    firestore.runTransaction.mockImplementation(async (_db: unknown, callback: (transaction: unknown) => Promise<void>) => callback({
+    firestore.runTransaction.mockImplementation(async (_db, callback) => callback({
       get: async () => ({
         exists: () => true,
         data: () => ({ assistantId: 'assistant-2', status: 'open', isArchived: false }),
@@ -143,15 +173,17 @@ describe('S4-SRS-26 local session ownership guards', () => {
     });
   });
 
-  test('rejects participant management for a class owned by another assistant', async () => {
-    firestore.getDoc.mockResolvedValue({
-      exists: () => true,
-      data: () => ({ assistantId: 'assistant-2', isArchived: false }),
-    });
+  test('rejects participant management by an assistant', async () => {
+    const update = jest.fn();
+    firestore.runTransaction.mockImplementation(async (_db, callback) => callback({
+      get: async () => ({ exists: () => true, data: () => ({ assistantId: 'assistant-1', role: 'assistant' }) }),
+      update,
+    }));
 
     await expect(upsertMembership({ classId: 'foreign-class', studentId: 'student-1' })).resolves.toMatchObject({
       ok: false,
       error: { code: 'FORBIDDEN' },
     });
+    expect(update).not.toHaveBeenCalled();
   });
 });

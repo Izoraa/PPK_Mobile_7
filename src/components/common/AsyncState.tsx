@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 
-import EmptyState from '@/components/common/EmptyState';
+import { EmptyState } from '@/components/common/EmptyState';
 import { ActionButton } from '@/components/common/ActionButton';
 import type { AppErrorCode } from '@/types';
 import { getErrorMessage } from '@/utils/errors';

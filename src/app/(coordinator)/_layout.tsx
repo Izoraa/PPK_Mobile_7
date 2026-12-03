@@ -9,6 +9,8 @@ export default function CoordinatorLayout() {
       <Stack.Screen name="laboratories/[labId]/edit" />
       <Stack.Screen name="manage-laboratories" />
       <Stack.Screen name="geotags" />
+      <Stack.Screen name="session-requests" />
+      <Stack.Screen name="sessions/new" />
     </Stack>
   );
 }

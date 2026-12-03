@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useSnackbar } from '@/components/common/Snackbar';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,6 +17,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { doc, GeoPoint, getDoc } from 'firebase/firestore';
 
 import { AsyncState } from '@/components/common/AsyncState';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import { updateLaboratory } from '@/features/coordinator/coordinatorService';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { radius, spacing, typography, dimensions } from '@/theme';
@@ -23,10 +25,15 @@ import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/the
 import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditLabScreen() {
+  const { labId } = useLocalSearchParams<{ labId: string }>();
+  return <Editor key={labId} labId={labId} />;
+}
+
+function Editor({ labId }: { labId: string }) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
-  const { labId } = useLocalSearchParams<{ labId: string }>();
 
   const [name, setName] = useState('');
   const [geotagId, setGeotagId] = useState('');
@@ -37,56 +44,56 @@ export default function CoordinatorEditLabScreen() {
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
 
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
+  const [loading, setLoading] = useState(Boolean(labId));
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(
+    labId ? null : { code: 'NOT_FOUND', retryable: false },
+  );
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const fetchLab = useCallback(async () => {
-    if (!labId) {
-      setLoadError({ code: 'NOT_FOUND', retryable: false });
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const db = getFirebaseFirestore();
-      const snap = await getDoc(doc(db, 'laboratories', labId));
-      if (snap.exists()) {
-        const data = snap.data();
-        setName(data.name || '');
-        setGeotagId(typeof data.geotagId === 'string' ? data.geotagId : '');
-        if (data.geoPoint instanceof GeoPoint) {
-          setLatitude(String(data.geoPoint.latitude));
-          setLongitude(String(data.geoPoint.longitude));
-        } else if (data.geoPoint && typeof data.geoPoint.latitude === 'number') {
-          setLatitude(String(data.geoPoint.latitude));
-          setLongitude(String(data.geoPoint.longitude));
-        }
-        setRadiusMeters(
-          typeof data.radiusMeters === 'number' && Number.isFinite(data.radiusMeters)
-            ? String(data.radiusMeters)
-            : '50',
-        );
-        setCapacity(data.capacity ? String(data.capacity) : '');
-        setDescription(data.description || '');
-        setIsActive(data.isActive ?? true);
-      } else {
-        setLoadError({ code: 'NOT_FOUND', retryable: false });
-      }
-    } catch {
-      setLoadError({ code: 'NETWORK_ERROR', retryable: true });
-    } finally {
-      setLoading(false);
-    }
-  }, [labId]);
-
   useEffect(() => {
-    void fetchLab();
-  }, [fetchLab]);
+    if (!labId) return;
+    let active = true;
+
+    const load = async () => {
+      try {
+        const db = getFirebaseFirestore();
+        const snap = await getDoc(doc(db, 'laboratories', labId));
+        if (!active) return;
+        if (snap.exists()) {
+          const data = snap.data();
+          setName(data.name || '');
+          setGeotagId(typeof data.geotagId === 'string' ? data.geotagId : '');
+          if (data.geoPoint instanceof GeoPoint) {
+            setLatitude(String(data.geoPoint.latitude));
+            setLongitude(String(data.geoPoint.longitude));
+          } else if (data.geoPoint && typeof data.geoPoint.latitude === 'number') {
+            setLatitude(String(data.geoPoint.latitude));
+            setLongitude(String(data.geoPoint.longitude));
+          }
+          setRadiusMeters(
+            typeof data.radiusMeters === 'number' && Number.isFinite(data.radiusMeters)
+              ? String(data.radiusMeters)
+              : '50',
+          );
+          setCapacity(data.capacity ? String(data.capacity) : '');
+          setDescription(data.description || '');
+          setIsActive(data.isActive ?? true);
+        } else {
+          setLoadError({ code: 'NOT_FOUND', retryable: false });
+        }
+      } catch {
+        if (active) setLoadError({ code: 'NETWORK_ERROR', retryable: true });
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+
+    return () => { active = false; };
+  }, [labId, attempt]);
 
   const handleUseCurrentLocation = async () => {
     setErrorMsg(null);
@@ -94,7 +101,7 @@ export default function CoordinatorEditLabScreen() {
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (!perm.granted) {
-        setErrorMsg('Izin lokasi ditolak. Masukkan koordinat secara manual.');
+        showSnackbar('error', 'Izin lokasi ditolak. Masukkan koordinat secara manual.');
         return;
       }
       const pos = await Location.getCurrentPositionAsync({
@@ -102,8 +109,9 @@ export default function CoordinatorEditLabScreen() {
       });
       setLatitude(pos.coords.latitude.toFixed(7));
       setLongitude(pos.coords.longitude.toFixed(7));
+      showSnackbar('success', 'Koordinat GPS berhasil diisi.');
     } catch {
-      setErrorMsg('Gagal membaca lokasi GPS perangkat.');
+      showSnackbar('error', 'Gagal membaca lokasi GPS perangkat.');
     } finally {
       setLocating(false);
     }
@@ -164,9 +172,10 @@ export default function CoordinatorEditLabScreen() {
     setSubmitting(false);
 
     if (res.ok) {
+      showSnackbar('success', 'Perubahan laboratorium berhasil disimpan.');
       router.back();
     } else {
-      setErrorMsg(res.error.message ?? 'Gagal menyimpan perubahan.');
+      showSnackbar('error', res.error.message ?? 'Gagal menyimpan perubahan.');
     }
   };
 
@@ -174,7 +183,11 @@ export default function CoordinatorEditLabScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
-      <AsyncState status={asyncStatus} error={loadError} onRetry={() => void fetchLab()}>
+      <AsyncState status={asyncStatus} error={loadError} onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((value) => value + 1);
+        }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardView}
@@ -222,7 +235,7 @@ export default function CoordinatorEditLabScreen() {
                 {locating ? (
                   <ActivityIndicator size="small" color={colors.primary} />
                 ) : (
-                  <Text style={styles.gpsButtonText}>📍 Gunakan Lokasi Sekarang</Text>
+                  <CoordinatorIconLabel icon="location" style={styles.gpsButtonText}>Gunakan Lokasi Sekarang</CoordinatorIconLabel>
                 )}
               </TouchableOpacity>
             </View>
@@ -301,7 +314,7 @@ export default function CoordinatorEditLabScreen() {
               activeOpacity={0.8}
             >
               {submitting ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.disabledText} />
               ) : (
                 <Text style={styles.submitText}>Simpan Perubahan</Text>
               )}
@@ -375,6 +388,6 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
     marginTop: spacing.sm,
   },
-  disabledButton: { opacity: 0.6 },
+  disabledButton: { backgroundColor: colors.disabledBg },
   submitText: { color: colors.onPrimary, fontSize: 16, fontWeight: '700' },
 }));

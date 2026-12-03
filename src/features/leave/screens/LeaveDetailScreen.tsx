@@ -1,3 +1,4 @@
+import { getHistoricalClassLabel } from '@/features/practicum/historicalClass';
 import { Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 import { useFonts } from 'expo-font';
 import { Link, useLocalSearchParams } from 'expo-router';
@@ -19,6 +20,7 @@ import type { LeaveListenerError, LeaveRequestRecord } from '../types';
 
 import { AiSentimentBadge } from '../components/AiSentimentBadge';
 import { analyzeLocalSentiment } from '../sentiment/localSentiment';
+import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 type ViewState = {
   status: 'loading' | 'ready' | 'error';
@@ -55,24 +57,27 @@ function aiLabel(status: LeaveRequestRecord['ai']['status']): string {
 
 function formatTimestamp(timestamp: LeaveRequestRecord['reviewedAt']): string | null {
   return timestamp
-    ? timestamp.toDate().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+    ? timestamp.toDate().toLocaleString('id-ID', { timeZone: APP_TIME_ZONE, dateStyle: 'medium', timeStyle: 'short' })
     : null;
 }
 
 export default function LeaveDetailScreen() {
+  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
+  const id = typeof sessionId === 'string' ? sessionId : undefined;
+  return <LeaveDetail key={id} sessionId={id} />;
+}
+
+function LeaveDetail({ sessionId }: { sessionId?: string }) {
   const styles = useStyles();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold });
-  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<ViewState>(initialState);
+  const [state, setState] = useState<ViewState>(sessionId === undefined
+    ? { ...initialState, status: 'error', error: { code: 'NOT_FOUND', retryable: false } }
+    : initialState);
   const [sessionContext, setSessionContext] = useState<SessionContext>(emptyContext);
 
   useEffect(() => {
-    setState(initialState);
-    if (typeof sessionId !== 'string') {
-      setState({ ...initialState, status: 'error', error: { code: 'NOT_FOUND', retryable: false } });
-      return;
-    }
+    if (sessionId === undefined) return;
 
     return subscribeMyLeave(
       sessionId,
@@ -94,11 +99,12 @@ export default function LeaveDetailScreen() {
 
     void Promise.all([
       getDoc(doc(getFirebaseFirestore(), 'sessions', request.sessionId)),
-      getDoc(doc(getFirebaseFirestore(), 'classes', request.classId)),
-    ]).then(([sessionSnapshot, classSnapshot]) => {
+      getDoc(doc(getFirebaseFirestore(), 'classes', request.classId))
+        .then((snapshot) => snapshot.data())
+        .catch(() => getHistoricalClassLabel(request.sessionId).catch(() => null)),
+    ]).then(([sessionSnapshot, course]) => {
       if (!active) return;
       const session = sessionSnapshot.data();
-      const course = classSnapshot.data();
       setSessionContext({
         className: typeof course?.name === 'string' ? course.name : emptyContext.className,
         course: typeof course?.course === 'string' ? course.course : emptyContext.course,
@@ -141,7 +147,10 @@ export default function LeaveDetailScreen() {
         error={state.error}
         fromCache={state.fromCache}
         hasPendingWrites={state.hasPendingWrites}
-        onRetry={() => setAttempt((value) => value + 1)}
+        onRetry={() => {
+          setState(initialState);
+          setAttempt((value) => value + 1);
+        }}
         emptyTitle="Pengajuan Izin Tidak Ditemukan"
         emptyMessage="Data izin ini tidak tersedia di akun Anda."
       >
@@ -168,7 +177,7 @@ export default function LeaveDetailScreen() {
               </View>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Waktu Mulai:</Text>
-                <Text style={styles.infoValue}>{sessionContext.startsAt?.toLocaleString('id-ID') ?? 'Tanggal tidak tersedia'}</Text>
+                <Text style={styles.infoValue}>{sessionContext.startsAt?.toLocaleString('id-ID', { timeZone: APP_TIME_ZONE }) ?? 'Tanggal tidak tersedia'}</Text>
               </View>
 
               {request.status === 'approved' ? (

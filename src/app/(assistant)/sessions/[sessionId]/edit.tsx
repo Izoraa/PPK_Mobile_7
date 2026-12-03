@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   collection,
@@ -24,54 +25,53 @@ import { ConfirmModal } from "@/components/common/ConfirmModal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import {
   archiveSession,
+  getSessionScheduleRequestStatus,
   toSessionDoc,
   updateSession,
   type SessionDoc,
+  type SessionScheduleRequestStatus,
 } from "@/features/practicum";
+import { SessionDateField } from "@/features/practicum/components/SessionDateField";
 import { SessionTimeField } from "@/features/practicum/components/SessionTimeField";
 import { getFirebaseFirestore } from "@/lib/firebase/client";
 import { useApp } from "@/state/AppContext";
 import { radius, spacing, typography, dimensions } from "@/theme";
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from "@/theme/styles";
-import DateTimePicker from "@expo/ui/community/datetime-picker";
+import { formatWibDateInput, formatWibTimeInput, parseWibDateTime } from "@/utils/timeZone";
 import { Dropdown } from "@/components/common/Dropdown";
 
-function formatLocalDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-function parseLocalDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-
-  return year && month && day ? new Date(year, month - 1, day, 12) : new Date();
-}
-
-
 export default function EditSessionScreen() {
-  const styles = useStyles();
-  const colors = usePalette();
-  const router = useRouter();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { currentUser } = useApp();
+  return <SessionEditor key={JSON.stringify([sessionId, currentUser?.id, currentUser?.role])} sessionId={sessionId} />;
+}
+
+function SessionEditor({ sessionId }: { sessionId: string }) {
+  const styles = useStyles();
+  const showSnackbar = useSnackbar();
+  const colors = usePalette();
+  const router = useRouter();
+  const { currentUser } = useApp();
+  const accessError = !sessionId || typeof sessionId !== "string"
+    ? "Parameter sesi tidak valid."
+    : currentUser?.role !== "assistant" ? "Masuk sebagai Asprak untuk mengubah sesi." : null;
 
   const [session, setSession] = useState<SessionDoc | null>(null);
   const [title, setTitle] = useState("");
   const [labId, setLabId] = useState("");
   const [labOptions, setLabOptions] = useState<
-    Array<{ id: string; name: string }>
+    { id: string; name: string }[]
   >([]);
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [timeZone, setTimeZone] = useState("Asia/Jakarta");
   const [dateStr, setDateStr] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
   const [endTimeStr, setEndTimeStr] = useState("");
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!accessError);
   const [saving, setSaving] = useState(false);
+  const [requestSubmitted, setRequestSubmitted] = useState(false);
+  const [scheduleRequest, setScheduleRequest] = useState<SessionScheduleRequestStatus | null>(null);
+  const [requestStatusError, setRequestStatusError] = useState<string | null>(null);
+  const [refreshAttempt, setRefreshAttempt] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [unconfirmedSessionId, setUnconfirmedSessionId] = useState<string | null>(null);
@@ -79,20 +79,19 @@ export default function EditSessionScreen() {
   const requiresRefresh = unconfirmedSessionId === sessionId;
 
   useEffect(() => {
+    if (accessError) return;
     let active = true;
 
     setLoading(true);
     setSession(null);
     setTitle("");
     setLabId("");
-    setTimeZone("Asia/Jakarta");
     setDateStr("");
     setStartTimeStr("");
     setEndTimeStr("");
     setErrorMsg(null);
+    setRequestStatusError(null);
     setAccessDenied(false);
-    setUnconfirmedSessionId(null);
-    setShowDatePicker(false);
 
     if (!sessionId || typeof sessionId !== "string") {
       setErrorMsg("Parameter sesi tidak valid.");
@@ -112,6 +111,8 @@ export default function EditSessionScreen() {
 
     const fetchSession = async () => {
       try {
+        const statusResult = await getSessionScheduleRequestStatus(sessionId);
+        if (!active) return;
         const db = getFirebaseFirestore();
         const snap = await getDocFromServer(doc(db, "sessions", sessionId));
         if (!active) return;
@@ -121,21 +122,28 @@ export default function EditSessionScreen() {
           return;
         }
 
+        if (statusResult.ok) {
+          setScheduleRequest(statusResult.data);
+          setRequestSubmitted(false);
+          setUnconfirmedSessionId(null);
+        } else {
+          setRequestStatusError(statusResult.error.message);
+        }
+
         const sess = toSessionDoc(snap.id, snap.data());
 
         setSession(sess);
         setTitle(sess.title);
         setLabId(sess.labId ?? "");
-        setTimeZone(sess.timeZone);
 
         if (sess.startsAt) {
           const sDate = sess.startsAt.toDate();
-          setDateStr(formatLocalDate(sDate));
-          setStartTimeStr(sDate.toTimeString().substring(0, 5));
+          setDateStr(formatWibDateInput(sDate));
+          setStartTimeStr(formatWibTimeInput(sDate));
         }
         if (sess.endsAt) {
           const eDate = sess.endsAt.toDate();
-          setEndTimeStr(eDate.toTimeString().substring(0, 5));
+          setEndTimeStr(formatWibTimeInput(eDate));
         }
 
         try {
@@ -182,7 +190,9 @@ export default function EditSessionScreen() {
     return () => {
       active = false;
     };
-  }, [currentUser, sessionId]);
+  }, [accessError, currentUser?.role, refreshAttempt, sessionId]);
+
+  const awaitingDecision = requestSubmitted || scheduleRequest?.status === "pending";
 
   const handleSave = async () => {
     if (
@@ -191,17 +201,16 @@ export default function EditSessionScreen() {
       currentUser?.role !== "assistant" ||
       accessDenied ||
       session.id !== sessionId ||
-      requiresRefresh
+      requiresRefresh || awaitingDecision || saving
     ) {
       setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
       return;
     }
     setErrorMsg(null);
 
-    const trimmedTitle = title.trim();
     const selectedLab = labOptions.find((lab) => lab.id === labId);
-    if (!trimmedTitle || !selectedLab) {
-      setErrorMsg("Isi judul dan pilih laboratorium yang aktif.");
+    if (!selectedLab) {
+      setErrorMsg("Pilih laboratorium aktif untuk sesi ini.");
       return;
     }
 
@@ -226,19 +235,32 @@ export default function EditSessionScreen() {
       );
     };
 
-    if (!isValidTime(startTimeStr, 7, 19)) {
+    const originalStart = session.startsAt?.toDate();
+    const originalEnd = session.endsAt?.toDate();
+    const originalStartDate = originalStart && formatWibDateInput(originalStart);
+    const originalEndDate = originalEnd && formatWibDateInput(originalEnd);
+    const dateChanged = dateStr !== originalStartDate;
+    const startChanged = dateChanged || !originalStart || startTimeStr !== formatWibTimeInput(originalStart);
+    const endChanged = dateChanged || !originalEnd || endTimeStr !== formatWibTimeInput(originalEnd);
+
+    if (startChanged && !isValidTime(startTimeStr, 7, 19)) {
       setErrorMsg("Jam mulai harus antara 07:00 dan 19:59.");
       return;
     }
 
-    if (!isValidTime(endTimeStr, 8, 21, true)) {
+    if (endChanged && !isValidTime(endTimeStr, 8, 21, true)) {
       setErrorMsg("Jam selesai harus antara 08:00 dan 21:00.");
       return;
     }
-    const startsAt = new Date(`${dateStr.trim()}T${startTimeStr.trim()}:00`);
-    const endsAt = new Date(`${dateStr.trim()}T${endTimeStr.trim()}:00`);
+    const selectedDay = parseWibDateTime(dateStr, "00:00");
+    const oldStartDay = originalStartDate ? parseWibDateTime(originalStartDate, "00:00") : null;
+    const oldEndDay = originalEndDate ? parseWibDateTime(originalEndDate, "00:00") : null;
+    const endDayOffset = oldStartDay && oldEndDay ? oldEndDay.getTime() - oldStartDay.getTime() : 0;
+    const endDate = selectedDay && formatWibDateInput(new Date(selectedDay.getTime() + endDayOffset));
+    const startsAt = startChanged ? parseWibDateTime(dateStr, startTimeStr) : originalStart;
+    const endsAt = endChanged && endDate ? parseWibDateTime(endDate, endTimeStr) : originalEnd;
 
-    if (isNaN(startsAt.getTime()) || isNaN(endsAt.getTime())) {
+    if (!selectedDay || !startsAt || !endsAt) {
       setErrorMsg("Format tanggal atau jam tidak valid.");
       return;
     }
@@ -255,21 +277,20 @@ export default function EditSessionScreen() {
 
     setSaving(true);
     const res = await updateSession(sessionId, {
-      title: trimmedTitle,
       labId: selectedLab.id,
-      startsAt,
-      endsAt,
-      timeZone: timeZone.trim(),
+      ...(startChanged ? { startsAt } : {}),
+      ...(endChanged ? { endsAt } : {}),
     });
     setSaving(false);
 
     if (res.ok) {
-      router.back();
+      setRequestSubmitted(true);
+      setScheduleRequest(null);
     } else {
       if (res.error.code === "SESSION_STATE_UNCONFIRMED") {
         setUnconfirmedSessionId(sessionId);
       }
-      setErrorMsg(res.error.message || "Gagal memperbarui sesi.");
+      showSnackbar("error", res.error.message || "Gagal memperbarui sesi.");
     }
   };
 
@@ -290,9 +311,10 @@ export default function EditSessionScreen() {
     setSaving(false);
 
     if (res.ok) {
+      showSnackbar("success", "Sesi berhasil diarsipkan.");
       router.replace("/" as any);
     } else {
-      setErrorMsg(res.error.message || "Gagal mengarsipkan sesi.");
+      showSnackbar("error", res.error.message || "Gagal mengarsipkan sesi.");
     }
   };
 
@@ -348,6 +370,12 @@ export default function EditSessionScreen() {
   }
 
   const isLocked = session.isArchived || session.status !== "not_open";
+  const requestNotice = scheduleRequest?.stale
+    ? "Permintaan masih tercatat sebagai menunggu, tetapi jadwal atau penugasannya sudah berubah atau tidak lagi memenuhi syarat. Hubungi Aslab untuk meninjau permintaan ini."
+    : awaitingDecision ? "Permintaan perubahan jadwal menunggu keputusan Aslab."
+    : scheduleRequest?.status === "approved" ? "Permintaan perubahan jadwal terakhir disetujui."
+    : scheduleRequest?.status === "rejected" ? "Permintaan perubahan jadwal terakhir ditolak."
+    : null;
 
   return (
     <SafeAreaView
@@ -390,14 +418,29 @@ export default function EditSessionScreen() {
             </View>
           ) : null}
 
+          {requestNotice ? (
+            <View style={scheduleRequest?.stale ? styles.lockedBox : styles.requestNotice}>
+              <Text style={scheduleRequest?.stale ? styles.lockedText : styles.requestNoticeText}>{requestNotice}</Text>
+            </View>
+          ) : null}
+          {requestStatusError || requiresRefresh ? (
+            <Text style={styles.lockedText} accessibilityRole="alert">
+              {requestStatusError ?? "Pengiriman belum dapat dipastikan. Muat ulang status permintaan sebelum mengirim ulang."}
+            </Text>
+          ) : null}
+          <TouchableOpacity accessibilityRole="button" onPress={() => setRefreshAttempt((value) => value + 1)} disabled={saving}>
+            <Text style={styles.backText}>Muat ulang status permintaan</Text>
+          </TouchableOpacity>
+
           <View style={styles.formGroup}>
             <Text style={styles.label}>Judul / Pertemuan</Text>
             <TextInput
-              style={[styles.input, isLocked && styles.disabledInput]}
+              style={[styles.input, styles.disabledInput]}
               value={title}
               onChangeText={setTitle}
-              editable={!isLocked}
+              editable={false}
             />
+            <Text style={styles.lockedText}>Asprak hanya dapat mengusulkan perubahan waktu dan ruang. Judul sesi tidak dapat diubah.</Text>
           </View>
 
           <View style={styles.formGroup}>
@@ -406,7 +449,7 @@ export default function EditSessionScreen() {
               label="Ruang laboratorium"
               selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
               onValueChange={(value) => setLabId(String(value))}
-              enabled={!isLocked}
+              enabled={!isLocked && !awaitingDecision && !saving}
             >
               <Dropdown.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
@@ -416,55 +459,33 @@ export default function EditSessionScreen() {
           </View>
 
           <View style={styles.formGroup}>
-            <Text style={styles.label}>Tanggal (YYYY-MM-DD)</Text>
-            <TouchableOpacity
-              style={[styles.input, isLocked && styles.disabledInput]}
-              onPress={() => setShowDatePicker(true)}
-              disabled={isLocked}
-              activeOpacity={0.8}
-            >
-              <Text style={{ color: dateStr ? colors.text : colors.textMuted }}>
-                {dateStr || "Pilih tanggal"}
-              </Text>
-            </TouchableOpacity>
-
-            {showDatePicker && !isLocked ? (
-              <DateTimePicker
-                value={parseLocalDate(dateStr)}
-                mode="date"
-                presentation="dialog"
-                onValueChange={(_event, selectedDate) => {
-                  setDateStr(formatLocalDate(selectedDate));
-                  setShowDatePicker(false);
-                }}
-                onDismiss={() => setShowDatePicker(false)}
-              />
-            ) : null}
+            <Text style={styles.label}>Tanggal (WIB)</Text>
+            <SessionDateField value={dateStr} onChange={setDateStr} disabled={isLocked || saving || awaitingDecision} />
           </View>
 
           <View style={styles.row}>
             <View style={[styles.formGroup, styles.flex1]}>
-              <Text style={styles.label}>Jam Mulai (HH:mm)</Text>
+              <Text style={styles.label}>Jam Mulai (WIB)</Text>
               <SessionTimeField
                 label="Jam Mulai"
                 value={startTimeStr}
                 onChange={setStartTimeStr}
-                disabled={isLocked}
+                disabled={isLocked || awaitingDecision || saving}
               />
             </View>
 
             <View style={[styles.formGroup, styles.flex1]}>
-              <Text style={styles.label}>Jam Selesai (HH:mm)</Text>
+              <Text style={styles.label}>Jam Selesai (WIB)</Text>
               <SessionTimeField
                 label="Jam Selesai"
                 value={endTimeStr}
                 onChange={setEndTimeStr}
-                disabled={isLocked}
+                disabled={isLocked || awaitingDecision || saving}
               />
             </View>
           </View>
 
-          {!isLocked ? (
+          {!isLocked && !awaitingDecision ? (
             <TouchableOpacity
               style={[styles.saveButton, (saving || requiresRefresh) && styles.disabledButton]}
               onPress={handleSave}
@@ -588,6 +609,15 @@ const useStyles = createThemedStyles((colors) => ({
     padding: spacing.sm,
     marginBottom: spacing.md,
   },
+  requestNotice: {
+    backgroundColor: colors.successBg,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  requestNoticeText: { color: colors.successText, fontSize: 14 },
   errorText: {
     color: colors.dangerText,
     fontSize: 14,

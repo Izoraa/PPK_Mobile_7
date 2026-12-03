@@ -6,20 +6,16 @@ Segera setelah Firestore mengonfirmasi penyimpanan pengajuan izin, klien mengiri
 
 Worker menerima permintaan dari Praktikan pemilik pengajuan dengan keanggotaan kelas aktif atau Asprak yang saat ini ditugaskan pada kelas. Worker mengambil alasan yang sudah tersimpan untuk pengajuan berstatus `pending`. Respons HTTP memuat `aiStatus` dan dapat memuat `category`. Klien membaca hasil akhir, termasuk `sentiment`, `sentimentScore`, dan `sentimentSummary`, dari `sessions/{sessionId}/participations/{studentId}.ai`. Model lokal dapat mengisi pratinjau jika hasil server belum tersedia. Asprak memutuskan izin melalui API peninjauan.
 
-Adapter aktif di repositori ada di `cloudflare/leave-ai` dan memakai penyedia model yang dikonfigurasi di Cloudflare. Setiap pengajuan dapat diklaim untuk tiga percobaan, dengan masa pemrosesan 60 detik dan jeda minimal 30 detik sejak percobaan yang gagal dimulai. Praktikan dan Asprak yang berwenang dapat memulai atau mencoba ulang dari detail pengajuan. Jika aplikasi tertutup sebelum permintaan awal sampai ke Worker, pengajuan tetap tersimpan dan klasifikasi bisa dimulai dari detail. [Kontrak dan konfigurasi Worker](../cloudflare/leave-ai/README.md)
+Adapter aktif di repositori ada di `cloudflare/leave-ai`. Klasifikasi eksternal memerlukan `AI_PROVIDER_MODE=live`, `AI_BASE_URL` HTTPS, `AI_MODEL`, dan secret `AI_API_KEY`. Aktifkan setelah penyedia, model, dan kebijakan penggunaan serta retensi data disetujui. Worker mengirim teks alasan yang tersimpan tanpa menyertakan identitas akun atau kelas sebagai field terpisah. Konfigurasi yang tidak lengkap atau tidak valid menghentikan klasifikasi baru dengan HTTP 503 sebelum percobaan diklaim. Setiap pengajuan dapat diklaim untuk tiga percobaan, dengan masa pemrosesan 60 detik dan jeda minimal 30 detik sejak percobaan yang gagal dimulai. Praktikan dan Asprak yang berwenang dapat memulai atau mencoba ulang dari detail pengajuan. Jika aplikasi tertutup sebelum permintaan awal sampai ke Worker, pengajuan tetap tersimpan dan klasifikasi bisa dimulai dari detail. [Kontrak dan konfigurasi Worker](../cloudflare/leave-ai/README.md)
 
 ## Rancangan Firebase Callable — Sprint 2
 
-Status: **implementasi lokal dengan mock; integrasi live belum diverifikasi**. Callable, validasi hasil, state AI Firestore, timeout, dan retry tersedia di source. Mode mock aktif secara default. Mode live tetap terkunci sampai ID model dan akun provider diverifikasi serta deployment/backend disetujui.
+Bagian ini mendokumentasikan rancangan Sprint 2. Paket Firebase Functions lokal dan konfigurasi emulator Functions sudah dihapus. Kontrak aktif memakai Cloudflare Worker dan dijelaskan di bagian atas.
 
 ## Lokasi dan kepemilikan
 
-- Lokasi source yang disepakati untuk modul AI: `functions/src/ai/`.
-- Handler callable: `functions/src/ai/requestClassification.ts`.
-- Adapter provider: `functions/src/ai/provider.ts`.
-- Validasi/normalisasi respons: `functions/src/ai/validation.ts`.
-- Izzatu pemilik implementasi; Maulana membantu integrasi backend dan Firebase.
-- **Host/deployment belum dikunci.** Source Firebase Functions dan emulator sudah disiapkan; PM dan Maulana tetap perlu memeriksa akses proyek, region, billing, dan fasilitas backend sebelum deployment.
+- Rancangan awal ditempatkan di `functions/src/ai/`.
+- Izzatu menangani implementasi awal, dengan bantuan Maulana untuk integrasi backend dan Firebase.
 
 ## Kontrak aplikasi ke backend
 

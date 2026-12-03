@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { useSnackbar } from '@/components/common/Snackbar';
 
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, panelStyle, fieldStyle } from '@/theme/styles';
@@ -29,12 +30,12 @@ export function LeaveRequestForm({
   onSubmit,
 }: Props) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const [reason, setReason] = useState('');
   const [showValidation, setShowValidation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const validation = validateLeaveReason(reason);
   const localSentiment =
@@ -63,7 +64,6 @@ export function LeaveRequestForm({
 
   async function handleSubmit() {
     setShowValidation(true);
-    setSubmitError(null);
 
     if (!sessionAcceptsLeave || !isEligible || !validation.valid || isSubmitting) {
       return;
@@ -74,11 +74,12 @@ export function LeaveRequestForm({
       const result = await onSubmit(validation.value);
       if (result.ok) {
         setIsSubmitted(true);
+        showSnackbar('success', 'Pengajuan izin berhasil dikirimkan.');
       } else {
-        setSubmitError(getErrorMessage(result.error.code));
+        showSnackbar('error', getErrorMessage(result.error.code));
       }
     } catch {
-      setSubmitError(getErrorMessage('SERVICE_UNAVAILABLE'));
+      showSnackbar('error', getErrorMessage('SERVICE_UNAVAILABLE'));
     } finally {
       setIsSubmitting(false);
     }
@@ -114,10 +115,7 @@ export function LeaveRequestForm({
         <TextInput
           accessibilityLabel="Alasan izin"
           value={reason}
-          onChangeText={(value) => {
-            setReason(value);
-            setSubmitError(null);
-          }}
+          onChangeText={setReason}
           editable={!isSubmitting && !isSubmitted}
           multiline
           maxLength={1000}
@@ -139,14 +137,6 @@ export function LeaveRequestForm({
       </View>
 
       {validationMessage ? <Text style={styles.errorText}>{validationMessage}</Text> : null}
-      {submitError ? <Text accessibilityRole="alert" style={styles.errorText}>{submitError}</Text> : null}
-      {isSubmitted ? (
-        <View style={styles.successBox}>
-          <Text accessibilityRole="alert" style={styles.success}>
-            Pengajuan izin berhasil dikirimkan.
-          </Text>
-        </View>
-      ) : null}
 
       <Text style={styles.notice}>
         Catatan: Periksa alasan sebelum mengirim. Pengajuan tidak dapat diedit setelah dikirim.
@@ -194,14 +184,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   error: { color: colors.dangerText, fontSize: 13, fontWeight: '500' },
   errorText: { color: colors.dangerText, fontSize: 13, fontWeight: '600' },
-  successBox: {
-    padding: spacing.sm + 2,
-    borderRadius: radius.md,
-    backgroundColor: colors.successBg,
-    borderWidth: 1,
-    borderColor: colors.successBorder,
-  },
-  success: { color: colors.successText, fontSize: 14, fontWeight: '600' },
   notice: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
   button: {
     minHeight: dimensions.touchTarget,

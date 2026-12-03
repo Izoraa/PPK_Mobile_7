@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 
 import { subscribeAslabDashboard, subscribeAslabFinance } from './service';
 import type { DashboardFinanceSnapshot, DashboardSnapshot, JakartaPeriodBounds } from './types';
@@ -24,23 +25,21 @@ const INITIAL_FINANCE: DashboardFinanceSnapshot = {
   sourceErrors: {},
 };
 
-export function useAslabDashboard({ start, end }: JakartaPeriodBounds) {
+export function useAslabDashboard(includeArchivedClasses = false) {
   const [result, setResult] = useState<{ key: string; snapshot: DashboardSnapshot }>();
   const [attempt, setAttempt] = useState(0);
-  const startMs = start.getTime();
-  const endMs = end.getTime();
-  const key = `${startMs}:${endMs}:${attempt}`;
+  const key = `${attempt}:${includeArchivedClasses}`;
 
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeAslabDashboard((next) => {
       if (active) setResult({ key, snapshot: next });
-    }, { start: new Date(startMs), end: new Date(endMs) });
+    }, undefined, includeArchivedClasses);
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [endMs, key, startMs]);
+  }, [includeArchivedClasses, key]);
 
   return {
     snapshot: result?.key === key ? result.snapshot : INITIAL,
@@ -48,14 +47,15 @@ export function useAslabDashboard({ start, end }: JakartaPeriodBounds) {
   };
 }
 
-export function useAslabFinance({ start, end }: JakartaPeriodBounds) {
+export function useAslabFinance({ start, end }: JakartaPeriodBounds, enabled = true) {
   const [result, setResult] = useState<{ key: string; snapshot: DashboardFinanceSnapshot }>();
   const [attempt, setAttempt] = useState(0);
   const startMs = start.getTime();
   const endMs = end.getTime();
   const key = `${startMs}:${endMs}:${attempt}`;
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
+    if (!enabled) return;
     let active = true;
     const unsubscribe = subscribeAslabFinance((next) => {
       if (active) setResult({ key, snapshot: next });
@@ -64,10 +64,10 @@ export function useAslabFinance({ start, end }: JakartaPeriodBounds) {
       active = false;
       unsubscribe();
     };
-  }, [endMs, key, startMs]);
+  }, [enabled, endMs, key, startMs]));
 
   return {
-    snapshot: result?.key === key ? result.snapshot : INITIAL_FINANCE,
+    snapshot: enabled && result?.key === key ? result.snapshot : INITIAL_FINANCE,
     retry: () => setAttempt((value) => value + 1),
   };
 }

@@ -51,11 +51,12 @@ Menerbitkan QR untuk Asprak yang saat ini ditugaskan pada kelas sesi. Sesi dan k
 {
   "sessionId": "session123",
   "qrPayload": "{\"v\":1,\"sessionId\":\"session123\",\"token\":\"<token-acak>\"}",
-  "expiresAt": "2026-11-20T10:15:00.000Z"
+  "expiresAt": "2026-11-20T10:15:00.000Z",
+  "validForMs": 900000
 }
 ```
 
-Ketiga properti respons bertipe `string`. Gunakan nilai `qrPayload` langsung sebagai teks QR. Isinya adalah versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR baru berlaku 15 menit berdasarkan waktu Firestore. Permintaan ulang pada sesi yang masih terbuka mengembalikan token aktif yang valid dengan waktu kedaluwarsa yang sama. Tampilan hitung mundur memakai header HTTP `Date` jika tersedia. Permintaan setelah kedaluwarsa menerbitkan token baru. Sesi yang ditutup menolak validasi meskipun waktu kedaluwarsa QR belum tercapai. API saat ini belum menyediakan operasi rotasi manual. Hindari mencatat `qrPayload` ke log.
+Gunakan `qrPayload` langsung sebagai teks QR. Isinya adalah versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR baru berlaku 15 menit berdasarkan waktu Firestore. Penerbitan ulang pada sesi yang masih terbuka memakai token aktif dan mengembalikan sisa waktu melalui `validForMs`, sama seperti pemulihan. Pemulihan tidak menerbitkan token baru dan mengembalikan `204` jika tidak ada token aktif. Untuk respons penerbitan lama tanpa `validForMs`, aplikasi memerlukan header HTTP `Date` yang valid. Sesi yang ditutup menolak validasi meskipun waktu kedaluwarsa QR belum tercapai. Hindari mencatat `qrPayload` ke log.
 
 ### POST /api/v1/attendance/qr/validate
 
@@ -94,7 +95,7 @@ API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` da
 
 API mengambil UID mahasiswa dari Firebase Auth dan memeriksa QR, sesi, kelas, serta keanggotaan. Express memakai `sessions.labId` untuk membaca dokumen laboratorium aktif. API menghitung jarak ke `geoPoint` dan membandingkannya dengan `radiusMeters`. Tautan atau konfigurasi lab yang tidak valid menghasilkan `503 SERVICE_UNAVAILABLE`.
 
-Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express memeriksa usia, selisih waktu ke depan, dan akurasi terhadap konfigurasi server. Nilai bawaan yang didokumentasikan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
+Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express mewajibkan timestamp secara default dan memeriksa usia, selisih waktu ke depan, serta akurasi. Nilai bawaan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
 
 **Respons `200 OK`** dengan header `Cache-Control: no-store`. API mengembalikan `checkedInAt` dari catatan presensi yang tersimpan dalam format ISO 8601 UTC.
 
@@ -114,9 +115,17 @@ Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Uni
 
 ### Pembuatan, pembukaan dan perubahan jadwal sesi
 
-Expo membuat sesi melalui `POST /api/v1/sessions` dengan bearer Firebase dan JSON `{ classId, labId, title, timeZone, startsAt, endsAt, requestId }`. Waktu awal dan akhir memakai UTC ISO 8601 dengan milidetik. Express memeriksa kelas dan lab, menyalin kebijakan presensi, serta memeriksa bentrok dan menyimpan sesi dalam satu transaksi. Respons sukses adalah `200 { ok: true, data: { sessionId } }`. Saat hasil belum diketahui, ulangi dengan data dan ID permintaan yang sama. Expo menyimpan ID sebelum mengirim, dan Express mengembalikan ID sesi yang sama untuk pengulangan tersebut. Bentrok jadwal menghasilkan `409 CONFLICT`.
+Coordinator membuat sesi melalui `POST /api/v1/sessions` dengan bearer Firebase dan JSON `{ classId, labId, title, timeZone, startsAt, endsAt, requestId }`. Waktu awal dan akhir memakai UTC ISO 8601 dengan milidetik. Express memeriksa kelas dan lab, menyalin kebijakan presensi, serta memeriksa bentrok dan menyimpan sesi dalam satu transaksi. Respons sukses adalah `200 { ok: true, data: { sessionId } }`. Saat hasil belum diketahui, ulangi dengan data dan ID permintaan yang sama. Expo menyimpan ID sebelum mengirim, dan Express mengembalikan ID sesi yang sama untuk pengulangan tersebut. Bentrok jadwal menghasilkan `409 CONFLICT`.
 
-Expo membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}` atau mengubah jadwal melalui `PATCH /api/v1/sessions/:sessionId/schedule`. Untuk perubahan laboratorium, Expo mengirim `labId`. Express mengambil label ruangan dari dokumen laboratorium. Field jadwal lain adalah `title`, `timeZone`, `startsAt` dan `endsAt`. Kedua operasi memakai bearer Firebase dan berlaku pada sesi aktif berstatus `not_open` untuk Asprak yang saat ini ditugaskan. Transaksi yang membuka sesi atau mengubah jadwal menyimpan satu event notifikasi. `notification.queuedJobs` menghitung event yang tersimpan. Worker menentukan penerima dan membuat job per penerima secara asinkron. Penutupan sesi memakai alur Firestore yang sudah ada. [Kontrak notifikasi](push-notifications.md#events-routing-and-delivery)
+Asprak yang ditugaskan membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}`. Asprak mengusulkan perubahan waktu dan/atau ruang sesi yang belum dibuka melalui `PATCH /api/v1/sessions/:sessionId/schedule`, dengan field `labId`, `startsAt`, dan/atau `endsAt`; permintaan disimpan berstatus `pending`, belum mengubah sesi. Coordinator membaca permintaan melalui `GET /api/v1/sessions/schedule-requests` lalu menyetujui atau menolak lewat `POST /api/v1/sessions/schedule-requests/:requestId/decision` dengan `{ "decision": "approved" }` atau `{ "decision": "rejected" }`. Saat disetujui, Express memvalidasi ulang ruang dan bentrok jadwal secara transaksional lalu mengirim event notifikasi. Membuka sesi tetap kewenangan Asprak; penutupan sesi memakai alur Firestore yang sudah ada. [Kontrak notifikasi](push-notifications.md#events-routing-and-delivery)
+
+Asprak yang saat ini ditugaskan dapat memuat ulang status melalui `GET /api/v1/sessions/:sessionId/schedule`. Respons mengutamakan permintaan yang masih menunggu, lalu keputusan terakhir jika ada. `stale` menandai permintaan yang kehilangan prasyarat dan tetap menunggu keputusan Aslab.
+
+Aslab dapat menonaktifkan laboratorium yang tertaut ke sesi. Pembukaan sesi, operasi QR, dan check-in memerlukan lab aktif dengan geofence valid. Asprak menutup sesi secara manual. Waktu selesai terjadwal tidak menutup sesi, dan keterlambatan dihitung dari waktu mulai terjadwal dengan masa toleransi sesi.
+
+Saat Aslab menghapus lab yang memenuhi syarat, API juga menghapus permintaan jadwal yang masih menunggu dan mengusulkan lab itu. Permintaan yang sudah diputuskan tetap tersimpan. Penghapusan ditolak jika kelas, sesi, denda, atau transaksi pembayaran masih merujuk ke lab.
+
+Pembuatan serta pengubahan kelas dan lab oleh Aslab menggunakan `POST /api/v1/classes`, `PATCH /api/v1/classes/:classId`, `POST /api/v1/laboratories`, dan `PATCH /api/v1/laboratories/:labId`. Impor kelas memanggil endpoint pembuatan yang sama per baris. Express menolak kode kelas atau geotag yang sudah dipakai oleh record aktif dengan `409 CONFLICT`.
 
 ### Pembayaran denda
 
@@ -129,6 +138,13 @@ Expo membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}` at
 `amount` adalah bilangan bulat dalam IDR. Aplikasi memakai status dari Express dan Firestore sebagai dasar konfirmasi pembayaran. Handler webhook mencocokkan jumlah pembayaran dan memverifikasi status ke Midtrans.
 
 Jika checkout sebelumnya masih mungkin dibayar, Express dapat mengembalikan `409 PAYMENT_PENDING` saat membuat checkout pengganti. Aplikasi memuat ulang status pembayaran yang sudah dikenal. Jika ada dua pembayaran sukses untuk denda yang sama, Express mempertahankan pembayaran sukses pertama dan menandai transaksi duplikat untuk rekonsiliasi.
+
+### Akses Firestore melalui API
+
+- `DELETE /api/v1/laboratories/:labId` menghapus lab untuk Aslab setelah memeriksa referensi kelas, sesi, denda, dan pembayaran. Respons `204` berarti lab sudah tidak ada, dan `409` berarti lab masih dirujuk.
+- `GET /api/v1/sessions/:sessionId/historical-class` mengembalikan nama, mata kuliah, dan kode kelas untuk Praktikan pemilik partisipasi sesi tersebut.
+- `GET /api/v1/payments/history?count=20` memberi riwayat milik Praktikan. Parameter `after` menerima ID transaksi terakhir dari halaman sebelumnya. Riwayat memuat halaman lama sesuai permintaan dan memperbarui halaman pertama saat layar aktif. `GET /api/v1/payments/:orderId/snapshot` membaca status yang sudah tersimpan tanpa memanggil Midtrans.
+- `GET /api/v1/payments/coordinator-report?start=…&end=…` memberi rekap Aslab untuk rentang waktu ISO UTC berdasarkan tanggal transaksi dibuat. Proyeksi Aslab mencakup `duplicateSettlementOf` dan `reconciliationStatus`, tanpa token Snap atau tautan checkout. Rekap menggabungkan proyeksi ini dengan `paymentReconciliationRequired` pada denda untuk menampilkan filter rekonsiliasi dalam periode terpilih.
 
 ## Respons galat
 
@@ -174,7 +190,7 @@ Panggil fungsi ini setelah asisten masuk dan membuka sesi. Tampilkan QR dari `qr
 ```ts
 import type { User } from "firebase/auth";
 
-type ResponsQr = { sessionId: string; qrPayload: string; expiresAt: string };
+type ResponsQr = { sessionId: string; qrPayload: string; expiresAt: string; validForMs: number };
 
 async function terbitkanQr(
   baseUrl: string,
@@ -201,7 +217,7 @@ async function terbitkanQr(
 
 ## Status integrasi
 
-- Verifikasi bahwa sesi yang masih digunakan memiliki `labId` yang telah dikonfirmasi. Setelah semua klien yang didukung membuat sesi lewat API dan mengirim `capturedAt`, koordinasikan penutupan pembuatan sesi langsung di Firestore dan pengaktifan `CHECK_IN_REQUIRE_CAPTURED_AT`.
+- Verifikasi bahwa sesi yang masih digunakan memiliki `labId` yang telah dikonfirmasi. Rules di repositori menolak pembuatan sesi dari klien Firestore. Aslab membuat sesi lewat Express. Verifikasi kesesuaian Rules yang terpasang dan pastikan konfigurasi rilis tidak menetapkan `CHECK_IN_REQUIRE_CAPTURED_AT=false`.
 - CORS belum dikonfigurasi. Expo Web yang dihosting pada origin berbeda memerlukan konfigurasi CORS. [Dokumentasi CORS Express](https://expressjs.com/en/resources/middleware/cors/)
 
 ### Kebijakan partisipasi untuk check-in

@@ -1,9 +1,9 @@
+import { getLabActivitySummary, type LabSessionActivity } from '@/features/geotag/activityService';
+import type { GeotagPoint } from '@/features/geotag/geotagService';
+
 jest.mock('@/lib/firebase/client', () => ({
   getFirebaseFirestore: jest.fn(),
 }));
-
-import { getLabActivitySummary, type LabSessionActivity } from '@/features/geotag/activityService';
-import type { GeotagPoint } from '@/features/geotag/geotagService';
 
 const point: GeotagPoint = {
   id: 'lab-b-doc',

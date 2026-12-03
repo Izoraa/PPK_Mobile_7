@@ -23,7 +23,6 @@
   ],
   "exclude": [
     "node_modules",
-    "functions",
     "skills-archive",
     "temp_sprint3",
     "ppk_total_context"

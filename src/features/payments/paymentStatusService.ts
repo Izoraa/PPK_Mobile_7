@@ -1,7 +1,5 @@
 import type { User } from 'firebase/auth';
-import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
-
-import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import { getFirebaseAuth } from '@/lib/firebase/client';
 import { requestLabCheckInApi } from '@/lib/labCheckInApi';
 import type { Result } from '@/types';
 
@@ -25,46 +23,38 @@ export function mergePaymentAttemptStatus(
   return incoming ?? current;
 }
 
-export function subscribePaymentStatus(
-  { fineId, orderId }: PaymentOrder,
+export async function getStoredPaymentStatus(
+  order: PaymentOrder,
   studentId: string,
-  onStatus: (status: PaymentAttemptStatus | undefined) => void,
-): Unsubscribe {
-  try {
-    const auth = getFirebaseAuth();
-    const user = auth.currentUser;
-    if (!user || user.uid !== studentId || !isOrderId(orderId)) {
-      onStatus(undefined);
-      return () => undefined;
-    }
-
-    return onSnapshot(
-      doc(getFirebaseFirestore(), 'paymentTransactions', orderId),
-      { includeMetadataChanges: true },
-      (snapshot) => {
-        if (auth.currentUser !== user || snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
-        const attempt = snapshot.data();
-        onStatus(attempt && attempt.studentId === user.uid && attempt.orderId === orderId
-          && attempt.fineId === fineId && isPaymentAttemptStatus(attempt.status) ? attempt.status : undefined);
-      },
-      () => onStatus(undefined),
-    );
-  } catch {
-    onStatus(undefined);
-    return () => undefined;
+  signal: AbortSignal,
+): Promise<Result<PaymentAttemptStatus>> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user || user.uid !== studentId) {
+    return { ok: false, error: { code: 'UNAUTHENTICATED', retryable: false } };
   }
+  return readPaymentStatus(order, user, 'snapshot', signal);
 }
 
 export async function getPaymentStatus(
+  order: PaymentOrder,
+  user: User,
+): Promise<Result<PaymentAttemptStatus>> {
+  return readPaymentStatus(order, user, 'status');
+}
+
+async function readPaymentStatus(
   { orderId, fineId }: PaymentOrder,
   user: User,
+  endpoint: 'status' | 'snapshot',
+  signal?: AbortSignal,
 ): Promise<Result<PaymentAttemptStatus>> {
   if (!isOrderId(orderId)) return { ok: false, error: { code: 'VALIDATION_ERROR', retryable: false } };
 
-  const response = await requestLabCheckInApi(`/api/v1/payments/${encodeURIComponent(orderId)}/status`, {
+  const response = await requestLabCheckInApi(`/api/v1/payments/${encodeURIComponent(orderId)}/${endpoint}`, {
     method: 'GET',
     successStatus: 200,
     user,
+    signal,
   });
   if (!response.ok) return response;
 

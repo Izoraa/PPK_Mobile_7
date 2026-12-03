@@ -27,7 +27,7 @@ export default function AppTabs() {
           <TabTrigger name="home" href="/" asChild>
             <TabButton iconName={{ web: "home" }}>Beranda</TabButton>
           </TabTrigger>
-          {currentUser?.role === "assistant" && (
+          {currentUser?.role === "coordinator" && (
             <TabTrigger
               name="new-session"
               href={"/new-session" as any}

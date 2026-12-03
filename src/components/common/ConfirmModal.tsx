@@ -17,6 +17,7 @@ export interface ConfirmModalProps {
   confirmLabel?: string;
   cancelLabel?: string;
   isDestructive?: boolean;
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -28,19 +29,21 @@ export function ConfirmModal({
   confirmLabel = 'Ya',
   cancelLabel = 'Batal',
   isDestructive = false,
+  busy = false,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
   const styles = useStyles();
+  const cancel = () => { if (!busy) onCancel(); };
 
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onCancel}
+      onRequestClose={cancel}
     >
-      <TouchableWithoutFeedback accessible={false} onPress={onCancel}>
+      <TouchableWithoutFeedback accessible={false} onPress={cancel}>
         <SafeAreaView style={styles.backdrop}>
           <TouchableWithoutFeedback accessible={false}>
             <View accessibilityViewIsModal style={styles.card}>
@@ -48,11 +51,12 @@ export function ConfirmModal({
               <Text style={styles.message}>{message}</Text>
 
               <View style={styles.buttonRow}>
-                <ActionButton label={cancelLabel} variant="secondary" onPress={onCancel} />
+                <ActionButton label={cancelLabel} variant="secondary" onPress={cancel} disabled={busy} />
                 <ActionButton
                   label={confirmLabel}
                   variant={isDestructive ? 'danger' : 'primary'}
                   onPress={onConfirm}
+                  disabled={busy}
                 />
               </View>
             </View>
@@ -69,7 +73,8 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.scrim,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
   },
   card: {
     ...panelStyle(colors),
@@ -85,7 +90,7 @@ const useStyles = createThemedStyles((colors) => ({
   message: {
     ...typography.body,
     color: colors.textMuted,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
   },
   buttonRow: {
     flexDirection: 'row',

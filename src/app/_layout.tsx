@@ -3,9 +3,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { SnackbarProvider } from '@/components/common/Snackbar';
 import SessionRestoration from '@/features/auth/components/SessionRestoration';
 import { useNotifications } from '@/features/notifications';
-import { useColorScheme } from '@/hooks/use-color-scheme';
+import { AppThemeProvider, useAppTheme } from '@/providers/AppThemeProvider';
 import { AuthProvider, useAuthRestoration } from '@/providers/AuthProvider';
 import { AppProvider, useApp } from '@/state/AppContext';
 import { colors, darkColors, type Palette } from '@/theme';
@@ -22,6 +23,7 @@ function navigationTheme(base: typeof DefaultTheme, palette: Palette) {
       card: palette.surface,
       text: palette.text,
       border: palette.border,
+      notification: palette.danger,
     },
   };
 }
@@ -33,14 +35,18 @@ export default function RootLayout() {
   return (
     <AppProvider>
       <AuthProvider>
-        <RootNavigator />
+        <AppThemeProvider>
+          <SnackbarProvider>
+            <RootNavigator />
+          </SnackbarProvider>
+        </AppThemeProvider>
       </AuthProvider>
     </AppProvider>
   );
 }
 
 function RootNavigator() {
-  const colorScheme = useColorScheme();
+  const { colorScheme, isReady } = useAppTheme();
   const { currentUser } = useApp();
   const { state } = useAuthRestoration();
   useNotifications();
@@ -53,7 +59,7 @@ function RootNavigator() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? darkTheme : lightTheme}>
       <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-      <AnimatedSplashOverlay />
+      {isReady ? <AnimatedSplashOverlay /> : null}
       <Stack
         screenOptions={{ headerShown: false }}
         screenLayout={({ children }) => <SessionRestoration>{children}</SessionRestoration>}
@@ -65,6 +71,7 @@ function RootNavigator() {
         <Stack.Protected guard={restoring || hasIdentity} redirectTo={loginRoute}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="account" />
+          <Stack.Screen name="home-list/[section]" />
         </Stack.Protected>
         <Stack.Protected guard={restoring || currentUser?.role === 'student'} redirectTo={roleFallback}>
           <Stack.Screen name="(student)" />

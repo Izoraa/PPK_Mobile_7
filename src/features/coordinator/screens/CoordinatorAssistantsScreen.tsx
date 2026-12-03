@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -12,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { AsyncState } from '@/components/common/AsyncState';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { TabBarDivider } from '@/components/TabBarDivider';
+import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import {
   approveAssistant,
   rejectAssistant,
@@ -19,10 +21,12 @@ import {
 } from '@/features/coordinator/coordinatorService';
 import type { AssistantUser, ServiceResultError } from '@/features/coordinator/types';
 import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
+import { createThemedStyles, contentColumn, panelStyle, usePalette } from '@/theme/styles';
 
 export default function CoordinatorAssistantsScreen() {
   const styles = useStyles();
+  const colors = usePalette();
+  const showSnackbar = useSnackbar();
   const router = useRouter();
   const [assistants, setAssistants] = useState<AssistantUser[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'active'>('pending');
@@ -30,7 +34,6 @@ export default function CoordinatorAssistantsScreen() {
   const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     type: 'approve' | 'reject';
     user: AssistantUser;
@@ -38,8 +41,6 @@ export default function CoordinatorAssistantsScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubscribe = subscribeAssistants(
       (list) => {
@@ -70,7 +71,6 @@ export default function CoordinatorAssistantsScreen() {
   const handleConfirmDecision = async () => {
     if (!confirmAction || processingId) return;
     const { type, user } = confirmAction;
-    setActionError(null);
     setConfirmAction(null);
     setProcessingId(user.id);
 
@@ -80,8 +80,11 @@ export default function CoordinatorAssistantsScreen() {
         : await rejectAssistant(user.id);
 
     setProcessingId(null);
-    if (!res.ok) {
-      setActionError(
+    if (res.ok) {
+      showSnackbar('success', type === 'approve' ? 'Pendaftaran Asprak disetujui.' : 'Pendaftaran Asprak ditolak.');
+    } else {
+      showSnackbar(
+        'error',
         res.error.message ??
           (type === 'approve'
             ? 'Terjadi kesalahan saat menyetujui Asprak.'
@@ -102,34 +105,34 @@ export default function CoordinatorAssistantsScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <View style={styles.headerTitleContainer}>
-            <Text accessibilityRole="header" style={styles.title}>Manajemen Asprak</Text>
-            <Text style={styles.subtitle}>
-              Verifikasi pendaftaran Asprak dan atur penugasan kelas
-            </Text>
-          </View>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={styles.headerPillBtn}
-              onPress={() => router.push('/(coordinator)/bulk-assistants' as any)}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.headerPillText}>📥 Bulk Asprak</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.headerPillBtn, styles.headerPillGold]}
-              onPress={() =>
-                router.push({
-                  pathname: '/(coordinator)/transfer' as any,
-                  params: { tab: 'staff' },
-                })
-              }
-              activeOpacity={0.8}
-            >
-              <Text style={styles.headerPillGoldText}>⇄ Rotasi</Text>
-            </TouchableOpacity>
-          </View>
+        <View>
+          <Text accessibilityRole="header" style={styles.title}>Manajemen Asprak</Text>
+          <Text style={styles.subtitle}>
+            Verifikasi pendaftaran Asprak dan atur penugasan kelas
+          </Text>
+        </View>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.headerPillBtn}
+            onPress={() => router.push('/(coordinator)/bulk-assistants' as any)}
+            activeOpacity={0.8}
+          >
+            <CoordinatorIconLabel icon="upload" style={styles.headerPillText}>Impor Asprak (CSV)</CoordinatorIconLabel>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.headerPillBtn, styles.headerPillGold]}
+            onPress={() =>
+              router.push({
+                pathname: '/(coordinator)/transfer' as any,
+                params: { tab: 'staff' },
+              })
+            }
+            activeOpacity={0.8}
+          >
+            <CoordinatorIconLabel icon="transfer" style={styles.headerPillGoldText}>Rotasi Asprak</CoordinatorIconLabel>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.tabContainer}>
@@ -156,16 +159,14 @@ export default function CoordinatorAssistantsScreen() {
         </View>
       </View>
 
-      {actionError ? (
-        <View style={styles.inlineErrorBanner}>
-          <Text style={styles.inlineErrorText}>{actionError}</Text>
-        </View>
-      ) : null}
-
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
         emptyTitle={
           activeTab === 'pending'
             ? 'Tidak ada permohonan Asprak menunggu ACC'
@@ -174,7 +175,7 @@ export default function CoordinatorAssistantsScreen() {
         emptyMessage={
           activeTab === 'pending'
             ? 'Permohonan akun baru yang mendaftar sebagai Asprak akan muncul di sini.'
-            : 'Asprak yang telah disetujui dapat ditugaskan ke kelas melalui Bulk Asprak atau Rotasi.'
+            : 'Asprak yang telah disetujui dapat ditugaskan ke kelas melalui Impor Asprak atau Rotasi Asprak.'
         }
       >
         <FlatList
@@ -207,9 +208,9 @@ export default function CoordinatorAssistantsScreen() {
                       activeOpacity={0.8}
                     >
                       {isProcessing ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
+                        <ActivityIndicator color={colors.successText} size="small" />
                       ) : (
-                        <Text style={styles.approveBtnText}>✓ Setujui (ACC)</Text>
+                        <CoordinatorIconLabel icon="approve" style={styles.approveBtnText}>Setujui (ACC)</CoordinatorIconLabel>
                       )}
                     </TouchableOpacity>
 
@@ -225,7 +226,7 @@ export default function CoordinatorAssistantsScreen() {
                 ) : (
                   <View style={styles.activeTagRow}>
                     <View style={styles.activeTag}>
-                      <Text style={styles.activeTagText}>✓ Asprak Terdaftar</Text>
+                      <CoordinatorIconLabel icon="approve" style={styles.activeTagText}>Asprak Terdaftar</CoordinatorIconLabel>
                     </View>
                   </View>
                 )}
@@ -273,18 +274,12 @@ const useStyles = createThemedStyles((colors) => ({
     borderBottomColor: colors.border,
     gap: spacing.sm,
   },
-  headerTop: {
-    flexWrap: 'wrap',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  headerTitleContainer: { flex: 1, flexBasis: 160 },
   title: { ...typography.screenTitle, color: colors.text, letterSpacing: -0.3 },
   subtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
-  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, flexShrink: 0 },
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   headerPillBtn: {
+    flexGrow: 1,
+    flexBasis: 144,
     minHeight: dimensions.touchTarget,
     justifyContent: 'center',
     backgroundColor: colors.primaryLight,
@@ -294,12 +289,12 @@ const useStyles = createThemedStyles((colors) => ({
     paddingVertical: spacing.xs + 3,
     borderRadius: radius.md,
   },
-  headerPillText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  headerPillText: { ...typography.control, color: colors.primary },
   headerPillGold: {
     backgroundColor: colors.accentLight,
     borderColor: colors.accent,
   },
-  headerPillGoldText: { fontSize: 12, fontWeight: '700', color: colors.warningText },
+  headerPillGoldText: { ...typography.control, color: colors.warningText },
   tabContainer: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -335,16 +330,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 3,
     backgroundColor: colors.warning,
   },
-  inlineErrorBanner: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
   card: panelStyle(colors),
   cardInfo: {

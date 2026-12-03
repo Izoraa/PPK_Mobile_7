@@ -1,9 +1,12 @@
-import { Redirect } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
+import AssistantClassMembersScreen from '@/features/practicum/screens/AssistantClassMembersScreen';
+import { useApp } from '@/state/AppContext';
 
-/**
- * Peserta kelas dikelola melalui alur koordinasi, bukan oleh Asprak.
- * Route ini tetap dipertahankan agar deep link lama tidak membuka layar CRUD.
- */
 export default function ClassMembersScreen() {
-  return <Redirect href="/" />;
+  const { classId } = useLocalSearchParams<{ classId: string }>();
+  const { currentUser } = useApp();
+  if (currentUser?.role !== 'assistant' || typeof classId !== 'string'
+    || !classId.trim() || classId.includes('/') || classId === '.' || classId === '..') return <Redirect href="/" />;
+
+  return <AssistantClassMembersScreen key={JSON.stringify([currentUser.id, classId])} classId={classId} assistantId={currentUser.id} />;
 }

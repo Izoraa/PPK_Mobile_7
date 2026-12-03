@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { Inter_400Regular, Inter_500Medium } from "@expo-google-fonts/inter";
 import { Poppins_600SemiBold } from "@expo-google-fonts/poppins";
 import { useFonts } from "expo-font";
@@ -22,13 +23,23 @@ import {
   allowsPushNotifications,
   supportsPushNotifications,
 } from "@/features/notifications/tokenService";
+import { useAppTheme, type ThemePreference } from "@/providers/AppThemeProvider";
 import { useApp } from "@/state/AppContext";
 import { dimensions, radius, spacing, typography } from "@/theme";
 import { createThemedStyles, panelStyle, usePalette } from "@/theme/styles";
 
+const systemThemeDescription = "Ikuti tampilan perangkat";
+const themeOptions: { value: ThemePreference; label: string; description?: string }[] = [
+  { value: "light", label: "Terang" },
+  { value: "system", label: "Sistem", description: systemThemeDescription },
+  { value: "dark", label: "Gelap" },
+];
+
 export default function AccountScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
+  const { preference, isReady, setPreference } = useAppTheme();
   const [fontsLoaded] = useFonts({
     Poppins_600SemiBold,
     Inter_400Regular,
@@ -37,7 +48,6 @@ export default function AccountScreen() {
   const { currentUser, clearAuthenticatedUser } = useApp();
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [logoutFailed, setLogoutFailed] = useState(false);
   const [notificationsDisabled, setNotificationsDisabled] = useState(false);
   const logoutLocked = useRef(false);
   usePreventRemove(isSigningOut && currentUser !== null);
@@ -63,22 +73,28 @@ export default function AccountScreen() {
     };
   }, []);
 
+  async function handleThemeChange(next: ThemePreference) {
+    if (!(await setPreference(next))) {
+      showSnackbar("error", "Preferensi tema belum tersimpan. Coba pilih kembali.");
+    }
+  }
+
   async function handleLogout(): Promise<void> {
     if (logoutLocked.current) return;
 
     logoutLocked.current = true;
     setShowLogoutConfirmation(false);
     setIsSigningOut(true);
-    setLogoutFailed(false);
 
     const result = await logout();
     if (result.ok) {
       setIsSigningOut(false);
+      showSnackbar("success", "Anda sudah keluar dari akun.");
       clearAuthenticatedUser();
       return;
     }
 
-    setLogoutFailed(true);
+    showSnackbar("error", "Gagal keluar dari akun. Coba lagi.");
     setIsSigningOut(false);
     logoutLocked.current = false;
   }
@@ -180,6 +196,49 @@ export default function AccountScreen() {
           </View>
         </View>
 
+        <View style={styles.detailsCard}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionTitle, fontsLoaded && styles.poppins]}
+          >
+            Tema aplikasi
+          </Text>
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Tema aplikasi"
+            style={styles.themeOptions}
+          >
+            {themeOptions.map(({ value, label, description }) => {
+              const checked = isReady && value === preference;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="radio"
+                  accessibilityLabel={description ? `${label}, ${description}` : label}
+                  accessibilityState={{ checked, disabled: !isReady }}
+                  disabled={!isReady}
+                  onPress={() => void handleThemeChange(value)}
+                  style={({ pressed }) => [
+                    styles.themeOption,
+                    checked && styles.themeOptionSelected,
+                    pressed && styles.themeOptionPressed,
+                  ]}
+                >
+                  <Text style={[
+                    styles.themeOptionLabel,
+                    checked && styles.themeOptionSelectedLabel,
+                  ]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {isReady && preference === "system" && (
+            <Text style={[styles.detailLabel, fontsLoaded && styles.inter]}>{systemThemeDescription}</Text>
+          )}
+        </View>
+
         {notificationsDisabled ? (
           <View style={styles.detailsCard}>
             <Text
@@ -195,7 +254,7 @@ export default function AccountScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                void Linking.openSettings().catch(() => undefined);
+                void Linking.openSettings().catch(() => showSnackbar("error", "Pengaturan perangkat belum dapat dibuka."));
               }}
               style={styles.settingsAction}
             >
@@ -205,15 +264,6 @@ export default function AccountScreen() {
             </Pressable>
           </View>
         ) : null}
-
-        {logoutFailed && (
-          <Text
-            accessibilityRole="alert"
-            style={[styles.error, fontsLoaded && styles.inter]}
-          >
-            Gagal keluar dari akun. Coba lagi.
-          </Text>
-        )}
         <Pressable
           accessibilityLabel="Keluar dari akun"
           accessibilityRole="button"
@@ -339,13 +389,25 @@ const useStyles = createThemedStyles((colors) => ({
   },
   detailLabel: { ...typography.body, color: colors.textMuted },
   detailValue: { ...typography.control, color: colors.text },
-  error: {
-    ...typography.body,
-    color: colors.dangerText,
-    backgroundColor: colors.dangerBg,
-    borderRadius: radius.md,
-    padding: spacing.md,
+  themeOptions: {
+    flexDirection: "row",
+    backgroundColor: colors.neutralBg,
+    padding: spacing.xs,
+    borderRadius: radius.full,
+    gap: spacing.xs,
+    marginTop: spacing.xs,
   },
+  themeOption: {
+    flex: 1,
+    minHeight: dimensions.touchTarget,
+    borderRadius: radius.full,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  themeOptionPressed: { opacity: 0.8 },
+  themeOptionSelected: { backgroundColor: colors.primary },
+  themeOptionLabel: { fontSize: 13, fontWeight: "600", color: colors.textMuted, textAlign: "center" },
+  themeOptionSelectedLabel: { color: colors.onPrimary, fontWeight: "700" },
   logoutButton: {
     minHeight: dimensions.touchTarget,
     padding: spacing.sm,

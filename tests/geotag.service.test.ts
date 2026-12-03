@@ -1,3 +1,7 @@
+import { doc, GeoPoint, serverTimestamp, updateDoc, type QuerySnapshot } from "firebase/firestore";
+import { getFirebaseFirestore } from "@/lib/firebase/client";
+import { parseGeotagSnapshot, updateGeotagPoint } from "@/features/geotag/geotagService";
+
 jest.mock("@/lib/firebase/client", () => ({
   getFirebaseFirestore: jest.fn(),
 }));
@@ -12,16 +16,11 @@ jest.mock("firebase/firestore", () => {
   };
 });
 
-import { doc, GeoPoint, serverTimestamp, updateDoc, type QuerySnapshot } from "firebase/firestore";
-
-import { getFirebaseFirestore } from "@/lib/firebase/client";
-import { parseGeotagSnapshot, updateGeotagPoint } from "@/features/geotag/geotagService";
-
 const database = {} as ReturnType<typeof getFirebaseFirestore>;
 const documentReference = {};
 
 function makeSnapshot(
-  items: Array<{ id: string; data: Record<string, unknown> }>,
+  items: { id: string; data: Record<string, unknown> }[],
 ): QuerySnapshot {
   return {
     empty: items.length === 0,

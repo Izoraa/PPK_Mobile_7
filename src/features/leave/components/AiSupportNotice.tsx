@@ -8,7 +8,7 @@ export function AiSupportNotice() {
     <View style={styles.container}>
       <Text style={styles.title}>Informasi Analisis AI</Text>
       <Text style={styles.text}>
-        Kategori dan analisis sentimen AI hanya bersifat pendukung untuk membantu pemeriksaan Asprak, bukan penentu otomatis persetujuan izin.
+        Jika analisis AI eksternal diaktifkan, teks alasan izin dikirim ke penyedia AI untuk membantu Asprak. Cantumkan hanya informasi yang diperlukan. Asprak tetap memutuskan pengajuan, termasuk saat analisis AI tidak tersedia.
       </Text>
     </View>
   );
