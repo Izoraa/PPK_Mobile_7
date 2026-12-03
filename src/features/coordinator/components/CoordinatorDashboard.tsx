@@ -158,31 +158,25 @@ export default function CoordinatorDashboard({ fullApplicants = false }: { fullA
           <Text style={styles.loadingText}>Memuat data asisten…</Text>
         </View>
       ) : (
-        <FlatList
-          data={[]}
-          contentContainerStyle={styles.content}
-          ListHeaderComponent={
-            <View>
-              {retryNotice}
+        <DashboardOverview embedded dashboardHeader={(
+          <>
+            {retryNotice}
 
-              {pendingAssistants.length > 0 ? (
-                <View style={styles.pendingSection}>
-                  <View style={styles.pendingSectionHeader}>
-                    <HomeListHeading
-                      title={`Permohonan Akun Asisten (${pendingAssistants.length})`}
-                      section="applicants"
-                      count={pendingAssistants.length}
-                      compact
-                    />
-                  </View>
-                  {pendingAssistants.slice(0, HOME_LIST_LIMIT).map(renderApplicant)}
+            {pendingAssistants.length > 0 ? (
+              <View style={styles.pendingSection}>
+                <View style={styles.pendingSectionHeader}>
+                  <HomeListHeading
+                    title={`Permohonan Akun Asisten (${pendingAssistants.length})`}
+                    section="applicants"
+                    count={pendingAssistants.length}
+                    compact
+                  />
                 </View>
-              ) : null}
-
-              <DashboardOverview embedded />
-            </View>
-          }
-        />
+                {pendingAssistants.slice(0, HOME_LIST_LIMIT).map(renderApplicant)}
+              </View>
+            ) : null}
+          </>
+        )} />
       )}
       <TabBarDivider />
     </View>

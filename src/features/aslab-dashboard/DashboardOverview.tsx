@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { HomeListHeading, type HomeListSection } from '@/features/home-lists/HomeListHeading';
 import { noSearchResults, searchEmptyMessage } from '@/features/home-lists/HomeListSearch';
 import { HOME_LIST_LIMIT, isUpcomingSession, orderBySessionActivity, orderSessions } from '@/features/home-lists/priority';
 import { matchesSearch } from '@/utils/search';
+import { subscribeActiveStudents } from '@/features/coordinator/coordinatorService';
+import type { StudentUserItem } from '@/features/practicum';
 import { EmptyState } from '@/components/common/EmptyState';
 import { useSessionParticipationSummaries } from '@/features/attendance/subscriptions';
 import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
+import { contentColumn, createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
 import { useDashboardAssistantNames } from './assistantNames';
 import { useAslabDashboard, useAslabFinance } from './hooks';
 import {
@@ -25,7 +28,7 @@ import {
 } from './selectors';
 import { SessionParticipationSummaryCard } from './SessionParticipationSummaryCard';
 import { FinanceSummaryCard } from './FinanceSummaryCard';
-import type { DashboardPeriod, DashboardSession } from './types';
+import type { DashboardMembership, DashboardPeriod, DashboardSession } from './types';
 import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 const PERIODS: { value: DashboardPeriod; label: string }[] = [
@@ -33,6 +36,14 @@ const PERIODS: { value: DashboardPeriod; label: string }[] = [
   { value: 'week', label: 'Minggu Ini' },
   { value: 'month', label: 'Bulan Ini' },
 ];
+const DASHBOARD_SECTIONS = [
+  { id: 'laboratories', label: 'Status Lab' },
+  { id: 'schedule', label: 'Jadwal Berlangsung' },
+  { id: 'history', label: 'Riwayat Kegiatan Lab' },
+  { id: 'finance', label: 'Riwayat Keuangan' },
+] as const;
+type DashboardSection = (typeof DASHBOARD_SECTIONS)[number]['id'];
+
 const NO_SEARCH_TERMS: readonly string[] = [];
 
 function formatSchedule(value: unknown) {
@@ -75,14 +86,14 @@ function sessionPillText(status: DashboardSession['status']) {
   return 'Status tidak dikenal';
 }
 
-function KpiCard({ label, value, hint, tone = 'primary' }: { label: string; value: string | number; hint: string; tone?: 'primary' | 'success' }) {
+function KpiCard({ label, value, hint, tone = 'primary', onPress }: { label: string; value: string | number; hint: string; tone?: 'primary' | 'success'; onPress: () => void }) {
   const styles = useStyles();
   return (
-    <View style={styles.kpiCard}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.kpiCard, pressed && styles.controlPressed]}>
       <Text style={[styles.kpiValue, tone === 'success' && styles.kpiValueSuccess]}>{value}</Text>
       <Text style={styles.kpiLabel}>{label}</Text>
       <Text style={styles.kpiHint}>{hint}</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -99,23 +110,42 @@ function SourceNotice({ source, message, onRetry }: { source: string; message: s
   );
 }
 
-export type DashboardList = Extract<HomeListSection, 'laboratories' | 'lab-sessions' | 'schedule' | 'history' | 'finance' | 'transactions'>;
+export type DashboardList = Extract<HomeListSection, 'laboratories' | 'lab-sessions' | 'schedule' | 'history' | 'finance' | 'transactions' | 'active-students'>;
 
 export default function DashboardOverview({
   embedded = false,
   list,
   initialPeriod = 'day',
   targetId,
+  ongoingOnly = false,
+  dashboardHeader,
   searchTerms = NO_SEARCH_TERMS,
 }: {
   embedded?: boolean;
   list?: DashboardList;
   initialPeriod?: DashboardPeriod;
   targetId?: string;
+  ongoingOnly?: boolean;
+  dashboardHeader?: ReactNode;
   searchTerms?: readonly string[];
 }) {
   const styles = useStyles();
   const colors = usePalette();
+  const router = useRouter();
+  const scroll = useRef<ScrollView>(null);
+  const sectionOffsets = useRef<Partial<Record<DashboardSection, number>>>({});
+  const navHeight = useRef(0);
+  const pendingExpansion = useRef<DashboardSection | null>(null);
+  const [collapsed, setCollapsed] = useState<Partial<Record<DashboardSection, boolean>>>({});
+  const [selectedSection, setSelectedSection] = useState<DashboardSection>();
+
+  function jumpTo(section: DashboardSection) {
+    setSelectedSection(section);
+    pendingExpansion.current = collapsed[section] ? section : null;
+    setCollapsed((current) => current[section] ? { ...current, [section]: false } : current);
+    const y = sectionOffsets.current[section];
+    if (y !== undefined) scroll.current?.scrollTo({ y: Math.max(0, y - navHeight.current), animated: true });
+  }
   const [period, setPeriod] = useState<DashboardPeriod>(initialPeriod);
   const [now, setNow] = useState(() => new Date());
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
@@ -154,7 +184,9 @@ export default function DashboardOverview({
     [snapshot.laboratories, orderedSessions, classById, now],
   );
   const currentOpenSessions = countCurrentOpenSessions(snapshot.sessions);
-  const periodSessions = useMemo(() => getPeriodSessions(orderedSessions, periodBounds), [orderedSessions, periodBounds]);
+  const periodSessions = useMemo(() => ongoingOnly
+    ? orderedSessions.filter((session) => session.status === 'open')
+    : getPeriodSessions(orderedSessions, periodBounds), [ongoingOnly, orderedSessions, periodBounds]);
   const closedSessions = useMemo(
     () => orderedSessions.filter((session) => session.status === 'closed' && inPeriod(session.startsAt, periodBounds)),
     [orderedSessions, periodBounds],
@@ -246,7 +278,7 @@ export default function DashboardOverview({
   );
   const participationState = useSessionParticipationSummaries(
     closedSessionIds,
-    (!list || list === 'history') && sessionsReady && closedSessionIds.length > 0,
+    ((!list && !collapsed.history) || list === 'history') && sessionsReady && closedSessionIds.length > 0,
   );
   const renderSessionContext = (session: DashboardSession) => {
     const context = sessionFields(session).filter(Boolean).join(' · ');
@@ -256,8 +288,8 @@ export default function DashboardOverview({
   const sourceErrors = Object.entries(snapshot.sourceErrors);
   const loading = Object.values(snapshot.sourceStatus).some((status) => status === 'loading');
 
-  return (
-    <View style={[styles.container, embedded && styles.embeddedContainer]}>
+  const intro = (
+    <>
       {!embedded ? (
         <View style={styles.header}>
           <View style={styles.brandBadge}><Text style={styles.brandText}>LABCHECKIN</Text></View>
@@ -265,7 +297,7 @@ export default function DashboardOverview({
         </View>
       ) : null}
 
-      {list !== 'laboratories' && list !== 'lab-sessions' && list !== 'transactions' ? (
+      {list !== 'laboratories' && list !== 'lab-sessions' && list !== 'transactions' && list !== 'active-students' && !ongoingOnly ? (
         <View style={styles.periodCard}>
           <Text style={styles.sectionLabel}>Periode jadwal</Text>
           <View style={styles.segmentRow}>
@@ -306,165 +338,325 @@ export default function DashboardOverview({
         </View>
       ) : null}
 
-      {!list ? <View style={styles.kpiGrid}>
-        <KpiCard value={labsReady ? activeLabs.length : '—'} label="Laboratorium aktif" hint={labsReady ? 'Data Firestore' : 'Belum tersedia'} />
-        <KpiCard value={membershipsReady ? activeStudents : '—'} label="Praktikan aktif" hint={membershipsReady ? 'Keanggotaan aktif' : 'Menunggu akses data'} />
-        <KpiCard value={sessionsReady ? currentOpenSessions : '—'} label="Sesi berlangsung" hint={sessionsReady ? 'Status open saat ini' : 'Menunggu akses data'} tone="success" />
-        <KpiCard value={sessionsReady ? periodSessions.length : '—'} label="Jadwal periode" hint={sessionsReady ? `${PERIODS.find((item) => item.value === period)?.label}` : 'Menunggu akses data'} />
-      </View> : null}
+    </>
+  );
 
-      {(!list || list === 'laboratories' || list === 'lab-sessions') ? (
-        <>
-          {!list && <HomeListHeading title="Status setiap laboratorium" section="laboratories" count={labsReady ? activeLabs.length : 0} />}
-          {!labsReady ? null : activeLabs.length === 0 ? (
-            <EmptyState title="Belum ada laboratorium aktif" message="Laboratorium aktif dari Firestore akan muncul di sini." />
-          ) : list === 'laboratories' && matchingLabs.length === 0 ? (
-            <EmptyState title={noSearchResults} message={searchEmptyMessage} />
-          ) : list === 'lab-sessions' && !activeLabs.some((lab) => lab.id === targetId) ? (
-            <EmptyState title="Laboratorium tidak tersedia" />
-          ) : (list === 'lab-sessions'
-            ? activeLabs.filter((lab) => lab.id === targetId)
-            : list ? matchingLabs : activeLabs.slice(0, HOME_LIST_LIMIT)
-          ).map((lab) => {
-            const monitorSessions = scheduledByLab.get(lab.id) ?? [];
-            const laboratoryStatus = monitorSessions[0]?.status === 'open' ? 'live' : monitorSessions.length ? 'scheduled' : 'idle';
-            const visibleSessions = list === 'lab-sessions'
-              ? monitorSessions.filter(matchesSession)
-              : monitorSessions.slice(0, HOME_LIST_LIMIT);
-            return (
-              <View key={lab.id} style={styles.labCard}>
-                <View style={styles.labHeader}>
-                  <View style={styles.flex}><Text style={styles.labName}>{lab.name || 'Laboratorium tanpa nama'}</Text><Text style={styles.courseText}>{coursesByLabId.get(lab.id) || 'Mata kuliah belum tersedia'}</Text></View>
-                  <View style={[styles.labStatus, laboratoryStatus === 'live' ? styles.labStatusLive : laboratoryStatus === 'scheduled' ? styles.labStatusScheduled : styles.labStatusIdle]}><Text style={[styles.labStatusText, laboratoryStatus === 'live' ? styles.labStatusTextLive : laboratoryStatus === 'scheduled' ? styles.labStatusTextScheduled : styles.labStatusTextIdle]}>{laboratoryStatus === 'live' ? 'Berlangsung' : laboratoryStatus === 'scheduled' ? 'Terjadwal' : 'Tidak aktif'}</Text></View>
-                </View>
-                <Text style={styles.locationText}>{lab.description || (lab.latitude !== null && lab.longitude !== null ? `Koordinat ${lab.latitude}, ${lab.longitude}` : 'Lokasi belum tersedia')}</Text>
-                {list !== 'lab-sessions' && monitorSessions.length > HOME_LIST_LIMIT ? (
-                  <HomeListHeading title="Sesi Laboratorium" section="lab-sessions" count={monitorSessions.length} id={lab.id} compact />
-                ) : null}
-                {visibleSessions.length > 0 ? visibleSessions.map((session) => (
-                  <View key={session.id} style={styles.sessionBox}>
-                    <View style={styles.sessionHeader}>
-                      <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
-                      <Text style={styles.sessionStatus}>{statusText(session)}</Text>
-                    </View>
-                    {list === 'lab-sessions' ? renderSessionContext(session) : null}
-                    <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)}</Text>
-                  </View>
-                )) : list === 'lab-sessions' && isSearching ? (
-                  !sessionSearchPending && sessionsReady ? <Text style={styles.muted}>{noSearchResults}</Text> : null
-                ) : <Text style={styles.muted}>Belum ada sesi open atau jadwal mendatang.</Text>}
-              </View>
-            );
-          })}
-        </>
-      ) : null}
-
-      {(!list || list === 'schedule') ? (
-        <>
-          {!list && <HomeListHeading title="Jadwal berjalan dan mendatang" section="schedule" count={sessionsReady ? periodSessions.length : 0} period={period} />}
-          {!sessionsReady ? null : matchingSchedule.length === 0 ? (
-            sessionSearchPending ? null : (
-              <EmptyState
-                title={isSearching ? noSearchResults : 'Tidak ada jadwal pada periode ini'}
-                message={isSearching ? searchEmptyMessage : 'Pilih periode lain atau tunggu jadwal baru tersinkronisasi.'}
-              />
-            )
-          ) : (list ? matchingSchedule : periodSessions.slice(0, HOME_LIST_LIMIT)).map((session) => (
-            <View key={session.id} style={styles.scheduleCard}>
-              <View style={styles.sessionHeader}>
-                <View style={styles.flex}>
-                  <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
-                  {list === 'schedule'
-                    ? renderSessionContext(session)
-                    : <Text style={styles.courseText}>{classById.get(session.classId)?.course || 'Mata kuliah belum tersedia'}</Text>}
-                </View>
-                <View style={[styles.sessionPill, session.status === 'open' ? styles.openPill : styles.upcomingPill]}>
-                  <Text style={styles.sessionPillText}>{sessionPillText(session.status)}</Text>
-                </View>
-              </View>
-              <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)} - {formatSchedule(session.endsAt)}</Text>
-            </View>
-          ))}
-        </>
-      ) : null}
-
-      {(!list || list === 'history') ? (
-        <>
-          {!list && <HomeListHeading title="Riwayat kegiatan laboratorium" section="history" count={sessionsReady ? closedSessions.length : 0} period={period} />}
-          {!sessionsReady ? null : matchingHistory.length === 0 ? (
-            sessionSearchPending ? null : (
-              <EmptyState
-                title={isSearching ? noSearchResults : 'Belum ada riwayat kegiatan'}
-                message={isSearching ? searchEmptyMessage : 'Tidak ada sesi selesai pada periode yang dipilih.'}
-              />
-            )
-          ) : visibleClosedSessions.map((session) => {
-            const sessionClass = classById.get(session.classId);
-            return (
-              <View key={session.id} style={styles.historyCard}>
-                <View style={styles.sessionHeader}>
-                  <View style={styles.flex}>
-                    <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
-                    {list === 'history'
-                      ? renderSessionContext(session)
-                      : sessionClass?.name ? <Text style={styles.courseText}>{sessionClass.name}</Text> : null}
-                  </View>
-                  <View style={styles.closedPill}><Text style={styles.sessionPillText}>Selesai</Text></View>
-                </View>
-                <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)} - {formatSchedule(session.endsAt)}</Text>
-                <SessionParticipationSummaryCard
-                  summary={participationState.summaries[session.id] ?? null}
-                  status={participationState.errors[session.id]
-                    ? 'error'
-                    : participationState.summaries[session.id]
-                      ? 'ready'
-                      : 'loading'}
-                  errorMessage={participationState.errors[session.id]?.code === 'FORBIDDEN'
-                    ? 'Akses ringkasan participation ditolak oleh aturan akses.'
-                    : participationState.errors[session.id]
-                      ? 'Ringkasan participation gagal dimuat.'
-                      : undefined}
-                  onRetry={participationState.errors[session.id] ? participationState.retry : undefined}
-                />
-              </View>
-            );
-          })}
-          {list === 'history' && sessionsReady && visibleClosedSessions.length < matchingHistory.length ? (
-            <Pressable
-              onPress={() => setVisibleHistoryCount((current) => getNextHistoryVisibleCount(current, matchingHistory.length))}
-              style={styles.loadMoreButton}
-              accessibilityRole="button"
-            >
-              <Text style={styles.loadMoreText}>Muat lebih banyak</Text>
-            </Pressable>
-          ) : null}
-
-        </>
-      ) : null}
-
-      {(!list || list === 'finance' || list === 'transactions') ? (
-        <>
-          {!list && <HomeListHeading title="Riwayat keuangan" section="finance" count={financeStatus === 'ready' ? filteredFines.length : 0} period={period} />}
-          <FinanceSummaryCard
-            period={period}
-            fullList={list === 'finance'}
-            transactionFineId={list === 'transactions' ? targetId : undefined}
-            searchTerms={list ? searchTerms : undefined}
-            fines={filteredFinesWithLaboratoryNames}
-            paymentTransactions={filteredPaymentTransactions}
-            status={financeStatus}
-            errorMessage={financeError}
-            onRetry={financeStatus === 'error' ? retryFinance : undefined}
-          />
-        </>
-      ) : null}
+  const kpis = (
+    <View style={styles.kpiGrid}>
+      <KpiCard
+        onPress={() => router.push({ pathname: '/home-list/[section]', params: { section: 'laboratories' } })}
+        value={labsReady ? activeLabs.length : '—'}
+        label="Laboratorium aktif"
+        hint={labsReady ? 'Data Firestore' : 'Belum tersedia'}
+      />
+      <KpiCard
+        onPress={() => router.push({ pathname: '/home-list/[section]', params: { section: 'active-students' } })}
+        value={membershipsReady ? activeStudents : '—'}
+        label="Praktikan aktif"
+        hint={membershipsReady ? 'Keanggotaan aktif' : 'Menunggu akses data'}
+      />
+      <KpiCard
+        onPress={() => router.push({ pathname: '/home-list/[section]', params: { section: 'schedule', filter: 'ongoing' } })}
+        value={sessionsReady ? currentOpenSessions : '—'}
+        label="Sesi berlangsung"
+        hint={sessionsReady ? 'Status open saat ini' : 'Menunggu akses data'}
+        tone="success"
+      />
+      <KpiCard
+        onPress={() => jumpTo('schedule')}
+        value={sessionsReady ? periodSessions.length : '—'}
+        label="Jadwal periode"
+        hint={sessionsReady ? `${PERIODS.find((item) => item.value === period)?.label}` : 'Menunggu akses data'}
+      />
     </View>
   );
+
+  const laboratories = (!list || list === 'laboratories' || list === 'lab-sessions') && (
+    <>
+      {!labsReady ? null : activeLabs.length === 0 ? (
+        <EmptyState title="Belum ada laboratorium aktif" message="Laboratorium aktif dari Firestore akan muncul di sini." />
+      ) : list === 'laboratories' && matchingLabs.length === 0 ? (
+        <EmptyState title={noSearchResults} message={searchEmptyMessage} />
+      ) : list === 'lab-sessions' && !activeLabs.some((lab) => lab.id === targetId) ? (
+        <EmptyState title="Laboratorium tidak tersedia" />
+      ) : (list === 'lab-sessions'
+        ? activeLabs.filter((lab) => lab.id === targetId)
+        : list ? matchingLabs : activeLabs.slice(0, HOME_LIST_LIMIT)
+      ).map((lab) => {
+        const monitorSessions = scheduledByLab.get(lab.id) ?? [];
+        const laboratoryStatus = monitorSessions[0]?.status === 'open' ? 'live' : monitorSessions.length ? 'scheduled' : 'idle';
+        const visibleSessions = list === 'lab-sessions'
+          ? monitorSessions.filter(matchesSession)
+          : monitorSessions.slice(0, HOME_LIST_LIMIT);
+        return (
+          <View key={lab.id} style={styles.labCard}>
+            <View style={styles.labHeader}>
+              <View style={styles.flex}><Text style={styles.labName}>{lab.name || 'Laboratorium tanpa nama'}</Text><Text style={styles.courseText}>{coursesByLabId.get(lab.id) || 'Mata kuliah belum tersedia'}</Text></View>
+              <View style={[styles.labStatus, laboratoryStatus === 'live' ? styles.labStatusLive : laboratoryStatus === 'scheduled' ? styles.labStatusScheduled : styles.labStatusIdle]}><Text style={[styles.labStatusText, laboratoryStatus === 'live' ? styles.labStatusTextLive : laboratoryStatus === 'scheduled' ? styles.labStatusTextScheduled : styles.labStatusTextIdle]}>{laboratoryStatus === 'live' ? 'Berlangsung' : laboratoryStatus === 'scheduled' ? 'Terjadwal' : 'Tidak aktif'}</Text></View>
+            </View>
+            <Text style={styles.locationText}>{lab.description || (lab.latitude !== null && lab.longitude !== null ? `Koordinat ${lab.latitude}, ${lab.longitude}` : 'Lokasi belum tersedia')}</Text>
+            {list !== 'lab-sessions' && monitorSessions.length > HOME_LIST_LIMIT ? (
+              <HomeListHeading title="Sesi Laboratorium" section="lab-sessions" count={monitorSessions.length} id={lab.id} compact />
+            ) : null}
+            {visibleSessions.length > 0 ? visibleSessions.map((session) => (
+              <View key={session.id} style={styles.sessionBox}>
+                <View style={styles.sessionHeader}>
+                  <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
+                  <Text style={styles.sessionStatus}>{statusText(session)}</Text>
+                </View>
+                {list === 'lab-sessions' ? renderSessionContext(session) : null}
+                <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)}</Text>
+              </View>
+            )) : list === 'lab-sessions' && isSearching ? (
+              !sessionSearchPending && sessionsReady ? <Text style={styles.muted}>{noSearchResults}</Text> : null
+            ) : <Text style={styles.muted}>Belum ada sesi open atau jadwal mendatang.</Text>}
+          </View>
+        );
+      })}
+    </>
+  );
+
+  const schedule = (!list || list === 'schedule') && (
+    <>
+      {!sessionsReady ? null : matchingSchedule.length === 0 ? (
+        sessionSearchPending ? null : (
+          <EmptyState
+            title={isSearching ? noSearchResults : ongoingOnly ? 'Tidak ada sesi berlangsung' : 'Tidak ada jadwal pada periode ini'}
+            message={isSearching ? searchEmptyMessage : ongoingOnly ? undefined : 'Pilih periode lain atau tunggu jadwal baru tersinkronisasi.'}
+          />
+        )
+      ) : (list ? matchingSchedule : periodSessions.slice(0, HOME_LIST_LIMIT)).map((session) => (
+        <View key={session.id} style={styles.scheduleCard}>
+          <View style={styles.sessionHeader}>
+            <View style={styles.flex}>
+              <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
+              {list === 'schedule'
+                ? renderSessionContext(session)
+                : <Text style={styles.courseText}>{classById.get(session.classId)?.course || 'Mata kuliah belum tersedia'}</Text>}
+            </View>
+            <View style={[styles.sessionPill, session.status === 'open' ? styles.openPill : styles.upcomingPill]}>
+              <Text style={styles.sessionPillText}>{sessionPillText(session.status)}</Text>
+            </View>
+          </View>
+          <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)} - {formatSchedule(session.endsAt)}</Text>
+        </View>
+      ))}
+    </>
+  );
+
+  const history = (!list || list === 'history') && (
+    <>
+      {!sessionsReady ? null : matchingHistory.length === 0 ? (
+        sessionSearchPending ? null : (
+          <EmptyState
+            title={isSearching ? noSearchResults : 'Belum ada riwayat kegiatan'}
+            message={isSearching ? searchEmptyMessage : 'Tidak ada sesi selesai pada periode yang dipilih.'}
+          />
+        )
+      ) : visibleClosedSessions.map((session) => {
+        const sessionClass = classById.get(session.classId);
+        return (
+          <View key={session.id} style={styles.historyCard}>
+            <View style={styles.sessionHeader}>
+              <View style={styles.flex}>
+                <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
+                {list === 'history'
+                  ? renderSessionContext(session)
+                  : sessionClass?.name ? <Text style={styles.courseText}>{sessionClass.name}</Text> : null}
+              </View>
+              <View style={styles.closedPill}><Text style={styles.sessionPillText}>Selesai</Text></View>
+            </View>
+            <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)} - {formatSchedule(session.endsAt)}</Text>
+            <SessionParticipationSummaryCard
+              summary={participationState.summaries[session.id] ?? null}
+              status={participationState.errors[session.id]
+                ? 'error'
+                : participationState.summaries[session.id]
+                  ? 'ready'
+                  : 'loading'}
+              errorMessage={participationState.errors[session.id]?.code === 'FORBIDDEN'
+                ? 'Akses ringkasan participation ditolak oleh aturan akses.'
+                : participationState.errors[session.id]
+                  ? 'Ringkasan participation gagal dimuat.'
+                  : undefined}
+              onRetry={participationState.errors[session.id] ? participationState.retry : undefined}
+            />
+          </View>
+        );
+      })}
+      {list === 'history' && sessionsReady && visibleClosedSessions.length < matchingHistory.length ? (
+        <Pressable
+          onPress={() => setVisibleHistoryCount((current) => getNextHistoryVisibleCount(current, matchingHistory.length))}
+          style={styles.loadMoreButton}
+          accessibilityRole="button"
+        >
+          <Text style={styles.loadMoreText}>Muat lebih banyak</Text>
+        </Pressable>
+      ) : null}
+
+    </>
+  );
+
+  const finance = (!list || list === 'finance' || list === 'transactions') && (
+    <>
+      <FinanceSummaryCard
+        period={period}
+        fullList={list === 'finance'}
+        transactionFineId={list === 'transactions' ? targetId : undefined}
+        searchTerms={list ? searchTerms : undefined}
+        fines={filteredFinesWithLaboratoryNames}
+        paymentTransactions={filteredPaymentTransactions}
+        status={financeStatus}
+        errorMessage={financeError}
+        onRetry={financeStatus === 'error' ? retryFinance : undefined}
+      />
+    </>
+  );
+
+  if (list) {
+    return (
+      <View style={[styles.container, embedded && styles.embeddedContainer]}>
+        {intro}
+        {laboratories}
+        {schedule}
+        {history}
+        {finance}
+        {list === 'active-students' && membershipsReady ? (
+          <ActiveStudentList memberships={snapshot.memberships} searchTerms={searchTerms} />
+        ) : null}
+      </View>
+    );
+  }
+
+  const sections = { laboratories, schedule, history, finance };
+  const sectionCounts = {
+    laboratories: labsReady ? activeLabs.length : 0,
+    schedule: sessionsReady ? periodSessions.length : 0,
+    history: sessionsReady ? closedSessions.length : 0,
+    finance: financeStatus === 'ready' ? filteredFines.length : 0,
+  };
+
+  return (
+    <ScrollView
+      ref={scroll}
+      stickyHeaderIndices={[1]}
+      contentContainerStyle={styles.dashboardContent}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.introGroup}>
+        {dashboardHeader}
+        {intro}
+        {kpis}
+      </View>
+      <View style={styles.sectionNavigation} onLayout={({ nativeEvent }) => { navHeight.current = nativeEvent.layout.height; }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.navigationItems}>
+          {DASHBOARD_SECTIONS.map(({ id, label }) => (
+            <Pressable
+              key={id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: selectedSection === id }}
+              onPress={() => jumpTo(id)}
+              style={[styles.navigationItem, selectedSection === id && styles.navigationItemSelected]}
+            >
+              <Text style={styles.navigationLabel}>{label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+      {DASHBOARD_SECTIONS.map(({ id, label }) => (
+        <View key={id} style={styles.dashboardSection} onLayout={({ nativeEvent }) => {
+          const y = nativeEvent.layout.y;
+          sectionOffsets.current[id] = y;
+          if (pendingExpansion.current === id) {
+            pendingExpansion.current = null;
+            scroll.current?.scrollTo({ y: Math.max(0, y - navHeight.current), animated: true });
+          }
+        }}>
+          <HomeListHeading
+            title={label}
+            section={id}
+            count={sectionCounts[id]}
+            period={id === 'laboratories' ? undefined : period}
+            expanded={!collapsed[id]}
+            onToggle={() => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}
+          />
+          {collapsed[id] ? null : sections[id]}
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+function ActiveStudentList({ memberships, searchTerms }: {
+  memberships: DashboardMembership[];
+  searchTerms: readonly string[];
+}) {
+  const styles = useStyles();
+  const [students, setStudents] = useState<StudentUserItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => subscribeActiveStudents((items) => {
+    setStudents(items);
+    setLoading(false);
+  }, (failure) => {
+    setError(failure.message ?? 'Daftar praktikan belum dapat dimuat.');
+    setLoading(false);
+  }), [attempt]);
+
+  const activeIds = new Set(memberships.filter((item) => item.isActive).map((item) => item.studentId));
+  const studentsById = new Map(students.map((student) => [student.uid, student]));
+  const matching = [...activeIds]
+    .filter(Boolean)
+    .map((uid) => ({
+      uid,
+      name: studentsById.get(uid)?.name.trim() || 'Profil praktikan tidak tersedia',
+      studentNumber: studentsById.get(uid)?.studentNumber ?? '',
+    }))
+    .filter((student) => matchesSearch(searchTerms, student.name, student.studentNumber))
+    .sort((a, b) => a.name.localeCompare(b.name, 'id') || a.studentNumber.localeCompare(b.studentNumber));
+
+  if (loading) return <Text style={styles.muted}>Memuat daftar praktikan…</Text>;
+  if (error) return (
+    <View style={styles.notice}>
+      <Text style={styles.noticeText}>{error}</Text>
+      <Pressable accessibilityRole="button" onPress={() => {
+        setError(undefined);
+        setLoading(true);
+        setAttempt((value) => value + 1);
+      }}>
+        <Text style={styles.retryText}>Coba lagi</Text>
+      </Pressable>
+    </View>
+  );
+  if (!matching.length) return (
+    <EmptyState title={searchTerms.length ? noSearchResults : 'Belum ada praktikan aktif'} />
+  );
+
+  return matching.map((student) => (
+    <View key={student.uid} style={styles.labCard}>
+      <Text style={styles.labName}>{student.name}</Text>
+      {student.studentNumber ? <Text style={styles.muted}>{student.studentNumber}</Text> : null}
+    </View>
+  ));
 }
 
 const useStyles = createThemedStyles((colors) => ({
   container: { backgroundColor: colors.background, padding: spacing.md, gap: spacing.md },
   embeddedContainer: { padding: 0 },
+  dashboardContent: { ...contentColumn, paddingBottom: spacing.xl },
+  introGroup: { padding: spacing.md, gap: spacing.md },
+  sectionNavigation: { backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.border },
+  navigationItems: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs, gap: spacing.xs },
+  navigationItem: {
+    minHeight: dimensions.touchTarget, paddingHorizontal: spacing.sm, justifyContent: 'center',
+    borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.surface,
+  },
+  navigationItemSelected: { backgroundColor: colors.primaryLight, borderColor: colors.primary },
+  navigationLabel: { ...typography.caption, color: colors.primary, fontWeight: '700' },
+  dashboardSection: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.sm },
+  controlPressed: { backgroundColor: colors.primaryLight },
   header: { paddingBottom: spacing.xs },
   brandBadge: { alignSelf: 'flex-start', backgroundColor: colors.primaryLight, paddingHorizontal: spacing.sm, paddingVertical: 2, borderRadius: radius.sm, marginBottom: spacing.xs },
   brandText: { color: colors.primary, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },

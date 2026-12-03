@@ -15,17 +15,20 @@ export const homeListTitles = {
   history: 'Riwayat kegiatan laboratorium',
   finance: 'Riwayat keuangan',
   transactions: 'Transaksi Pembayaran',
+  'active-students': 'Praktikan Aktif',
 } as const;
 
 export type HomeListSection = keyof typeof homeListTitles;
 
-export function HomeListHeading({ title, section, count, period, id, compact = false }: {
+export function HomeListHeading({ title, section, count, period, id, compact = false, onToggle, expanded }: {
   title: string;
   section: HomeListSection;
   count: number;
   period?: string;
   id?: string;
   compact?: boolean;
+  onToggle?: () => void;
+  expanded?: boolean;
 }) {
   const styles = useStyles();
   const query = [
@@ -35,7 +38,12 @@ export function HomeListHeading({ title, section, count, period, id, compact = f
   const href = `/home-list/${section}${query ? `?${query}` : ''}` as Href;
   return (
     <View style={styles.row}>
-      <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>{title}</Text>
+      {onToggle ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={onToggle} style={styles.toggle}>
+          <Text style={[styles.title, compact && styles.compactTitle]}>{title}</Text>
+          <Text aria-hidden style={styles.linkText}>{expanded ? '−' : '+'}</Text>
+        </Pressable>
+      ) : <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>{title}</Text>}
       {count > HOME_LIST_LIMIT ? (
         <Link href={href} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`Lihat semua: ${title}`} style={styles.link}>
@@ -51,6 +59,7 @@ const useStyles = createThemedStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { ...typography.sectionTitle, color: colors.text, flex: 1 },
   compactTitle: { ...typography.control, color: colors.text },
+  toggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: dimensions.touchTarget },
   link: { minHeight: dimensions.touchTarget, justifyContent: 'center' },
   linkText: { ...typography.control, color: colors.primary },
 }));

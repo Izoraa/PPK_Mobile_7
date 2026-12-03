@@ -22,10 +22,11 @@ const searchLabels: Record<DashboardList, string> = {
   history: 'Cari sesi, kelas, mata kuliah, atau Asprak',
   finance: 'Cari praktikan, sesi, lab, atau status denda',
   transactions: 'Cari nomor pesanan atau status pembayaran',
+  'active-students': 'Cari nama atau NIM praktikan',
 };
 
 export default function HomeListScreen() {
-  const { section, period, id } = useLocalSearchParams();
+  const { section, period, id, filter } = useLocalSearchParams();
   const { currentUser } = useApp();
   const styles = useStyles();
 
@@ -45,26 +46,30 @@ export default function HomeListScreen() {
   }
 
   if (section !== 'laboratories' && section !== 'lab-sessions' && section !== 'schedule'
-    && section !== 'history' && section !== 'finance' && section !== 'transactions') {
+    && section !== 'history' && section !== 'finance' && section !== 'transactions' && section !== 'active-students') {
     return <Redirect href="/" />;
   }
   const targetId = typeof id === 'string' ? id : undefined;
   if ((section === 'lab-sessions' || section === 'transactions') && !targetId) return <Redirect href="/" />;
 
+  const ongoingOnly = section === 'schedule' && filter === 'ongoing';
+
   return (
     <CoordinatorListPage
-      key={JSON.stringify([currentUser.id, section, period, targetId])}
+      key={JSON.stringify([currentUser.id, section, period, targetId, ongoingOnly])}
       section={section}
       period={period === 'week' || period === 'month' ? period : 'day'}
       targetId={targetId}
+      ongoingOnly={ongoingOnly}
     />
   );
 }
 
-function CoordinatorListPage({ section, period, targetId }: {
+function CoordinatorListPage({ section, period, targetId, ongoingOnly }: {
   section: DashboardList;
   period: DashboardPeriod;
   targetId?: string;
+  ongoingOnly: boolean;
 }) {
   const styles = useStyles();
   const router = useRouter();
@@ -78,7 +83,7 @@ function CoordinatorListPage({ section, period, targetId }: {
           if (router.canGoBack()) router.back();
           else router.replace('/');
         }} />
-        <Text accessibilityRole="header" style={styles.title}>{homeListTitles[section]}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{ongoingOnly ? 'Sesi Berlangsung' : homeListTitles[section]}</Text>
       </View>
       <HomeListSearch value={search} onChangeText={setSearch} label={searchLabels[section]} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -87,6 +92,7 @@ function CoordinatorListPage({ section, period, targetId }: {
           list={section}
           initialPeriod={period}
           targetId={targetId}
+          ongoingOnly={ongoingOnly}
           searchTerms={searchTerms}
         />
       </ScrollView>
