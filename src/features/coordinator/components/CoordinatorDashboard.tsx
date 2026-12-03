@@ -22,8 +22,6 @@ export default function CoordinatorDashboard() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setListenerError(null);
 
     const unsubscribe = subscribeAssistants((list) => {
       if (!active) return;
@@ -74,6 +72,23 @@ export default function CoordinatorDashboard() {
         </TouchableOpacity>
       </View>
 
+      <View style={styles.sessionActions}>
+        <TouchableOpacity accessibilityRole="button"
+          style={styles.sessionActionButton}
+          onPress={() => router.push('/(tabs)/new-session' as any)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.sessionActionText}>+ Tambah Sesi</Text>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button"
+          style={[styles.sessionActionButton, styles.reviewActionButton]}
+          onPress={() => router.push('/(coordinator)/session-requests' as any)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.reviewActionText}>Persetujuan Jadwal</Text>
+        </TouchableOpacity>
+      </View>
+
       {loading ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -88,7 +103,11 @@ export default function CoordinatorDashboard() {
               {listenerError ? (
                 <View style={styles.listenerErrorBox}>
                   <Text style={styles.listenerErrorText}>{listenerError}</Text>
-                  <TouchableOpacity accessibilityRole="button" onPress={() => setAttempt((value) => value + 1)} activeOpacity={0.8}>
+                      <TouchableOpacity accessibilityRole="button" onPress={() => {
+                        setLoading(true);
+                        setListenerError(null);
+                        setAttempt((value) => value + 1);
+                      }} activeOpacity={0.8}>
                     <Text style={styles.retryText}>Coba lagi</Text>
                   </TouchableOpacity>
                 </View>
@@ -148,6 +167,11 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: radius.md, flexShrink: 0, alignItems: 'center', justifyContent: 'center',
   },
   addButtonText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
+  sessionActions: { ...contentColumn, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingTop: spacing.md },
+  sessionActionButton: { minHeight: dimensions.touchTarget, backgroundColor: colors.primary, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  reviewActionButton: { backgroundColor: colors.accent },
+  sessionActionText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
+  reviewActionText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
   centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.xl },
   loadingText: { marginTop: spacing.sm, color: colors.textMuted, fontSize: 14 },
   content: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl },

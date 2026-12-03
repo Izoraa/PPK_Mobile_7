@@ -17,18 +17,19 @@ import { ActionButton } from '@/components/common/ActionButton';
 import { Dropdown } from '@/components/common/Dropdown';
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { createSession, subscribeClasses, type ClassDoc } from '@/features/practicum';
-import { isAssistantOwner } from '@/features/practicum/assistantAccess';
+import { subscribeAllClasses } from '@/features/coordinator/coordinatorService';
 import { SessionTimeField } from '@/features/practicum/components/SessionTimeField';
 import { getFirebaseFirestore } from '@/lib/firebase/client';
 import { useApp } from '@/state/AppContext';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
 import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
+import type { AppErrorCode } from '@/types';
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 
 type ClassLoadState =
-  | { assistantId: string; status: 'ready'; list: ClassDoc[]; fromCache: boolean }
-  | { assistantId: string; status: 'error'; error: ReturnType<typeof mapFirestoreReadError> };
+  | { ownerKey: string; status: 'ready'; list: ClassDoc[]; fromCache: boolean }
+  | { ownerKey: string; status: 'error'; error: { code: AppErrorCode; retryable: boolean } };
 
 function formatLocalDate(date: Date) {
   const year = date.getFullYear();
@@ -53,14 +54,21 @@ export default function CreateSessionScreen() {
   const { currentUser } = useApp();
 
   const isGlobalMode = !routeClassId || routeClassId === 'general';
-  const assistantId = currentUser?.role === 'assistant' ? currentUser.id : undefined;
+  const ownerKey = currentUser ? `${currentUser.role}:${currentUser.id}` : '';
   const [classIdChoice, setClassIdChoice] = useState('');
   const [classLoadState, setClassLoadState] = useState<ClassLoadState | null>(null);
   const [classLoadAttempt, setClassLoadAttempt] = useState(0);
-  const classState = classLoadState?.assistantId === assistantId ? classLoadState : null;
+  const classState = classLoadState?.ownerKey === ownerKey ? classLoadState : null;
   const classList = classState?.status === 'ready' ? classState.list : [];
   const selectedClassId = classList.some((item) => item.id === classIdChoice) ? classIdChoice : '';
-  const [routeClassAccess, setRouteClassAccess] = useState<'loading' | 'allowed' | 'denied'>(isGlobalMode ? 'allowed' : 'loading');
+  const [routeClassAccessState, setRouteClassAccessState] = useState<{ classId: string; status: 'allowed' | 'denied' } | null>(null);
+  const routeClassAccess = !currentUser || currentUser.role !== 'coordinator'
+    ? 'denied'
+    : isGlobalMode
+      ? 'allowed'
+      : routeClassAccessState?.classId === routeClassId
+        ? routeClassAccessState.status
+        : 'loading';
 
   const [title, setTitle] = useState('');
   const [labId, setLabId] = useState('');
@@ -75,47 +83,53 @@ export default function CreateSessionScreen() {
   const submitDisabled = loading || (isGlobalMode && !selectedClassId);
 
   useEffect(() => {
-    if (isGlobalMode) {
-      setRouteClassAccess('allowed');
-      return;
-    }
-
-    if (!routeClassId || !currentUser || currentUser.role !== 'assistant') {
-      setRouteClassAccess('denied');
-      return;
-    }
+    if (isGlobalMode || !routeClassId || !currentUser || currentUser.role !== 'coordinator') return;
 
     let active = true;
-    setRouteClassAccess('loading');
     void getDoc(doc(getFirebaseFirestore(), 'classes', routeClassId))
       .then((snapshot) => {
         if (!active) return;
-        setRouteClassAccess(
-          snapshot.exists() && isAssistantOwner(currentUser.role, currentUser.id, snapshot.data().assistantId)
-            ? 'allowed'
-            : 'denied',
-        );
+        setRouteClassAccessState({ classId: routeClassId, status: snapshot.exists() ? 'allowed' : 'denied' });
       })
       .catch(() => {
-        if (active) setRouteClassAccess('denied');
+        if (active) setRouteClassAccessState({ classId: routeClassId, status: 'denied' });
       });
 
     return () => { active = false; };
   }, [currentUser, isGlobalMode, routeClassId]);
 
   useEffect(() => {
-    if (!isGlobalMode || !assistantId) return;
+    if (!isGlobalMode || !currentUser) return;
+
+    if (currentUser.role === 'coordinator') {
+      return subscribeAllClasses(
+        (classes) => {
+          setClassLoadState({
+            ownerKey,
+            status: 'ready',
+            list: classes.filter((item) => !item.isArchived),
+            fromCache: false,
+          });
+        },
+        (error) => setClassLoadState({
+          ownerKey,
+          status: 'error',
+          error: { code: error.code, retryable: error.retryable },
+        }),
+      );
+    }
+    if (currentUser.role !== 'assistant') return;
 
     let loadedClasses: ClassDoc[] = [];
     return subscribeClasses(
-      { assistantId, includeArchived: false },
+      { assistantId: currentUser.id, includeArchived: false },
       (classes) => {
         loadedClasses = [...classes].sort((a, b) => a.name.localeCompare(b.name, 'id'));
       },
-      (error) => setClassLoadState({ assistantId, status: 'error', error: mapFirestoreReadError(error) }),
-      ({ fromCache }) => setClassLoadState({ assistantId, status: 'ready', list: loadedClasses, fromCache }),
+      (error) => setClassLoadState({ ownerKey, status: 'error', error: mapFirestoreReadError(error) }),
+      ({ fromCache }) => setClassLoadState({ ownerKey, status: 'ready', list: loadedClasses, fromCache }),
     );
-  }, [isGlobalMode, assistantId, classLoadAttempt]);
+  }, [isGlobalMode, currentUser, ownerKey, classLoadAttempt]);
 
   useEffect(() => {
     const fetchLaboratories = async () => {
@@ -144,8 +158,8 @@ export default function CreateSessionScreen() {
 
   const handleSubmit = async () => {
     if (loading) return;
-    if (!currentUser || currentUser.role !== 'assistant') {
-      setErrorMsg('Sesi login Asprak tidak tersedia.');
+    if (!currentUser || currentUser.role !== 'coordinator') {
+      setErrorMsg('Hanya coordinator yang dapat membuat sesi baru.');
       return;
     }
 
@@ -212,14 +226,6 @@ export default function CreateSessionScreen() {
       setErrorMsg('Waktu selesai harus sesudah waktu mulai.');
       return;
     }
-
-    const handleNavigateBack = () => {
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace(isGlobalMode ? '/' : `/(assistant)/classes/${routeClassId}` as any);
-      }
-    };
 
     setLoading(true);
     const result = await createSession({
@@ -291,8 +297,8 @@ export default function CreateSessionScreen() {
           {isGlobalMode ? (
             <View style={styles.formGroup}>
               <Text style={styles.label}>Kelas Praktikum</Text>
-              {!assistantId ? (
-                <Text style={styles.loadingClassText}>Sesi login Asprak tidak tersedia. Silakan masuk kembali.</Text>
+              {!currentUser ? (
+                <Text style={styles.loadingClassText}>Sesi login coordinator tidak tersedia. Silakan masuk kembali.</Text>
               ) : !classState ? (
                 <View style={[styles.input, styles.loadingClassRow]}>
                   <ActivityIndicator size="small" color={colors.primary} />
@@ -316,7 +322,7 @@ export default function CreateSessionScreen() {
                 <Text accessibilityLiveRegion="polite" style={styles.loadingClassText}>
                   {classState.fromCache
                     ? 'Daftar kelas belum tersinkron. Periksa koneksi internet.'
-                    : 'Belum ada kelas aktif yang ditugaskan ke akun Asprak ini. Hubungi koordinator untuk penugasan kelas.'}
+                    : 'Belum ada kelas aktif. Buat atau aktifkan kelas terlebih dahulu.'}
                 </Text>
               ) : (
                 <Dropdown

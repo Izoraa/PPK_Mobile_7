@@ -199,15 +199,6 @@ export default function AssistantClassDetailScreen() {
           <Text style={styles.metadataNotice}>Perubahan sedang disinkronkan.</Text>
         ) : null}
 
-        <View style={styles.actionsRow}>
-          <TouchableOpacity accessibilityRole="button"
-            style={styles.actionPrimaryBtn}
-            onPress={() => router.push({ pathname: '/(assistant)/classes/[classId]/sessions/new', params: { classId } })}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.actionPrimaryText}>+ Sesi</Text>
-          </TouchableOpacity>
-        </View>
       </View>
 
       <FlatList

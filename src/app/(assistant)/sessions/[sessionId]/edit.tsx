@@ -65,13 +65,13 @@ export default function EditSessionScreen() {
     Array<{ id: string; name: string }>
   >([]);
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [timeZone, setTimeZone] = useState("Asia/Jakarta");
   const [dateStr, setDateStr] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
   const [endTimeStr, setEndTimeStr] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [requestSubmitted, setRequestSubmitted] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [unconfirmedSessionId, setUnconfirmedSessionId] = useState<string | null>(null);
@@ -85,11 +85,11 @@ export default function EditSessionScreen() {
     setSession(null);
     setTitle("");
     setLabId("");
-    setTimeZone("Asia/Jakarta");
     setDateStr("");
     setStartTimeStr("");
     setEndTimeStr("");
     setErrorMsg(null);
+    setRequestSubmitted(false);
     setAccessDenied(false);
     setUnconfirmedSessionId(null);
     setShowDatePicker(false);
@@ -126,7 +126,6 @@ export default function EditSessionScreen() {
         setSession(sess);
         setTitle(sess.title);
         setLabId(sess.labId ?? "");
-        setTimeZone(sess.timeZone);
 
         if (sess.startsAt) {
           const sDate = sess.startsAt.toDate();
@@ -198,10 +197,9 @@ export default function EditSessionScreen() {
     }
     setErrorMsg(null);
 
-    const trimmedTitle = title.trim();
     const selectedLab = labOptions.find((lab) => lab.id === labId);
-    if (!trimmedTitle || !selectedLab) {
-      setErrorMsg("Isi judul dan pilih laboratorium yang aktif.");
+    if (!selectedLab) {
+      setErrorMsg("Pilih laboratorium aktif untuk sesi ini.");
       return;
     }
 
@@ -255,16 +253,14 @@ export default function EditSessionScreen() {
 
     setSaving(true);
     const res = await updateSession(sessionId, {
-      title: trimmedTitle,
       labId: selectedLab.id,
       startsAt,
       endsAt,
-      timeZone: timeZone.trim(),
     });
     setSaving(false);
 
     if (res.ok) {
-      router.back();
+      setRequestSubmitted(true);
     } else {
       if (res.error.code === "SESSION_STATE_UNCONFIRMED") {
         setUnconfirmedSessionId(sessionId);
@@ -390,14 +386,21 @@ export default function EditSessionScreen() {
             </View>
           ) : null}
 
+          {requestSubmitted ? (
+            <View style={styles.requestNotice}>
+              <Text style={styles.requestNoticeText}>Permintaan perubahan jadwal sudah dikirim. Jadwal dan ruang belum berubah sampai disetujui coordinator.</Text>
+            </View>
+          ) : null}
+
           <View style={styles.formGroup}>
             <Text style={styles.label}>Judul / Pertemuan</Text>
             <TextInput
-              style={[styles.input, isLocked && styles.disabledInput]}
+              style={[styles.input, styles.disabledInput]}
               value={title}
               onChangeText={setTitle}
-              editable={!isLocked}
+              editable={false}
             />
+            <Text style={styles.lockedText}>Asprak hanya dapat mengusulkan perubahan waktu dan ruang. Judul sesi tidak dapat diubah.</Text>
           </View>
 
           <View style={styles.formGroup}>
@@ -406,7 +409,7 @@ export default function EditSessionScreen() {
               label="Ruang laboratorium"
               selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
               onValueChange={(value) => setLabId(String(value))}
-              enabled={!isLocked}
+              enabled={!isLocked && !requestSubmitted}
             >
               <Dropdown.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
@@ -420,7 +423,7 @@ export default function EditSessionScreen() {
             <TouchableOpacity
               style={[styles.input, isLocked && styles.disabledInput]}
               onPress={() => setShowDatePicker(true)}
-              disabled={isLocked}
+              disabled={isLocked || requestSubmitted}
               activeOpacity={0.8}
             >
               <Text style={{ color: dateStr ? colors.text : colors.textMuted }}>
@@ -449,7 +452,7 @@ export default function EditSessionScreen() {
                 label="Jam Mulai"
                 value={startTimeStr}
                 onChange={setStartTimeStr}
-                disabled={isLocked}
+                disabled={isLocked || requestSubmitted}
               />
             </View>
 
@@ -459,12 +462,12 @@ export default function EditSessionScreen() {
                 label="Jam Selesai"
                 value={endTimeStr}
                 onChange={setEndTimeStr}
-                disabled={isLocked}
+                disabled={isLocked || requestSubmitted}
               />
             </View>
           </View>
 
-          {!isLocked ? (
+          {!isLocked && !requestSubmitted ? (
             <TouchableOpacity
               style={[styles.saveButton, (saving || requiresRefresh) && styles.disabledButton]}
               onPress={handleSave}
@@ -588,6 +591,15 @@ const useStyles = createThemedStyles((colors) => ({
     padding: spacing.sm,
     marginBottom: spacing.md,
   },
+  requestNotice: {
+    backgroundColor: colors.successBg,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  requestNoticeText: { color: colors.successText, fontSize: 14 },
   errorText: {
     color: colors.dangerText,
     fontSize: 14,
