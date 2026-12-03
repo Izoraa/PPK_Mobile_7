@@ -14,6 +14,7 @@ export type BulkRowCommitStatus =
 export interface BulkStagedRow<TData> {
   rowKey: string;
   rowNumber: number;
+  source: 'csv' | 'manual';
   decision: RowDecision;
   data: TData;
   errors: string[];

@@ -123,7 +123,7 @@ export default function BulkClassesScreen() {
     setRows((prev) =>
       revalidateClassRows(
         prev.map((row) =>
-          row.rowKey === rowKey && !row.isDuplicate && row.decision === "accepted"
+          row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" && row.decision === "accepted"
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
             : row,
         ),
@@ -136,7 +136,7 @@ export default function BulkClassesScreen() {
     setRows((prev) =>
       revalidateClassRows(
         prev.map((row) => {
-          if (row.isDuplicate || row.decision === "denied") return row;
+          if (row.isDuplicate || row.commitStatus === "saved" || row.decision === "denied") return row;
 
           return {
             ...row,
@@ -183,7 +183,7 @@ export default function BulkClassesScreen() {
         setRows((prev) =>
           revalidateClassRows(
             prev.map((row) =>
-              row.rowKey === rowKey && !row.isDuplicate ? { ...row, decision } : row,
+              row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" ? { ...row, decision } : row,
             ),
             refs,
           ),
@@ -193,7 +193,7 @@ export default function BulkClassesScreen() {
         setRows((prev) =>
           revalidateClassRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate
+              row.errors.length === 0 && !row.isDuplicate && row.commitStatus !== "saved"
                 ? { ...row, decision: "accepted" }
                 : row,
             ),
@@ -204,7 +204,7 @@ export default function BulkClassesScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateClassRows(
-            prev.map((row) => row.isDuplicate ? row : { ...row, decision: "denied" }),
+            prev.map((row) => row.isDuplicate || row.commitStatus === "saved" ? row : { ...row, decision: "denied" }),
             refs,
           ),
         )
@@ -213,7 +213,7 @@ export default function BulkClassesScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateClassRows(
-            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate || row.commitStatus === "saved"),
             refs,
           ),
         )

@@ -74,6 +74,16 @@ function mapBatchFirestoreError(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+function savedRowResult<TData>(row: BulkStagedRow<TData>, label: string): BulkCommitItemResult {
+  return {
+    rowKey: row.rowKey,
+    rowNumber: row.rowNumber,
+    label,
+    status: 'saved',
+    message: row.commitMessage ?? 'Tersimpan',
+  };
+}
+
 function resolveLabMatch(input: string, labs: LaboratoryDoc[]): LaboratoryDoc | null {
   const needle = input.trim().toLowerCase();
   if (!needle) return null;
@@ -186,6 +196,7 @@ export function buildClassRowsFromCsv(
     return {
       rowKey: `cls-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       rowNumber: idx + 1,
+      source: 'csv',
       decision: 'accepted',
       data: {
         course,
@@ -217,6 +228,7 @@ export function createEmptyClassStageRow(
 ): BulkStagedRow<BulkClassRowData> {
   const row: BulkStagedRow<BulkClassRowData> = {
     rowKey: `cls-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    source: 'manual',
     rowNumber,
     decision: 'accepted',
     data: {
@@ -254,6 +266,10 @@ export function revalidateClassRows(
   return rows.map((row) => {
     // A duplicate stays locked until the preview is cleared or replaced.
     if (row.isDuplicate) return row;
+    if (row.commitStatus === 'saved') {
+      seenAcceptedCodes.add(row.data.code.trim().toLowerCase());
+      return row;
+    }
 
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -352,6 +368,13 @@ export async function commitBulkClasses(
 
   for (const row of rows) {
     const label = row.data.code.trim() || row.data.name.trim() || `Baris #${row.rowNumber}`;
+
+    if (row.commitStatus === 'saved') {
+      savedCount += 1;
+      details.push(savedRowResult(row, label));
+      updatedRows.push(row);
+      continue;
+    }
 
     if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
@@ -474,6 +497,7 @@ export function buildStudentRowsFromCsv(
     return {
       rowKey: `stu-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       rowNumber: idx + 1,
+      source: 'csv',
       decision: 'accepted',
       data: {
         classInput,
@@ -502,6 +526,7 @@ export function createEmptyStudentStageRow(
 ): BulkStagedRow<BulkStudentRowData> {
   const row: BulkStagedRow<BulkStudentRowData> = {
     rowKey: `stu-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    source: 'manual',
     rowNumber,
     decision: 'accepted',
     data: {
@@ -531,6 +556,10 @@ export function revalidateStudentRows(
 
   return rows.map((row) => {
     if (row.isDuplicate) return row;
+    if (row.commitStatus === 'saved') {
+      seenAcceptedPairs.add(`${row.data.resolvedClassId}_${row.data.resolvedStudentId}`);
+      return row;
+    }
 
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -611,6 +640,13 @@ export async function commitBulkStudents(
       row.data.resolvedStudentName
         ? `${row.data.resolvedStudentName} (${row.data.resolvedStudentNumber || '-'})`
         : row.data.studentNumber || row.data.studentEmail || row.data.studentUid || `Baris #${row.rowNumber}`;
+
+    if (row.commitStatus === 'saved') {
+      savedCount += 1;
+      details.push(savedRowResult(row, label));
+      updatedRows.push(row);
+      continue;
+    }
 
     if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
@@ -770,6 +806,7 @@ export function buildAssistantRowsFromCsv(
     return {
       rowKey: `ast-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       rowNumber: idx + 1,
+      source: 'csv',
       decision: 'accepted',
       data: {
         classInput,
@@ -799,6 +836,7 @@ export function createEmptyAssistantStageRow(
 ): BulkStagedRow<BulkAssistantRowData> {
   const row: BulkStagedRow<BulkAssistantRowData> = {
     rowKey: `ast-manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    source: 'manual',
     rowNumber,
     decision: 'accepted',
     data: {
@@ -829,6 +867,10 @@ export function revalidateAssistantRows(
 
   return rows.map((row) => {
     if (row.isDuplicate) return row;
+    if (row.commitStatus === 'saved') {
+      if (row.data.resolvedClassId) seenAcceptedClasses.add(row.data.resolvedClassId);
+      return row;
+    }
 
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -909,6 +951,14 @@ export async function commitBulkAssistants(
 
   for (const row of rows) {
     const label = row.data.resolvedClassLabel || row.data.classInput || `Baris #${row.rowNumber}`;
+
+    if (row.commitStatus === 'saved') {
+      if (row.data.resolvedClassId) seenClasses.add(row.data.resolvedClassId);
+      savedCount += 1;
+      details.push(savedRowResult(row, label));
+      updatedRows.push(row);
+      continue;
+    }
 
     if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;

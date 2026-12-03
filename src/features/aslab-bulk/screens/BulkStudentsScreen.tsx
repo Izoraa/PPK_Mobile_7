@@ -108,7 +108,7 @@ export default function BulkStudentsScreen() {
     setRows((prev) =>
       revalidateStudentRows(
         prev.map((row) =>
-          row.rowKey === rowKey && !row.isDuplicate && row.decision === 'accepted'
+          row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== 'saved' && row.decision === 'accepted'
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: 'idle' }
             : row,
         ),
@@ -133,7 +133,7 @@ export default function BulkStudentsScreen() {
       onToggleDecision={(rowKey, decision: RowDecision) =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.map((row) => (row.rowKey === rowKey && !row.isDuplicate ? { ...row, decision } : row)),
+            prev.map((row) => (row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== 'saved' ? { ...row, decision } : row)),
             refs,
           ),
         )
@@ -142,7 +142,7 @@ export default function BulkStudentsScreen() {
         setRows((prev) =>
           revalidateStudentRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate ? { ...row, decision: 'accepted' } : row,
+              row.errors.length === 0 && !row.isDuplicate && row.commitStatus !== 'saved' ? { ...row, decision: 'accepted' } : row,
             ),
             refs,
           ),
@@ -151,7 +151,7 @@ export default function BulkStudentsScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.map((row) => row.isDuplicate ? row : { ...row, decision: 'denied' }),
+            prev.map((row) => row.isDuplicate || row.commitStatus === 'saved' ? row : { ...row, decision: 'denied' }),
             refs,
           ),
         )
@@ -160,7 +160,7 @@ export default function BulkStudentsScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate || row.commitStatus === 'saved'),
             refs,
           ),
         )

@@ -114,7 +114,7 @@ export default function BulkAssistantsScreen() {
     setRows((prev) =>
       revalidateAssistantRows(
         prev.map((row) =>
-          row.rowKey === rowKey && !row.isDuplicate && row.decision === "accepted"
+          row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" && row.decision === "accepted"
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
             : row,
         ),
@@ -145,7 +145,7 @@ export default function BulkAssistantsScreen() {
         setRows((prev) =>
           revalidateAssistantRows(
             prev.map((row) =>
-              row.rowKey === rowKey && !row.isDuplicate ? { ...row, decision } : row,
+              row.rowKey === rowKey && !row.isDuplicate && row.commitStatus !== "saved" ? { ...row, decision } : row,
             ),
             refs,
           ),
@@ -155,7 +155,7 @@ export default function BulkAssistantsScreen() {
         setRows((prev) =>
           revalidateAssistantRows(
             prev.map((row) =>
-              row.errors.length === 0 && !row.isDuplicate
+              row.errors.length === 0 && !row.isDuplicate && row.commitStatus !== "saved"
                 ? { ...row, decision: "accepted" }
                 : row,
             ),
@@ -166,7 +166,7 @@ export default function BulkAssistantsScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.map((row) => row.isDuplicate ? row : { ...row, decision: "denied" }),
+            prev.map((row) => row.isDuplicate || row.commitStatus === "saved" ? row : { ...row, decision: "denied" }),
             refs,
           ),
         )
@@ -175,7 +175,7 @@ export default function BulkAssistantsScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate || row.commitStatus === "saved"),
             refs,
           ),
         )
