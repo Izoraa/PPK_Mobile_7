@@ -252,6 +252,9 @@ export function revalidateClassRows(
   const defaultCourseLower = refs.defaultCourse?.trim().toLowerCase() ?? '';
 
   return rows.map((row) => {
+    // A duplicate stays locked until the preview is cleared or replaced.
+    if (row.isDuplicate) return row;
+
     const errors: string[] = [];
     const warnings: string[] = [];
     let isDuplicate = false;
@@ -350,7 +353,7 @@ export async function commitBulkClasses(
   for (const row of rows) {
     const label = row.data.code.trim() || row.data.name.trim() || `Baris #${row.rowNumber}`;
 
-    if (row.decision === 'denied') {
+    if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
       details.push({
         rowKey: row.rowKey,
@@ -374,7 +377,7 @@ export async function commitBulkClasses(
         status: 'duplicate',
         message: reason,
       });
-      updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: reason });
+      updatedRows.push({ ...row, isDuplicate: true, duplicateReason: reason, commitStatus: 'skipped_duplicate', commitMessage: reason });
       continue;
     }
 
@@ -527,6 +530,8 @@ export function revalidateStudentRows(
   const seenAcceptedPairs = new Set<string>();
 
   return rows.map((row) => {
+    if (row.isDuplicate) return row;
+
     const errors: string[] = [];
     const warnings: string[] = [];
     let isDuplicate = false;
@@ -607,7 +612,7 @@ export async function commitBulkStudents(
         ? `${row.data.resolvedStudentName} (${row.data.resolvedStudentNumber || '-'})`
         : row.data.studentNumber || row.data.studentEmail || row.data.studentUid || `Baris #${row.rowNumber}`;
 
-    if (row.decision === 'denied') {
+    if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
       details.push({
         rowKey: row.rowKey,
@@ -634,7 +639,7 @@ export async function commitBulkStudents(
         status: 'duplicate',
         message: reason,
       });
-      updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: reason });
+      updatedRows.push({ ...row, isDuplicate: true, duplicateReason: reason, commitStatus: 'skipped_duplicate', commitMessage: reason });
       continue;
     }
 
@@ -717,7 +722,7 @@ export async function commitBulkStudents(
         duplicateCount += 1;
         const msg = 'Sudah terdaftar aktif di kelas tujuan.';
         details.push({ rowKey: row.rowKey, rowNumber: row.rowNumber, label, status: 'duplicate', message: msg });
-        updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: msg });
+        updatedRows.push({ ...row, isDuplicate: true, duplicateReason: msg, commitStatus: 'skipped_duplicate', commitMessage: msg });
       } else {
         savedCount += 1;
         const msg = `Berhasil dimasukkan ke ${targetClass.code}.`;
@@ -823,6 +828,8 @@ export function revalidateAssistantRows(
   const seenAcceptedClasses = new Set<string>();
 
   return rows.map((row) => {
+    if (row.isDuplicate) return row;
+
     const errors: string[] = [];
     const warnings: string[] = [];
     let isDuplicate = false;
@@ -903,7 +910,7 @@ export async function commitBulkAssistants(
   for (const row of rows) {
     const label = row.data.resolvedClassLabel || row.data.classInput || `Baris #${row.rowNumber}`;
 
-    if (row.decision === 'denied') {
+    if (!row.isDuplicate && row.decision === 'denied') {
       deniedCount += 1;
       details.push({
         rowKey: row.rowKey,
@@ -929,7 +936,7 @@ export async function commitBulkAssistants(
         status: 'duplicate',
         message: reason,
       });
-      updatedRows.push({ ...row, commitStatus: 'skipped_duplicate', commitMessage: reason });
+      updatedRows.push({ ...row, isDuplicate: true, duplicateReason: reason, commitStatus: 'skipped_duplicate', commitMessage: reason });
       continue;
     }
 

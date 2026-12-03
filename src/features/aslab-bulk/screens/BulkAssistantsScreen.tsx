@@ -114,7 +114,7 @@ export default function BulkAssistantsScreen() {
     setRows((prev) =>
       revalidateAssistantRows(
         prev.map((row) =>
-          row.rowKey === rowKey
+          row.rowKey === rowKey && !row.isDuplicate
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: "idle" }
             : row,
         ),
@@ -145,7 +145,7 @@ export default function BulkAssistantsScreen() {
         setRows((prev) =>
           revalidateAssistantRows(
             prev.map((row) =>
-              row.rowKey === rowKey ? { ...row, decision } : row,
+              row.rowKey === rowKey && !row.isDuplicate ? { ...row, decision } : row,
             ),
             refs,
           ),
@@ -166,7 +166,7 @@ export default function BulkAssistantsScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.map((row) => ({ ...row, decision: "denied" })),
+            prev.map((row) => row.isDuplicate ? row : { ...row, decision: "denied" }),
             refs,
           ),
         )
@@ -175,7 +175,7 @@ export default function BulkAssistantsScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateAssistantRows(
-            prev.filter((row) => row.rowKey !== rowKey),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate),
             refs,
           ),
         )
@@ -223,6 +223,7 @@ export default function BulkAssistantsScreen() {
                 : ""}
             </Text>
             <Dropdown
+              enabled={!row.isDuplicate}
               label="Kelas tujuan"
               selectedValue={row.data.resolvedClassId ?? ""}
               onValueChange={(val) =>
@@ -243,6 +244,7 @@ export default function BulkAssistantsScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Asprak Aktif</Text>
             <Dropdown
+              enabled={!row.isDuplicate}
               label="Asisten Praktikum"
               selectedValue={row.data.resolvedAssistantId ?? ""}
               onValueChange={(val) => {
@@ -272,7 +274,9 @@ export default function BulkAssistantsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Email Asprak</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
+                editable={!row.isDuplicate}
+                accessibilityState={{ disabled: row.isDuplicate }}
                 placeholder="asprak@..."
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -285,7 +289,9 @@ export default function BulkAssistantsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>UID Asprak (Opsional)</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
+                editable={!row.isDuplicate}
+                accessibilityState={{ disabled: row.isDuplicate }}
                 placeholder="UID"
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -302,6 +308,7 @@ export default function BulkAssistantsScreen() {
               Aslab Penanggung Jawab (Opsional)
             </Text>
             <Dropdown
+              enabled={!row.isDuplicate}
               label="Aslab penanggung jawab"
               selectedValue={row.data.resolvedAslabId ?? ""}
               onValueChange={(val) =>
@@ -334,4 +341,5 @@ const useStyles = createThemedStyles((colors) => ({
   half: { flex: 1 },
   subLabel: { fontSize: 12, fontWeight: "600", color: colors.textMuted },
   input: fieldStyle(colors),
+  inputDisabled: { backgroundColor: colors.disabledBg, color: colors.disabledText },
 }));

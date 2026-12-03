@@ -108,7 +108,7 @@ export default function BulkStudentsScreen() {
     setRows((prev) =>
       revalidateStudentRows(
         prev.map((row) =>
-          row.rowKey === rowKey
+          row.rowKey === rowKey && !row.isDuplicate
             ? { ...row, data: { ...row.data, ...patch }, commitStatus: 'idle' }
             : row,
         ),
@@ -133,7 +133,7 @@ export default function BulkStudentsScreen() {
       onToggleDecision={(rowKey, decision: RowDecision) =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.map((row) => (row.rowKey === rowKey ? { ...row, decision } : row)),
+            prev.map((row) => (row.rowKey === rowKey && !row.isDuplicate ? { ...row, decision } : row)),
             refs,
           ),
         )
@@ -151,7 +151,7 @@ export default function BulkStudentsScreen() {
       onDenyAll={() =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.map((row) => ({ ...row, decision: 'denied' })),
+            prev.map((row) => row.isDuplicate ? row : { ...row, decision: 'denied' }),
             refs,
           ),
         )
@@ -160,7 +160,7 @@ export default function BulkStudentsScreen() {
       onRemoveRow={(rowKey) =>
         setRows((prev) =>
           revalidateStudentRows(
-            prev.filter((row) => row.rowKey !== rowKey),
+            prev.filter((row) => row.rowKey !== rowKey || row.isDuplicate),
             refs,
           ),
         )
@@ -200,6 +200,7 @@ export default function BulkStudentsScreen() {
               Kelas Tujuan {row.data.resolvedClassLabel ? `(${row.data.resolvedClassLabel})` : ''}
             </Text>
             <Dropdown
+              enabled={!row.isDuplicate}
               label="Kelas tujuan"
               selectedValue={row.data.resolvedClassId ?? ''}
               onValueChange={(val) => updateRowData(row.rowKey, { classInput: String(val) })}
@@ -214,6 +215,7 @@ export default function BulkStudentsScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>Pilih Cepat Praktikan Terdaftar</Text>
             <Dropdown
+              enabled={!row.isDuplicate}
               label="Praktikan terdaftar"
               selectedValue={row.data.resolvedStudentId ?? ''}
               onValueChange={(val) => {
@@ -244,7 +246,9 @@ export default function BulkStudentsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>NIM Praktikan</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
+                editable={!row.isDuplicate}
+                accessibilityState={{ disabled: row.isDuplicate }}
                 placeholder="240601..."
                 placeholderTextColor={colors.textMuted}
                 value={row.data.studentNumber}
@@ -254,7 +258,9 @@ export default function BulkStudentsScreen() {
             <View style={[styles.fieldGroup, styles.half]}>
               <Text style={styles.subLabel}>Email Praktikan</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, row.isDuplicate && styles.inputDisabled]}
+                editable={!row.isDuplicate}
+                accessibilityState={{ disabled: row.isDuplicate }}
                 placeholder="mhs@..."
                 placeholderTextColor={colors.textMuted}
                 autoCapitalize="none"
@@ -267,7 +273,9 @@ export default function BulkStudentsScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.subLabel}>UID Praktikan (Opsional bila NIM/Email terisi)</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, row.isDuplicate && styles.inputDisabled]}
+              editable={!row.isDuplicate}
+              accessibilityState={{ disabled: row.isDuplicate }}
               placeholder="Firebase Auth UID"
               placeholderTextColor={colors.textMuted}
               autoCapitalize="none"
@@ -291,4 +299,5 @@ const useStyles = createThemedStyles((colors) => ({
   half: { flex: 1 },
   subLabel: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
   input: fieldStyle(colors),
+  inputDisabled: { backgroundColor: colors.disabledBg, color: colors.disabledText },
 }));

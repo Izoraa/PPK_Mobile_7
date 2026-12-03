@@ -90,10 +90,12 @@ export function BulkStagingLayout<TData>({
   const readyRowsCount = rows.filter(
     (r) => r.decision === 'accepted' && r.errors.length === 0 && !r.isDuplicate,
   ).length;
-  const deniedCount = rows.filter((r) => r.decision === 'denied').length;
-  const duplicateCount = rows.filter((r) => r.decision === 'accepted' && r.isDuplicate).length;
+  const duplicateRows = rows.filter((row) => row.isDuplicate);
+  const previewRows = rows.filter((row) => !row.isDuplicate).concat(duplicateRows);
+  const duplicateCount = duplicateRows.length;
+  const deniedCount = rows.filter((r) => r.decision === 'denied' && !r.isDuplicate).length;
   const invalidCount = rows.filter(
-    (r) => r.decision === 'accepted' && r.errors.length > 0,
+    (r) => r.decision === 'accepted' && r.errors.length > 0 && !r.isDuplicate,
   ).length;
 
   const handleDownloadTemplate = async () => {
@@ -150,7 +152,7 @@ export function BulkStagingLayout<TData>({
 
   const handleConfirmCommit = async () => {
     setConfirmVisible(false);
-    if (committing) return;
+    if (committing || readyRowsCount === 0) return;
     setCommitting(true);
     const result = await onCommit();
     setCommitting(false);
@@ -341,38 +343,27 @@ export function BulkStagingLayout<TData>({
                 </Text>
               </View>
             ) : (
-              rows.map((row) => {
-                const isDenied = row.decision === 'denied';
+              previewRows.map((row) => {
+                const { isDuplicate } = row;
+                const isDenied = !isDuplicate && row.decision === 'denied';
+                const isAccepted = !isDuplicate && row.decision === 'accepted';
                 const hasErrors = row.errors.length > 0;
-                const badgeStyle = isDenied
-                  ? styles.badgeDenied
-                  : row.isDuplicate
-                    ? styles.badgeWarn
+                const badge = isDuplicate
+                  ? { label: 'Duplikat', style: styles.badgeDenied, text: styles.badgeTextDenied }
+                  : isDenied
+                    ? { label: 'Ditolak', style: styles.badgeDenied, text: styles.badgeTextDenied }
                     : hasErrors
-                      ? styles.badgeDanger
-                      : styles.badgeSuccess;
-                const badgeTextStyle = isDenied
-                  ? styles.badgeTextDenied
-                  : row.isDuplicate
-                    ? styles.badgeTextWarn
-                    : hasErrors
-                      ? styles.badgeTextDanger
-                      : styles.badgeTextSuccess;
-                const badgeLabel = isDenied
-                  ? 'Ditolak'
-                  : row.isDuplicate
-                    ? 'Duplikat'
-                    : hasErrors
-                      ? 'Perlu Dilengkapi'
-                      : 'Diterima & Valid';
+                      ? { label: 'Perlu Dilengkapi', style: styles.badgeDanger, text: styles.badgeTextDanger }
+                      : { label: 'Diterima & Valid', style: styles.badgeSuccess, text: styles.badgeTextSuccess };
 
                 return (
                   <View
                     key={row.rowKey}
                     style={[
                       styles.rowCard,
+                      isDuplicate && styles.rowCardDuplicate,
                       isDenied && styles.rowCardDenied,
-                      !isDenied && (hasErrors || row.isDuplicate) && styles.rowCardAttention,
+                      isAccepted && hasErrors && styles.rowCardAttention,
                     ]}
                   >
                     <View style={styles.rowHeader}>
@@ -382,47 +373,58 @@ export function BulkStagingLayout<TData>({
                           {rowLabel(row)}
                         </Text>
                       </View>
-                      <View style={[styles.rowBadge, badgeStyle]}>
-                        <Text style={[styles.rowBadgeText, badgeTextStyle]}>{badgeLabel}</Text>
+                      <View style={[styles.rowBadge, badge.style]}>
+                        <Text style={[styles.rowBadgeText, badge.text]}>{badge.label}</Text>
                       </View>
                     </View>
 
                     {/* Accept / Deny Controls */}
                     <View style={styles.decisionRow}>
                       <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: isDuplicate, selected: isAccepted }}
+                        disabled={isDuplicate}
                         style={[
                           styles.decisionBtn,
-                          row.decision === 'accepted' && styles.decisionAcceptActive,
+                          isAccepted && styles.decisionAcceptActive,
+                          isDuplicate && styles.duplicateControl,
                         ]}
                         onPress={() => onToggleDecision(row.rowKey, 'accepted')}
                       >
                         <Text
                           style={[
                             styles.decisionText,
-                            row.decision === 'accepted' && styles.decisionAcceptTextActive,
+                            isAccepted && styles.decisionAcceptTextActive,
                           ]}
                         >
                           ✓ Accept
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: isDuplicate, selected: isDenied }}
+                        disabled={isDuplicate}
                         style={[
                           styles.decisionBtn,
-                          row.decision === 'denied' && styles.decisionDenyActive,
+                          isDenied && styles.decisionDenyActive,
+                          isDuplicate && styles.duplicateControl,
                         ]}
                         onPress={() => onToggleDecision(row.rowKey, 'denied')}
                       >
                         <Text
                           style={[
                             styles.decisionText,
-                            row.decision === 'denied' && styles.decisionDenyTextActive,
+                            isDenied && styles.decisionDenyTextActive,
                           ]}
                         >
                           ✕ Deny
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={styles.removeRowBtn}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: isDuplicate }}
+                        disabled={isDuplicate}
+                        style={[styles.removeRowBtn, isDuplicate && styles.duplicateControl]}
                         onPress={() => onRemoveRow(row.rowKey)}
                       >
                         <Text style={styles.removeRowText}>Hapus</Text>
@@ -434,21 +436,21 @@ export function BulkStagingLayout<TData>({
 
                     {/* Warnings & Validation Errors */}
                     {row.isDuplicate && row.duplicateReason ? (
-                      <View style={styles.warnBox}>
-                        <CoordinatorIconLabel icon="warning" style={styles.warnText}>{row.duplicateReason}</CoordinatorIconLabel>
+                      <View style={[styles.warnBox, styles.duplicateControl]}>
+                        <CoordinatorIconLabel icon="warning" style={styles.duplicateNoticeText}>{row.duplicateReason}</CoordinatorIconLabel>
                       </View>
                     ) : null}
 
                     {row.warnings.map((w, idx) => (
-                      <View key={`w-${idx}`} style={styles.warnBox}>
-                        <CoordinatorIconLabel icon="info" style={styles.warnText}>{w}</CoordinatorIconLabel>
+                      <View key={`w-${idx}`} style={[styles.warnBox, isDuplicate && styles.duplicateControl]}>
+                        <CoordinatorIconLabel icon="info" style={isDuplicate ? styles.duplicateNoticeText : styles.warnText}>{w}</CoordinatorIconLabel>
                       </View>
                     ))}
 
                     {row.errors.length > 0 ? (
-                      <View style={styles.errBox}>
+                      <View style={[styles.errBox, isDuplicate && styles.duplicateControl]}>
                         {row.errors.map((err, idx) => (
-                          <Text key={`e-${idx}`} style={styles.errText}>
+                          <Text key={`e-${idx}`} style={isDuplicate ? styles.duplicateNoticeText : styles.errText}>
                             • {err}
                           </Text>
                         ))}
@@ -464,6 +466,7 @@ export function BulkStagingLayout<TData>({
                             : row.commitStatus === 'failed'
                               ? styles.commitFailed
                               : styles.commitSkipped,
+                          isDuplicate && styles.duplicateControl,
                         ]}
                       >
                         <Text style={styles.commitStripText}>{row.commitMessage}</Text>
@@ -652,6 +655,9 @@ const useStyles = createThemedStyles((colors) => ({
     opacity: 0.7,
     backgroundColor: colors.neutralBg,
   },
+  rowCardDuplicate: { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
+  duplicateControl: { backgroundColor: colors.disabledBg, borderColor: colors.neutralBorder },
+  duplicateNoticeText: { fontSize: 12, color: colors.disabledText },
   rowCardAttention: {
     borderColor: colors.warning,
   },
@@ -669,8 +675,6 @@ const useStyles = createThemedStyles((colors) => ({
   badgeTextSuccess: { color: colors.successText },
   badgeDenied: { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
   badgeTextDenied: { color: colors.neutralText },
-  badgeWarn: { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
-  badgeTextWarn: { color: colors.warningText },
   badgeDanger: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
   badgeTextDanger: { color: colors.dangerText },
   rowBadgeText: { fontSize: 11, fontWeight: '700' },
