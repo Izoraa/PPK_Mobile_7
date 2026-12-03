@@ -1,7 +1,14 @@
-import { useSnackbar } from '@/components/common/Snackbar';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
-import React, { useEffect, useState } from 'react';
+import { useSnackbar } from "@/components/common/Snackbar";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+} from "firebase/firestore";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,110 +18,162 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { ActionButton } from '@/components/common/ActionButton';
-import { Dropdown } from '@/components/common/Dropdown';
-import { TabBarDivider } from '@/components/TabBarDivider';
-import { createSession, subscribeClasses, type ClassDoc } from '@/features/practicum';
-import { subscribeAllClasses } from '@/features/coordinator/coordinatorService';
+import { ActionButton } from "@/components/common/ActionButton";
+import { Dropdown } from "@/components/common/Dropdown";
+import { TabBarDivider } from "@/components/TabBarDivider";
+import { subscribeAllClasses } from "@/features/coordinator/coordinatorService";
+import {
+  createSession,
+  subscribeClasses,
+  type ClassDoc,
+} from "@/features/practicum";
 import { SessionDateField } from "@/features/practicum/components/SessionDateField";
-import { SessionTimeField } from '@/features/practicum/components/SessionTimeField';
-import { getFirebaseFirestore } from '@/lib/firebase/client';
-import { useApp } from '@/state/AppContext';
-import { radius, spacing, typography, dimensions } from '@/theme';
-import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/theme/styles';
+import { SessionTimeField } from "@/features/practicum/components/SessionTimeField";
+import { getFirebaseFirestore } from "@/lib/firebase/client";
+import { useApp } from "@/state/AppContext";
+import { dimensions, radius, spacing, typography } from "@/theme";
+import {
+  contentColumn,
+  createThemedStyles,
+  fieldStyle,
+  usePalette,
+} from "@/theme/styles";
+import type { AppErrorCode } from "@/types";
+import { getErrorMessage, mapFirestoreReadError } from "@/utils/errors";
 import { formatWibDateInput, parseWibDateTime } from "@/utils/timeZone";
-import { getErrorMessage, mapFirestoreReadError } from '@/utils/errors';
-import type { AppErrorCode } from '@/types';
 
 type ClassLoadState =
-  | { ownerKey: string; status: 'ready'; list: ClassDoc[]; fromCache: boolean }
-  | { ownerKey: string; status: 'error'; error: { code: AppErrorCode; retryable: boolean } };
+  | { ownerKey: string; status: "ready"; list: ClassDoc[]; fromCache: boolean }
+  | {
+      ownerKey: string;
+      status: "error";
+      error: { code: AppErrorCode; retryable: boolean };
+    };
 
 export default function CreateSessionScreen() {
   const styles = useStyles();
   const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
-  const { classId: routeClassId } = useLocalSearchParams<{ classId?: string }>();
+  const { classId: routeClassId } = useLocalSearchParams<{
+    classId?: string;
+  }>();
   const { currentUser } = useApp();
 
-  const isGlobalMode = !routeClassId || routeClassId === 'general';
-  const ownerKey = currentUser ? `${currentUser.role}:${currentUser.id}` : '';
-  const [classIdChoice, setClassIdChoice] = useState('');
-  const [classLoadState, setClassLoadState] = useState<ClassLoadState | null>(null);
+  const isGlobalMode = !routeClassId || routeClassId === "general";
+  const ownerKey = currentUser ? `${currentUser.role}:${currentUser.id}` : "";
+  const [classIdChoice, setClassIdChoice] = useState("");
+  const [classLoadState, setClassLoadState] = useState<ClassLoadState | null>(
+    null,
+  );
   const [classLoadAttempt, setClassLoadAttempt] = useState(0);
-  const classState = classLoadState?.ownerKey === ownerKey ? classLoadState : null;
-  const classList = classState?.status === 'ready' ? classState.list : [];
-  const selectedClassId = classList.some((item) => item.id === classIdChoice) ? classIdChoice : '';
-  const [routeClassAccessState, setRouteClassAccessState] = useState<{ classId: string; status: 'allowed' | 'denied' } | null>(null);
-  const routeClassAccess = !currentUser || currentUser.role !== 'coordinator'
-    ? 'denied'
-    : isGlobalMode
-      ? 'allowed'
-      : routeClassAccessState?.classId === routeClassId
-        ? routeClassAccessState.status
-        : 'loading';
+  const classState =
+    classLoadState?.ownerKey === ownerKey ? classLoadState : null;
+  const classList = classState?.status === "ready" ? classState.list : [];
+  const selectedClassId = classList.some((item) => item.id === classIdChoice)
+    ? classIdChoice
+    : "";
+  const [routeClassAccessState, setRouteClassAccessState] = useState<{
+    classId: string;
+    status: "allowed" | "denied";
+  } | null>(null);
+  const routeClassAccess =
+    !currentUser || currentUser.role !== "coordinator"
+      ? "denied"
+      : isGlobalMode
+        ? "allowed"
+        : routeClassAccessState?.classId === routeClassId
+          ? routeClassAccessState.status
+          : "loading";
 
-  const [title, setTitle] = useState('');
-  const [labId, setLabId] = useState('');
-  const [labOptions, setLabOptions] = useState<{ id: string; name: string }[]>([]);
+  const [title, setTitle] = useState("");
+  const [labId, setLabId] = useState("");
+  const [labOptions, setLabOptions] = useState<{ id: string; name: string }[]>(
+    [],
+  );
   const [dateStr, setDateStr] = useState(() => formatWibDateInput(new Date()));
-  const [startTimeStr, setStartTimeStr] = useState('08:00');
-  const [endTimeStr, setEndTimeStr] = useState('10:00');
+  const [startTimeStr, setStartTimeStr] = useState("08:00");
+  const [endTimeStr, setEndTimeStr] = useState("10:00");
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const submitDisabled = loading || (isGlobalMode && !selectedClassId);
 
   useEffect(() => {
-    if (isGlobalMode || !routeClassId || !currentUser || currentUser.role !== 'coordinator') return;
+    if (
+      isGlobalMode ||
+      !routeClassId ||
+      !currentUser ||
+      currentUser.role !== "coordinator"
+    )
+      return;
 
     let active = true;
-    void getDoc(doc(getFirebaseFirestore(), 'classes', routeClassId))
+    void getDoc(doc(getFirebaseFirestore(), "classes", routeClassId))
       .then((snapshot) => {
         if (!active) return;
-        setRouteClassAccessState({ classId: routeClassId, status: snapshot.exists() ? 'allowed' : 'denied' });
+        setRouteClassAccessState({
+          classId: routeClassId,
+          status: snapshot.exists() ? "allowed" : "denied",
+        });
       })
       .catch(() => {
-        if (active) setRouteClassAccessState({ classId: routeClassId, status: 'denied' });
+        if (active)
+          setRouteClassAccessState({ classId: routeClassId, status: "denied" });
       });
 
-    return () => { active = false; };
-  }, [assistantId, isGlobalMode, routeClassId]);
+    return () => {
+      active = false;
+    };
+  }, [isGlobalMode, routeClassId]);
 
   useEffect(() => {
     if (!isGlobalMode || !currentUser) return;
 
-    if (currentUser.role === 'coordinator') {
+    if (currentUser.role === "coordinator") {
       return subscribeAllClasses(
         (classes) => {
           setClassLoadState({
             ownerKey,
-            status: 'ready',
+            status: "ready",
             list: classes.filter((item) => !item.isArchived),
             fromCache: false,
           });
         },
-        (error) => setClassLoadState({
-          ownerKey,
-          status: 'error',
-          error: { code: error.code, retryable: error.retryable },
-        }),
+        (error) =>
+          setClassLoadState({
+            ownerKey,
+            status: "error",
+            error: { code: error.code, retryable: error.retryable },
+          }),
       );
     }
-    if (currentUser.role !== 'assistant') return;
+    if (currentUser.role !== "assistant") return;
 
     let loadedClasses: ClassDoc[] = [];
     return subscribeClasses(
       { assistantId: currentUser.id, includeArchived: false },
       (classes) => {
-        loadedClasses = [...classes].sort((a, b) => a.name.localeCompare(b.name, 'id'));
+        loadedClasses = [...classes].sort((a, b) =>
+          a.name.localeCompare(b.name, "id"),
+        );
       },
-      (error) => setClassLoadState({ ownerKey, status: 'error', error: mapFirestoreReadError(error) }),
-      ({ fromCache }) => setClassLoadState({ ownerKey, status: 'ready', list: loadedClasses, fromCache }),
+      (error) =>
+        setClassLoadState({
+          ownerKey,
+          status: "error",
+          error: mapFirestoreReadError(error),
+        }),
+      ({ fromCache }) =>
+        setClassLoadState({
+          ownerKey,
+          status: "ready",
+          list: loadedClasses,
+          fromCache,
+        }),
     );
   }, [isGlobalMode, currentUser, ownerKey, classLoadAttempt]);
 
@@ -123,7 +182,7 @@ export default function CreateSessionScreen() {
       try {
         const db = getFirebaseFirestore();
         const labSnapshot = await getDocs(
-          query(collection(db, 'laboratories'), where('isActive', '==', true)),
+          query(collection(db, "laboratories"), where("isActive", "==", true)),
         );
 
         setLabOptions(
@@ -132,11 +191,11 @@ export default function CreateSessionScreen() {
               id: labDoc.id,
               name: labDoc.data().name,
             }))
-            .filter((lab) => typeof lab.name === 'string' && lab.name.trim())
-            .sort((a, b) => a.name.localeCompare(b.name, 'id')),
+            .filter((lab) => typeof lab.name === "string" && lab.name.trim())
+            .sort((a, b) => a.name.localeCompare(b.name, "id")),
         );
       } catch (err: any) {
-        console.error('Gagal memuat laboratorium:', err);
+        console.error("Gagal memuat laboratorium:", err);
       }
     };
 
@@ -145,19 +204,21 @@ export default function CreateSessionScreen() {
 
   const handleSubmit = async () => {
     if (loading) return;
-    if (!currentUser || currentUser.role !== 'coordinator') {
-      setErrorMsg('Hanya coordinator yang dapat membuat sesi baru.');
+    if (!currentUser || currentUser.role !== "coordinator") {
+      setErrorMsg("Hanya coordinator yang dapat membuat sesi baru.");
       return;
     }
 
-    if (!isGlobalMode && routeClassAccess !== 'allowed') {
-      setErrorMsg('Anda tidak memiliki akses untuk membuat sesi pada kelas ini.');
+    if (!isGlobalMode && routeClassAccess !== "allowed") {
+      setErrorMsg(
+        "Anda tidak memiliki akses untuk membuat sesi pada kelas ini.",
+      );
       return;
     }
     const targetClassId = isGlobalMode ? selectedClassId : routeClassId;
 
     if (!targetClassId) {
-      setErrorMsg('Silakan pilih kelas terlebih dahulu.');
+      setErrorMsg("Silakan pilih kelas terlebih dahulu.");
       return;
     }
 
@@ -166,7 +227,7 @@ export default function CreateSessionScreen() {
     const trimmedTitle = title.trim();
     const selectedLab = labOptions.find((lab) => lab.id === labId);
     if (!trimmedTitle || !selectedLab) {
-      setErrorMsg('Isi judul sesi dan pilih laboratorium yang aktif.');
+      setErrorMsg("Isi judul sesi dan pilih laboratorium yang aktif.");
       return;
     }
 
@@ -178,7 +239,7 @@ export default function CreateSessionScreen() {
     ) => {
       if (!/^\d{2}:\d{2}$/.test(val)) return false;
 
-      const [hourText, minuteText] = val.split(':');
+      const [hourText, minuteText] = val.split(":");
       const hour = Number(hourText);
       const minute = Number(minuteText);
 
@@ -192,12 +253,12 @@ export default function CreateSessionScreen() {
     };
 
     if (!isValidTime(startTimeStr, 7, 19)) {
-      setErrorMsg('Jam mulai harus antara 07:00 dan 19:59.');
+      setErrorMsg("Jam mulai harus antara 07:00 dan 19:59.");
       return;
     }
 
     if (!isValidTime(endTimeStr, 8, 21, true)) {
-      setErrorMsg('Jam selesai harus antara 08:00 dan 21:00.');
+      setErrorMsg("Jam selesai harus antara 08:00 dan 21:00.");
       return;
     }
 
@@ -205,12 +266,12 @@ export default function CreateSessionScreen() {
     const endsAt = parseWibDateTime(dateStr, endTimeStr);
 
     if (!startsAt || !endsAt) {
-      setErrorMsg('Format tanggal atau jam tidak valid.');
+      setErrorMsg("Format tanggal atau jam tidak valid.");
       return;
     }
 
     if (endsAt.getTime() <= startsAt.getTime()) {
-      setErrorMsg('Waktu selesai harus sesudah waktu mulai.');
+      setErrorMsg("Waktu selesai harus sesudah waktu mulai.");
       return;
     }
 
@@ -225,31 +286,37 @@ export default function CreateSessionScreen() {
     setLoading(false);
 
     if (result.ok) {
-      showSnackbar('success', 'Sesi praktikum berhasil dibuat.');
+      showSnackbar("success", "Sesi praktikum berhasil dibuat.");
       if (isGlobalMode) {
         // Reset form input setelah berhasil menambah sesi via tab navbar
-        setTitle('');
-        setLabId('');
+        setTitle("");
+        setLabId("");
         setErrorMsg(null);
-        router.push('/');
+        router.push("/");
       } else {
         router.back();
       }
     } else {
-      showSnackbar('error', result.error.message || 'Gagal membuat sesi.');
+      showSnackbar("error", result.error.message || "Gagal membuat sesi.");
     }
   };
 
-  if (!isGlobalMode && routeClassAccess !== 'allowed') {
+  if (!isGlobalMode && routeClassAccess !== "allowed") {
     return (
-      <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
+      <SafeAreaView
+        edges={["top", "left", "right", "bottom"]}
+        style={styles.container}
+      >
         <View style={styles.accessDeniedBox}>
           <Text style={styles.errorText}>
-            {routeClassAccess === 'loading'
-              ? 'Memeriksa kepemilikan kelas...'
-              : 'Anda tidak memiliki akses untuk membuat sesi pada kelas ini.'}
+            {routeClassAccess === "loading"
+              ? "Memeriksa kepemilikan kelas..."
+              : "Anda tidak memiliki akses untuk membuat sesi pada kelas ini."}
           </Text>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            style={styles.backButton}
+          >
             <Text style={styles.backText}>Kembali</Text>
           </TouchableOpacity>
         </View>
@@ -258,20 +325,34 @@ export default function CreateSessionScreen() {
   }
 
   return (
-    <SafeAreaView edges={isGlobalMode ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']} style={styles.container}>
+    <SafeAreaView
+      edges={
+        isGlobalMode
+          ? ["top", "left", "right"]
+          : ["top", "left", "right", "bottom"]
+      }
+      style={styles.container}
+    >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.keyboardView}
       >
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.header}>
             {!isGlobalMode ? (
-              <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+              <TouchableOpacity
+                onPress={() => router.back()}
+                style={styles.backButton}
+              >
                 <Text style={styles.backText}>← Batal</Text>
               </TouchableOpacity>
             ) : null}
-            <Text accessibilityRole="header" style={styles.title}>Tambah Sesi Praktikum</Text>
-            <Text style={styles.subtitle}>Sesi baru akan dibuat dengan status Belum Dibuka.</Text>
+            <Text accessibilityRole="header" style={styles.title}>
+              Tambah Sesi Praktikum
+            </Text>
+            <Text style={styles.subtitle}>
+              Sesi baru akan dibuat dengan status Belum Dibuka.
+            </Text>
           </View>
 
           {errorMsg ? (
@@ -285,15 +366,21 @@ export default function CreateSessionScreen() {
             <View style={styles.formGroup}>
               <Text style={styles.label}>Kelas Praktikum</Text>
               {!currentUser ? (
-                <Text style={styles.loadingClassText}>Sesi login coordinator tidak tersedia. Silakan masuk kembali.</Text>
+                <Text style={styles.loadingClassText}>
+                  Sesi login coordinator tidak tersedia. Silakan masuk kembali.
+                </Text>
               ) : !classState ? (
                 <View style={[styles.input, styles.loadingClassRow]}>
                   <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.loadingClassText}>Memuat daftar kelas…</Text>
+                  <Text style={styles.loadingClassText}>
+                    Memuat daftar kelas…
+                  </Text>
                 </View>
-              ) : classState.status === 'error' ? (
+              ) : classState.status === "error" ? (
                 <View style={styles.classNotice}>
-                  <Text accessibilityRole="alert" style={styles.errorText}>{getErrorMessage(classState.error.code)}</Text>
+                  <Text accessibilityRole="alert" style={styles.errorText}>
+                    {getErrorMessage(classState.error.code)}
+                  </Text>
                   {classState.error.retryable && (
                     <ActionButton
                       label="Coba muat kelas lagi"
@@ -306,10 +393,13 @@ export default function CreateSessionScreen() {
                   )}
                 </View>
               ) : classList.length === 0 ? (
-                <Text accessibilityLiveRegion="polite" style={styles.loadingClassText}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.loadingClassText}
+                >
                   {classState.fromCache
-                    ? 'Daftar kelas belum tersinkron. Periksa koneksi internet.'
-                    : 'Belum ada kelas aktif. Buat atau aktifkan kelas terlebih dahulu.'}
+                    ? "Daftar kelas belum tersinkron. Periksa koneksi internet."
+                    : "Belum ada kelas aktif. Buat atau aktifkan kelas terlebih dahulu."}
                 </Text>
               ) : (
                 <Dropdown
@@ -362,7 +452,11 @@ export default function CreateSessionScreen() {
           {/* Tanggal Picker */}
           <View style={styles.formGroup}>
             <Text style={styles.label}>Tanggal (WIB)</Text>
-            <SessionDateField value={dateStr} onChange={setDateStr} disabled={loading} />
+            <SessionDateField
+              value={dateStr}
+              onChange={setDateStr}
+              disabled={loading}
+            />
           </View>
 
           {/* Jam Mulai & Jam Selesai TimeField */}
@@ -390,7 +484,10 @@ export default function CreateSessionScreen() {
 
           {/* Tombol Simpan */}
           <TouchableOpacity
-            style={[styles.submitButton, submitDisabled && styles.disabledButton]}
+            style={[
+              styles.submitButton,
+              submitDisabled && styles.disabledButton,
+            ]}
             onPress={handleSubmit}
             disabled={submitDisabled}
             activeOpacity={0.8}
@@ -425,14 +522,14 @@ const useStyles = createThemedStyles((colors) => ({
   },
   backButton: {
     minHeight: dimensions.touchTarget,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
+    justifyContent: "center",
+    alignSelf: "flex-start",
     marginBottom: spacing.xs,
   },
   backText: {
     color: colors.primary,
     fontSize: 14,
-    fontWeight: '500',
+    fontWeight: "500",
   },
   title: {
     ...typography.screenTitle,
@@ -453,8 +550,8 @@ const useStyles = createThemedStyles((colors) => ({
   },
   accessDeniedBox: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
     padding: spacing.md,
     gap: spacing.md,
   },
@@ -466,8 +563,8 @@ const useStyles = createThemedStyles((colors) => ({
     marginBottom: spacing.md,
   },
   loadingClassRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: spacing.sm,
   },
   loadingClassText: {
@@ -476,7 +573,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   classNotice: { gap: spacing.sm },
   row: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: spacing.md,
   },
   flex1: {
@@ -484,7 +581,7 @@ const useStyles = createThemedStyles((colors) => ({
   },
   label: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
     color: colors.text,
     marginBottom: spacing.xs,
   },
@@ -498,7 +595,7 @@ const useStyles = createThemedStyles((colors) => ({
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
-    alignItems: 'center',
+    alignItems: "center",
     marginTop: spacing.md,
   },
   disabledButton: {
@@ -507,6 +604,6 @@ const useStyles = createThemedStyles((colors) => ({
   submitText: {
     color: colors.onPrimary,
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: "600",
   },
 }));

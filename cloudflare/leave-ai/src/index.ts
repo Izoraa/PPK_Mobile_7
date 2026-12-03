@@ -2,6 +2,7 @@ interface Env {
   FIREBASE_PROJECT_ID: string;
   LABCHECKIN_API_ORIGIN: string;
   FIREBASE_SERVICE_ACCOUNT_JSON: string;
+  AI_PROVIDER_MODE?: string;
   AI_BASE_URL?: string;
   AI_API_KEY?: string;
   AI_MODEL?: string;
@@ -252,17 +253,34 @@ async function firestorePatchAi(
   return await response.json() as FirestoreDocument;
 }
 
-async function classify(env: Env, reason: string): Promise<ClassificationResult> {
-  const baseUrl = (env.AI_BASE_URL?.trim() || 'https://aotianzz.xyz/v1').replace(/\/+$/, '');
+function readAiProvider(env: Env) {
+  const baseUrl = env.AI_BASE_URL?.trim();
   const apiKey = env.AI_API_KEY?.trim();
-  const model = env.AI_MODEL?.trim() || 'gpt-5.4-mini';
-
-  if (!apiKey) {
-    throw new ApiError(503, 'Kunci layanan analisis AI belum dikonfigurasi.');
+  const model = env.AI_MODEL?.trim();
+  const unavailable = new ApiError(503, 'Layanan analisis AI belum tersedia.');
+  if (env.AI_PROVIDER_MODE !== 'live' || !baseUrl || !/^https:\/\/[^\s\\]+$/i.test(baseUrl)
+    || !apiKey || !/^[!-~]+$/.test(apiKey)
+    || !model || !/^[!-~]+$/.test(model)) {
+    throw unavailable;
   }
 
-  const response = await fetch(`${baseUrl}/chat/completions`, {
+  let endpoint: URL;
+  try {
+    endpoint = new URL(baseUrl);
+  } catch {
+    throw unavailable;
+  }
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || /[?#]/.test(baseUrl)) {
+    throw unavailable;
+  }
+  endpoint.pathname = `${endpoint.pathname.replace(/\/+$/, '')}/chat/completions`;
+  return { endpoint, apiKey, model };
+}
+
+async function classify({ endpoint, apiKey, model }: ReturnType<typeof readAiProvider>, reason: string): Promise<ClassificationResult> {
+  const response = await fetch(endpoint, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
@@ -349,10 +367,11 @@ function validId(value: unknown): value is string {
 }
 
 async function runClaimedClassification(
-  env: Env, accessToken: string, path: string, requestId: string, reason: string,
+  env: Env, accessToken: string, path: string, requestId: string,
+  provider: ReturnType<typeof readAiProvider>, reason: string,
 ): Promise<void> {
   try {
-    const result = await classify(env, reason);
+    const result = await classify(provider, reason);
     const current = await firestoreGet(env, accessToken, path);
     const ai = asObject(value(current, 'ai'));
     if (!current || ai?.requestId !== requestId || ai.status !== 'processing') return;
@@ -365,7 +384,7 @@ async function runClaimedClassification(
       sentiment: result.sentiment,
       sentimentScore: result.sentimentScore,
       sentimentSummary: result.sentimentSummary,
-      modelVersion: env.AI_MODEL?.trim() || 'gpt-5.4-mini',
+      modelVersion: provider.model,
       classifiedAt: new Date(),
       errorCode: null,
     });
@@ -470,6 +489,7 @@ export default {
         throw new ApiError(429, 'Tunggu sebentar sebelum mencoba klasifikasi lagi.');
       }
 
+      const provider = readAiProvider(env);
       const reason = value(participation, 'reason');
       if (typeof reason !== 'string' || reason.trim().length < 10 || reason.length > 1000) {
         throw new ApiError(409, 'Alasan izin tidak memenuhi batas panjang.');
@@ -480,7 +500,7 @@ export default {
         modelVersion: null, classifiedAt: null, errorCode: null,
         requestId, startedAt: new Date(now), attemptCount: attemptCount + 1,
       });
-      context.waitUntil(runClaimedClassification(env, accessToken, path, requestId, reason.trim()));
+      context.waitUntil(runClaimedClassification(env, accessToken, path, requestId, provider, reason.trim()));
       return responseJson(request, { aiStatus: 'processing' }, 200, env);
 
     } catch (error) {

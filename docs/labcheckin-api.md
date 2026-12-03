@@ -94,7 +94,7 @@ API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` da
 
 API mengambil UID mahasiswa dari Firebase Auth dan memeriksa QR, sesi, kelas, serta keanggotaan. Express memakai `sessions.labId` untuk membaca dokumen laboratorium aktif. API menghitung jarak ke `geoPoint` dan membandingkannya dengan `radiusMeters`. Tautan atau konfigurasi lab yang tidak valid menghasilkan `503 SERVICE_UNAVAILABLE`.
 
-Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express memeriksa usia, selisih waktu ke depan, dan akurasi terhadap konfigurasi server. Nilai bawaan yang didokumentasikan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
+Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express memeriksa usia dan selisih waktu ke depan untuk fix bertimestamp, serta akurasi untuk semua fix yang diterima. Nilai bawaan yang didokumentasikan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
 
 **Respons `200 OK`** dengan header `Cache-Control: no-store`. API mengembalikan `checkedInAt` dari catatan presensi yang tersimpan dalam format ISO 8601 UTC.
 

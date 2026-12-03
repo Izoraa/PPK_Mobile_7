@@ -2,7 +2,7 @@
 
 This Worker implements `POST /classify-leave`. Expo calls it as soon as Firestore confirms a leave submission. The student who submitted the leave can also request classification with an active class membership. The currently assigned Asprak can request it from leave review. Both callers send a Firebase ID token and the identifiers `{ sessionId, studentId }`. [Mobile AI contract](../../docs/ai-api-contract.md)
 
-The Worker reads the saved leave reason, claims the request in Firestore, and returns `aiStatus: "processing"` while it runs classification with `waitUntil`. It calls the configured `/chat/completions` provider and writes the result to the participation record's `ai` field for Expo to display. [Cloudflare Worker context](https://developers.cloudflare.com/workers/runtime-apis/context/)
+When external classification is enabled, the Worker reads the saved leave reason, claims the request in Firestore, and returns `aiStatus: "processing"` while it runs classification with `waitUntil`. It calls the configured `/chat/completions` provider and writes the result to the participation record's `ai` field for Expo to display. With missing or invalid provider configuration, a new classification returns HTTP 503 before claiming an attempt. Leave submission and manual review remain available. [Cloudflare Worker context](https://developers.cloudflare.com/workers/runtime-apis/context/)
 
 ## Secrets and configuration
 
@@ -15,7 +15,7 @@ The Worker reads the saved leave reason, claims the request in Firestore, and re
    npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
    ```
 
-   For `FIREBASE_SERVICE_ACCOUNT_JSON`, paste the entire service-account JSON when Wrangler prompts. Set `AI_BASE_URL` and `AI_MODEL` to the team's configured provider and model. Store both credential values in Cloudflare's secret store.
+   For `FIREBASE_SERVICE_ACCOUNT_JSON`, paste the entire service-account JSON when Wrangler prompts. Store both credentials in Cloudflare's secret store. Set `AI_PROVIDER_MODE=live` only after the institution approves the provider, model, and handling of student leave reasons, including retention. Set `AI_BASE_URL` to that provider's HTTPS API base URL, including any path prefix and omitting the `/chat/completions` suffix, credentials, query string, and fragment. Set `AI_MODEL` to the approved model ID. Requests to the provider reject redirects.
 4. Install Worker tooling and preview/deploy:
 
    ```powershell
