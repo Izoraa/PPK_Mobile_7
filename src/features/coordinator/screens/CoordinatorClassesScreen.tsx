@@ -152,13 +152,6 @@ export default function CoordinatorClassesScreen() {
               Atur ruang lab default, grace period, nominal denda, bulk insert & pindah kelas
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => router.push('/(coordinator)/classes/new' as any)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.addButtonText}>+ Kelas Baru</Text>
-          </TouchableOpacity>
         </View>
 
         <ScrollView
@@ -203,6 +196,22 @@ export default function CoordinatorClassesScreen() {
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
+        <View style={styles.primaryActionRow}>
+          <TouchableOpacity
+            style={[styles.primaryActionButton, styles.addButton]}
+            onPress={() => router.push('/(coordinator)/classes/new' as any)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.addButtonText}>+ Kelas Baru</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.primaryActionButton, styles.addButton, styles.manageStudentsButton]}
+            onPress={() => router.push('/(coordinator)/manage-students' as any)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.manageStudentsText}>Kelola Praktikan</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {actionError ? (
@@ -361,6 +370,17 @@ const useStyles = createThemedStyles((colors) => ({
     justifyContent: 'center',
   },
   addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
+  primaryActionRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  primaryActionButton: {
+    flex: 1,
+  },
+  manageStudentsButton: {
+    backgroundColor: colors.accent,
+  },
+  manageStudentsText: { color: colors.onAccent, fontWeight: '700', fontSize: 13 },
   quickActionRow: { gap: spacing.xs, paddingVertical: 2 },
   quickActionBtn: {
     minHeight: dimensions.touchTarget,
