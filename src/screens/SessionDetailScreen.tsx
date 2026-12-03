@@ -27,15 +27,22 @@ import { StudentSessionActions } from "./StudentSessionActions";
 import { APP_TIME_ZONE, formatWibDateInput } from '@/utils/timeZone';
 
 export default function SessionDetailScreen() {
+  const { currentUser } = useApp();
+  const { sessionId, classId: routeClassId } = useLocalSearchParams<{ sessionId: string; classId?: string }>();
+  if (!currentUser) return null;
+  const id = typeof sessionId === "string" ? sessionId : "";
+  return <SessionDetail key={JSON.stringify([id, currentUser.id, currentUser.role])} sessionId={id} routeClassId={routeClassId} />;
+}
+
+function SessionDetail({ sessionId, routeClassId }: { sessionId: string; routeClassId?: string }) {
   const styles = useStyles();
   const router = useRouter();
   const { currentUser } = useApp();
-  const { sessionId, classId: routeClassId } = useLocalSearchParams<{ sessionId: string; classId?: string }>();
 
   const [liveSession, setLiveSession] = useState<SessionDoc | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
-    "loading",
+    sessionId ? "loading" : "ready",
   );
   const [error, setError] = useState<{
     code: AppErrorCode;
@@ -50,29 +57,7 @@ export default function SessionDetailScreen() {
   const [showLeaveModal, setShowLeaveModal] = useState(false);
 
   useEffect(() => {
-    if (!currentUser) {
-      setLiveSession(null);
-      setStatus("ready");
-      setError(null);
-      setListenerErrorMessage(null);
-      return;
-    }
-
-    if (!sessionId || typeof sessionId !== "string") {
-      setLiveSession(null);
-      setStatus("ready");
-      setError(null);
-      setListenerErrorMessage(null);
-      return;
-    }
-
-    setLiveSession(null);
-    setStatus("loading");
-    setError(null);
-    setListenerErrorMessage(null);
-    setMetadata({ fromCache: false, hasPendingWrites: false });
-    setShowAttendanceModal(false);
-    setShowLeaveModal(false);
+    if (!sessionId) return;
 
     const unsubscribe = subscribeSession(
       sessionId,
@@ -99,7 +84,18 @@ export default function SessionDetailScreen() {
     );
 
     return () => unsubscribe();
-  }, [currentUser?.id, currentUser?.role, sessionId, attempt]);
+  }, [sessionId, attempt]);
+
+  const retry = () => {
+    setLiveSession(null);
+    setStatus("loading");
+    setError(null);
+    setListenerErrorMessage(null);
+    setMetadata({ fromCache: false, hasPendingWrites: false });
+    setShowAttendanceModal(false);
+    setShowLeaveModal(false);
+    setAttempt((value) => value + 1);
+  };
 
   if (!currentUser) return null;
 
@@ -200,10 +196,7 @@ export default function SessionDetailScreen() {
           error={error}
           fromCache={metadata.fromCache}
           hasPendingWrites={metadata.hasPendingWrites}
-          onRetry={() => {
-            setStatus("loading");
-            setAttempt((value) => value + 1);
-          }}
+          onRetry={retry}
           emptyTitle="Sesi tidak ditemukan"
           emptyMessage="Silakan kembali ke jadwal untuk memilih sesi yang tersedia."
         >
@@ -243,13 +236,7 @@ export default function SessionDetailScreen() {
                     session={liveSession}
                     listenerStatus={status}
                     listenerError={listenerErrorMessage}
-                    onRetry={() => {
-                      setStatus("loading");
-                      setError(null);
-                      setListenerErrorMessage(null);
-                      setMetadata({ fromCache: false, hasPendingWrites: false });
-                      setAttempt((value) => value + 1);
-                    }}
+                    onRetry={retry}
                   />}
                   {canManageSession && liveSession?.status === "open" &&
                     liveSession.id === sessionId &&

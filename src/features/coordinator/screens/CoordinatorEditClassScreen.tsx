@@ -1,5 +1,5 @@
 import { useSnackbar } from '@/components/common/Snackbar';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -31,11 +31,15 @@ import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/the
 import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditClassScreen() {
+  const { classId } = useLocalSearchParams<{ classId: string }>();
+  return <Editor key={classId} classId={classId} />;
+}
+
+function Editor({ classId }: { classId: string }) {
   const styles = useStyles();
   const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
-  const { classId } = useLocalSearchParams<{ classId: string }>();
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -50,8 +54,11 @@ export default function CoordinatorEditClassScreen() {
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
   const [assistants, setAssistants] = useState<ActiveAssistantOption[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
+  const [loading, setLoading] = useState(Boolean(classId));
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(
+    classId ? null : { code: 'NOT_FOUND', retryable: false },
+  );
   const [loadingAssistants, setLoadingAssistants] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -80,42 +87,39 @@ export default function CoordinatorEditClassScreen() {
     };
   }, []);
 
-  const fetchClass = useCallback(async () => {
-    if (!classId) {
-      setLoadError({ code: 'NOT_FOUND', retryable: false });
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const db = getFirebaseFirestore();
-      const snap = await getDoc(doc(db, 'classes', classId));
-      if (snap.exists()) {
-        const d = snap.data();
-        setName(d.name ?? '');
-        setCode(d.code ?? '');
-        setCourse(d.course ?? '');
-        setLabId(typeof d.labId === 'string' ? d.labId : '');
-        setAssistantId(d.assistantId ?? '');
-        setAslabId(typeof d.aslabId === 'string' ? d.aslabId : '');
-        setGracePeriodMinutes(String(d.gracePeriodMinutes ?? '15'));
-        setFineAmount(String(d.fineAmount ?? ''));
-        setIsArchived(Boolean(d.isArchived));
-      } else {
-        setLoadError({ code: 'NOT_FOUND', retryable: false });
-      }
-    } catch {
-      setLoadError({ code: 'NETWORK_ERROR', retryable: true });
-    } finally {
-      setLoading(false);
-    }
-  }, [classId]);
-
   useEffect(() => {
-    void fetchClass();
-  }, [fetchClass]);
+    if (!classId) return;
+    let active = true;
+
+    const load = async () => {
+      try {
+        const db = getFirebaseFirestore();
+        const snap = await getDoc(doc(db, 'classes', classId));
+        if (!active) return;
+        if (snap.exists()) {
+          const d = snap.data();
+          setName(d.name ?? '');
+          setCode(d.code ?? '');
+          setCourse(d.course ?? '');
+          setLabId(typeof d.labId === 'string' ? d.labId : '');
+          setAssistantId(d.assistantId ?? '');
+          setAslabId(typeof d.aslabId === 'string' ? d.aslabId : '');
+          setGracePeriodMinutes(String(d.gracePeriodMinutes ?? '15'));
+          setFineAmount(String(d.fineAmount ?? ''));
+          setIsArchived(Boolean(d.isArchived));
+        } else {
+          setLoadError({ code: 'NOT_FOUND', retryable: false });
+        }
+      } catch {
+        if (active) setLoadError({ code: 'NETWORK_ERROR', retryable: true });
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+
+    return () => { active = false; };
+  }, [classId, attempt]);
 
   const selectableLabs = useMemo(
     () => labs.filter((l) => l.isActive || l.id === labId),
@@ -170,7 +174,11 @@ export default function CoordinatorEditClassScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
-      <AsyncState status={asyncStatus} error={loadError} onRetry={() => void fetchClass()}>
+      <AsyncState status={asyncStatus} error={loadError} onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((value) => value + 1);
+        }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardView}

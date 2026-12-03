@@ -9,7 +9,6 @@ interface Env {
 
 type JsonObject = Record<string, unknown>;
 type Category = 'Sakit' | 'Acara keluarga' | 'Kegiatan akademik' | 'Lainnya' | 'Tidak jelas';
-type AiStatus = 'pending' | 'processing' | 'succeeded' | 'failed';
 const ALLOWED_SENTIMENTS = ['positive', 'neutral', 'negative'] as const;
 type LeaveSentiment = (typeof ALLOWED_SENTIMENTS)[number];
 type ClassificationResult = {

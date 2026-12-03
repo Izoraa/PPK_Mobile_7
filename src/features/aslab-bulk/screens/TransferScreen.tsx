@@ -1,5 +1,5 @@
 import { useSnackbar } from '@/components/common/Snackbar';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -63,6 +63,8 @@ export default function TransferScreen() {
 
   // Student Transfer State (S4-SRS-18)
   const [fromStudentClassId, setFromStudentClassId] = useState('');
+  const currentSourceClass = useRef('');
+  const membersRequest = useRef(0);
   const [toStudentClassId, setToStudentClassId] = useState('');
   const [members, setMembers] = useState<MembershipDoc[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -81,14 +83,14 @@ export default function TransferScreen() {
   const [staffSubmitting, setStaffSubmitting] = useState(false);
   const [confirmStaffModal, setConfirmStaffModal] = useState(false);
 
-  useEffect(() => {
+  const [previousTab, setPreviousTab] = useState(tab);
+  if (previousTab !== tab) {
+    setPreviousTab(tab);
     if (tab === 'staff') setActiveTab('staff');
-  }, [tab]);
+  }
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -130,15 +132,18 @@ export default function TransferScreen() {
   const coordinatorMap = useMemo(() => new Map(coordinators.map((c) => [c.id, c])), [coordinators]);
 
   const loadMembersForSource = useCallback(async (classId: string) => {
+    const request = ++membersRequest.current;
+    setMembers([]);
     setSelectedStudentIds(new Set());
     setStudentSummary(null);
     setMembersError(null);
     if (!classId) {
-      setMembers([]);
+      setMembersLoading(false);
       return;
     }
     setMembersLoading(true);
     const res = await fetchActiveMembersForClass(classId);
+    if (membersRequest.current !== request) return;
     setMembersLoading(false);
     if (res.ok) {
       setMembers(res.members);
@@ -147,10 +152,6 @@ export default function TransferScreen() {
       setMembersError(res.message);
     }
   }, []);
-
-  useEffect(() => {
-    void loadMembersForSource(fromStudentClassId);
-  }, [fromStudentClassId, loadMembersForSource]);
 
   const fromStudentClass = useMemo(
     () => activeClasses.find((c) => c.id === fromStudentClassId) ?? null,
@@ -188,7 +189,7 @@ export default function TransferScreen() {
       setStudentSummary(null);
       return;
     }
-    setStudentSummary(summary);
+    if (currentSourceClass.current === fromStudentClass.id) setStudentSummary(summary);
     if (summary.failedCount > 0) {
       showSnackbar('error', `${summary.movedCount} praktikan dipindahkan, ${summary.failedCount} gagal. Periksa ringkasan.`);
     } else if (summary.movedCount > 0) {
@@ -196,9 +197,9 @@ export default function TransferScreen() {
     } else {
       showSnackbar('info', 'Tidak ada praktikan yang dipindahkan. Periksa ringkasan.');
     }
-    if (summary.movedCount > 0) {
+    if (summary.movedCount > 0 && currentSourceClass.current === fromStudentClass.id) {
       await loadMembersForSource(fromStudentClass.id);
-      setStudentSummary(summary);
+      if (currentSourceClass.current === fromStudentClass.id) setStudentSummary(summary);
     }
   };
 
@@ -269,7 +270,11 @@ export default function TransferScreen() {
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -321,7 +326,13 @@ export default function TransferScreen() {
                     <Dropdown
                       label="Kelas atau grup asal"
                       selectedValue={fromStudentClassId}
-                      onValueChange={(val) => setFromStudentClassId(String(val))}
+                      onValueChange={(value) => {
+                        const classId = String(value);
+                        if (classId === fromStudentClassId) return;
+                        currentSourceClass.current = classId;
+                        setFromStudentClassId(classId);
+                        void loadMembersForSource(classId);
+                      }}
                     >
                       <Dropdown.Item label="Pilih Kelas Asal..." value="" />
                       {activeClasses.map((cls) => (

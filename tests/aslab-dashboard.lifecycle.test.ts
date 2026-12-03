@@ -1,4 +1,5 @@
-import { collection, onSnapshot } from 'firebase/firestore';
+import { onSnapshot } from 'firebase/firestore';
+import { subscribeSessionParticipationSummaries } from '@/features/attendance/subscriptions';
 
 jest.mock('firebase/firestore', () => ({
   collection: jest.fn((...args: unknown[]) => args),
@@ -8,8 +9,6 @@ jest.mock('firebase/firestore', () => ({
 jest.mock('@/features/attendance/service', () => ({
   getAttendanceFirestore: jest.fn(() => ({ name: 'mock-firestore' })),
 }));
-
-import { subscribeSessionParticipationSummaries } from '@/features/attendance/subscriptions';
 
 const mockedOnSnapshot = onSnapshot as jest.MockedFunction<typeof onSnapshot>;
 

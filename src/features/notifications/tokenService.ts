@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 import { getRandomValues } from 'expo-crypto';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
 import type { User } from 'firebase/auth';
 import { Platform } from 'react-native';
 
@@ -68,7 +69,7 @@ export function supportsPushNotifications(): boolean {
 }
 
 export function allowsPushNotifications(settings: Notifications.NotificationPermissionsStatus): boolean {
-  return settings.granted || settings.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+  return settings.granted || settings.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 }
 
 async function flushDeviceDetaches(): Promise<void> {
@@ -121,7 +122,7 @@ async function requestNotificationPermissions(): Promise<boolean> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'Pemberitahuan Praktikum',
-      importance: Notifications.AndroidImportance.MAX,
+      importance: AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#208AEF',
     });

@@ -1,5 +1,5 @@
 import { useSnackbar } from '@/components/common/Snackbar';
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { useRouter } from "expo-router";
 import {
   ActivityIndicator,
@@ -25,31 +25,31 @@ export default function GeotagManagementScreen() {
   const router = useRouter();
   const { currentUser } = useApp();
   const geotags = useGeotagPoints();
-  const [selectedLabId, setSelectedLabId] = useState<string | null>(null);
+  const [requestedLabId, setRequestedLabId] = useState<string | null>(null);
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [radiusMeters, setRadiusMeters] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const selectedPoint = useMemo(
-    () => geotags.points.find((point) => point.id === selectedLabId) ?? null,
-    [geotags.points, selectedLabId],
-  );
+  const selectedPoint = geotags.points.find((point) => point.id === requestedLabId)
+    ?? geotags.points[0];
+  const selectedLabId = selectedPoint?.id ?? null;
+  if (requestedLabId !== selectedLabId) {
+    setRequestedLabId(selectedLabId);
+  }
 
-  useEffect(() => {
-    if (!selectedLabId && geotags.points.length) {
-      setSelectedLabId(geotags.points[0].id);
-    } else if (selectedLabId && !geotags.points.some((point) => point.id === selectedLabId)) {
-      setSelectedLabId(geotags.points[0]?.id ?? null);
+  const pointVersion = selectedPoint
+    ? JSON.stringify([selectedPoint.id, selectedPoint.latitude, selectedPoint.longitude, selectedPoint.radiusMeters])
+    : null;
+  const [draftVersion, setDraftVersion] = useState<string | null>(null);
+  if (draftVersion !== pointVersion) {
+    setDraftVersion(pointVersion);
+    if (selectedPoint) {
+      setLatitude(String(selectedPoint.latitude));
+      setLongitude(String(selectedPoint.longitude));
+      setRadiusMeters(String(selectedPoint.radiusMeters));
     }
-  }, [geotags.points, selectedLabId]);
-
-  useEffect(() => {
-    if (!selectedPoint) return;
-    setLatitude(String(selectedPoint.latitude));
-    setLongitude(String(selectedPoint.longitude));
-    setRadiusMeters(String(selectedPoint.radiusMeters));
-  }, [selectedPoint?.id, selectedPoint?.latitude, selectedPoint?.longitude, selectedPoint?.radiusMeters]);
+  }
 
   const parsedLatitude = Number(latitude.trim());
   const parsedLongitude = Number(longitude.trim());
@@ -141,7 +141,7 @@ export default function GeotagManagementScreen() {
                   accessibilityRole="button"
                   accessibilityState={{ selected: selectedLabId === point.id }}
                   onPress={() => {
-                    setSelectedLabId(point.id);
+                    setRequestedLabId(point.id);
                   }}
                   style={[styles.pointButton, selectedLabId === point.id && styles.pointButtonSelected]}
                 >

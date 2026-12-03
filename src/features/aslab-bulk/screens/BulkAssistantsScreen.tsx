@@ -52,8 +52,6 @@ export default function BulkAssistantsScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -101,11 +99,13 @@ export default function BulkAssistantsScreen() {
     [classes, assistants, coordinators, defaultClassId],
   );
 
-  useEffect(() => {
+  const [previousRefs, setPreviousRefs] = useState(refs);
+  if (previousRefs !== refs) {
+    setPreviousRefs(refs);
     setRows((prev) =>
       prev.length > 0 ? revalidateAssistantRows(prev, refs) : prev,
     );
-  }, [refs]);
+  }
 
   const updateRowData = (
     rowKey: string,
@@ -130,7 +130,11 @@ export default function BulkAssistantsScreen() {
       subtitle="Tetapkan atau perbarui Asprak pengampu (dan opsional Aslab PIC) ke kelas/grup laboratorium tertentu."
       loading={loading}
       loadError={loadError}
-      onRetryLoad={() => setAttempt((prev) => prev + 1)}
+      onRetryLoad={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       rows={rows}
       onLoadCsvText={(csvText) => {
         const imported = buildAssistantRowsFromCsv(csvText, refs);

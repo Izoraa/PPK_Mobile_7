@@ -10,16 +10,12 @@ Adapter aktif di repositori ada di `cloudflare/leave-ai` dan memakai penyedia mo
 
 ## Rancangan Firebase Callable — Sprint 2
 
-Status: **implementasi lokal dengan mock; integrasi live belum diverifikasi**. Callable, validasi hasil, state AI Firestore, timeout, dan retry tersedia di source. Mode mock aktif secara default. Mode live tetap terkunci sampai ID model dan akun provider diverifikasi serta deployment/backend disetujui.
+Bagian ini mendokumentasikan rancangan Sprint 2. Paket Firebase Functions lokal dan konfigurasi emulator Functions sudah dihapus. Kontrak aktif memakai Cloudflare Worker dan dijelaskan di bagian atas.
 
 ## Lokasi dan kepemilikan
 
-- Lokasi source yang disepakati untuk modul AI: `functions/src/ai/`.
-- Handler callable: `functions/src/ai/requestClassification.ts`.
-- Adapter provider: `functions/src/ai/provider.ts`.
-- Validasi/normalisasi respons: `functions/src/ai/validation.ts`.
-- Izzatu pemilik implementasi; Maulana membantu integrasi backend dan Firebase.
-- **Host/deployment belum dikunci.** Source Firebase Functions dan emulator sudah disiapkan; PM dan Maulana tetap perlu memeriksa akses proyek, region, billing, dan fasilitas backend sebelum deployment.
+- Rancangan awal ditempatkan di `functions/src/ai/`.
+- Izzatu menangani implementasi awal, dengan bantuan Maulana untuk integrasi backend dan Firebase.
 
 ## Kontrak aplikasi ke backend
 

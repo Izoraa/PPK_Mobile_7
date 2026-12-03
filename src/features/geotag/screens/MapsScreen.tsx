@@ -96,8 +96,8 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
   const geotags = useGeotagPoints();
   const activities = useLabActivities(currentUser?.id ?? null, currentUser?.role ?? null);
   const deviceLocation = useDeviceLocation();
-  const webViewRef = useRef<WebView>(null);
-  const fullscreenWebViewRef = useRef<WebView>(null);
+  const webViewRef = useRef<WebView<unknown>>(null);
+  const fullscreenWebViewRef = useRef<WebView<unknown>>(null);
   const [mapReady, setMapReady] = useState(false);
   const [fullscreenMapReady, setFullscreenMapReady] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -306,7 +306,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
       ) : null}
 
       <View style={[styles.mapFrame, embedded && styles.embeddedMapFrame]}>
-        <WebView<{}>
+        <WebView<unknown>
           {...mapWebViewProps}
           ref={webViewRef}
           style={styles.map}
@@ -361,7 +361,7 @@ export default function MapsScreen({ embedded = false }: { embedded?: boolean })
               />
             ) : null}
             <View style={styles.fullscreenMapFrame}>
-              <WebView<{}>
+              <WebView<unknown>
                 {...mapWebViewProps}
                 ref={fullscreenWebViewRef}
                 style={styles.map}

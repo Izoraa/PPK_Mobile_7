@@ -1,15 +1,18 @@
 import React from 'react';
 import { Timestamp } from 'firebase/firestore';
+import { SessionControl } from '@/components/session/SessionControl';
+import { closeSession, openSession } from '@/features/practicum';
+import type { SessionDoc } from '@/features/practicum';
 
-const { renderToStaticMarkup } = require('react-dom/server') as {
+const { renderToStaticMarkup } = jest.requireActual<{
   renderToStaticMarkup: (element: React.ReactElement) => string;
-};
+}>('react-dom/server');
 
-const mockTouchableProps: Array<Record<string, any>> = [];
-const mockConfirmProps: Array<Record<string, any>> = [];
+const mockTouchableProps: Record<string, any>[] = [];
+const mockConfirmProps: Record<string, any>[] = [];
 
 jest.mock('react-native', () => {
-  const ReactRuntime = require('react') as typeof React;
+  const ReactRuntime = jest.requireActual<typeof React>('react');
   const host = (tag: string) => (props: Record<string, any>) => {
     const {
       children,
@@ -41,10 +44,6 @@ jest.mock('@/features/practicum', () => ({
   closeSession: jest.fn(),
   openSession: jest.fn(),
 }));
-
-import SessionControl from '@/components/session/SessionControl';
-import { closeSession, openSession } from '@/features/practicum';
-import type { SessionDoc } from '@/features/practicum';
 
 const mockedOpenSession = openSession as jest.MockedFunction<typeof openSession>;
 const mockedCloseSession = closeSession as jest.MockedFunction<typeof closeSession>;

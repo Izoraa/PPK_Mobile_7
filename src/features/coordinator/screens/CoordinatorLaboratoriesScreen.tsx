@@ -38,8 +38,6 @@ export default function CoordinatorLaboratoriesScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubscribe = subscribeLaboratories(
       (list) => {
@@ -124,7 +122,11 @@ export default function CoordinatorLaboratoriesScreen() {
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
         emptyTitle="Belum ada ruang laboratorium"
         emptyMessage="Tambahkan ruang laboratorium fisik beserta koordinat dan radius agar dapat ditautkan ke kelas."
       >

@@ -37,8 +37,6 @@ export default function BulkStudentsScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -100,9 +98,11 @@ export default function BulkStudentsScreen() {
     [classes, students, defaultClassId, existingActiveMap],
   );
 
-  useEffect(() => {
+  const [previousRefs, setPreviousRefs] = useState(refs);
+  if (previousRefs !== refs) {
+    setPreviousRefs(refs);
     setRows((prev) => (prev.length > 0 ? revalidateStudentRows(prev, refs) : prev));
-  }, [refs]);
+  }
 
   const updateRowData = (rowKey: string, patch: Partial<BulkStudentRowData>) => {
     setRows((prev) =>
@@ -124,7 +124,11 @@ export default function BulkStudentsScreen() {
       subtitle="Masukkan praktikan terdaftar ke kelas/grup praktikum tertentu dengan deteksi duplikasi otomatis."
       loading={loading}
       loadError={loadError}
-      onRetryLoad={() => setAttempt((prev) => prev + 1)}
+      onRetryLoad={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       rows={rows}
       onLoadCsvText={(csvText) => {
         const imported = buildStudentRowsFromCsv(csvText, refs);

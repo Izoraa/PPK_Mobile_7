@@ -1,3 +1,30 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  query,
+  runTransaction,
+  serverTimestamp,
+} from 'firebase/firestore';
+import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
+import type { CoordinatorClassDoc, CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
+import type { MembershipDoc, StudentUserItem } from '@/features/practicum';
+import {
+  buildAssistantRowsFromCsv,
+  buildClassRowsFromCsv,
+  buildStudentRowsFromCsv,
+  commitBulkAssistants,
+  commitBulkClasses,
+  commitBulkStudents,
+  revalidateAssistantRows,
+  revalidateClassRows,
+  revalidateStudentRows,
+  transferStaffAssignment,
+  transferStudentsBetweenClasses,
+  type AssistantOption,
+} from '@/features/aslab-bulk/bulkService';
+import { BULK_CSV_TEMPLATES, parseCsvText, pickCell } from '@/features/aslab-bulk/csv';
+
 jest.mock('expo-document-picker', () => ({
   getDocumentAsync: jest.fn(),
 }));
@@ -40,34 +67,6 @@ jest.mock('firebase/firestore', () => {
     where: jest.fn(),
   };
 });
-
-import {
-  collection,
-  doc,
-  getDocs,
-  query,
-  runTransaction,
-  serverTimestamp,
-} from 'firebase/firestore';
-
-import { getFirebaseAuth, getFirebaseFirestore } from '@/lib/firebase/client';
-import type { CoordinatorClassDoc, CoordinatorUserItem, LaboratoryDoc } from '@/features/coordinator/types';
-import type { MembershipDoc, StudentUserItem } from '@/features/practicum';
-import {
-  buildAssistantRowsFromCsv,
-  buildClassRowsFromCsv,
-  buildStudentRowsFromCsv,
-  commitBulkAssistants,
-  commitBulkClasses,
-  commitBulkStudents,
-  revalidateAssistantRows,
-  revalidateClassRows,
-  revalidateStudentRows,
-  transferStaffAssignment,
-  transferStudentsBetweenClasses,
-  type AssistantOption,
-} from '@/features/aslab-bulk/bulkService';
-import { BULK_CSV_TEMPLATES, parseCsvText, pickCell } from '@/features/aslab-bulk/csv';
 
 const labs: LaboratoryDoc[] = [
   {
@@ -297,7 +296,7 @@ describe('aslab-bulk students & assistants commit (S4-SRS-16, S4-SRS-17, S4-SRS-
     expect(staged[1].isDuplicate).toBe(true);
     expect(staged[2].isDuplicate).toBe(true);
 
-    const setPayloads: Array<Record<string, unknown>> = [];
+    const setPayloads: Record<string, unknown>[] = [];
     (runTransaction as jest.Mock).mockImplementation(async (_db, callback) => {
       const txn = {
         get: jest.fn(async (ref: { path: string }) => {
@@ -374,7 +373,7 @@ describe('student & staff transfer transactions (S4-SRS-18, S4-SRS-19)', () => {
   });
 
   test('transfers student cleanly by deactivating source membership and writing target with transferredFromClassId', async () => {
-    const operations: Array<{ type: string; path: string; payload: Record<string, unknown> }> = [];
+    const operations: { type: string; path: string; payload: Record<string, unknown> }[] = [];
     (runTransaction as jest.Mock).mockImplementation(async (_db, callback) => {
       const txn = {
         get: jest.fn(async (ref: { path: string }) => {
@@ -433,7 +432,7 @@ describe('student & staff transfer transactions (S4-SRS-18, S4-SRS-19)', () => {
   });
 
   test('swaps assistant between classes without touching session schedules', async () => {
-    const classUpdates: Array<{ path: string; payload: Record<string, unknown> }> = [];
+    const classUpdates: { path: string; payload: Record<string, unknown> }[] = [];
     (runTransaction as jest.Mock).mockImplementation(async (_db, callback) => {
       const txn = {
         get: jest.fn(

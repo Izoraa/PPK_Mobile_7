@@ -37,7 +37,7 @@ export default function CoordinatorClassesScreen() {
   const colors = usePalette();
   const router = useRouter();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
-  const [assistants, setAssistants] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [assistants, setAssistants] = useState<{ id: string; name: string; email: string }[]>([]);
   const [coordinators, setCoordinators] = useState<CoordinatorUserItem[]>([]);
   const [labs, setLabs] = useState<LaboratoryDoc[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,8 +49,6 @@ export default function CoordinatorClassesScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubClasses = subscribeAllClasses(
       (list) => {
@@ -211,7 +209,11 @@ export default function CoordinatorClassesScreen() {
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
         emptyTitle={searchQuery.trim() ? 'Kelas tidak ditemukan' : 'Belum ada kelas praktikum'}
         emptyMessage={
           searchQuery.trim()

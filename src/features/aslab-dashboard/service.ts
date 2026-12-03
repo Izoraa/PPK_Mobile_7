@@ -245,7 +245,7 @@ export function subscribeAslabDashboard(
     const start = timestampToDate(session.startsAt);
     return start && start >= bounds.start && (session.status !== 'closed' || start < bounds.end) ? session : null;
   }
-  const targets: Array<[DashboardSource, Query<DocumentData>[], (id: string, data: DocumentData) => { id: string } | null]> = [
+  const targets: [DashboardSource, Query<DocumentData>[], (id: string, data: DocumentData) => { id: string } | null][] = [
     ['laboratories', [query(collection(db, 'laboratories'), orderBy('name', 'asc'))], mapLaboratory],
     ['classes', [includeArchivedClasses ? classes : query(classes, where('isArchived', '==', false))], mapClass],
     ['sessions', scheduleQueries, readSchedule],

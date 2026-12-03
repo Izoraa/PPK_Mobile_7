@@ -40,8 +40,6 @@ export default function CoordinatorAssistantsScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubscribe = subscribeAssistants(
       (list) => {
@@ -163,7 +161,11 @@ export default function CoordinatorAssistantsScreen() {
       <AsyncState
         status={asyncStatus}
         error={loadError}
-        onRetry={() => setAttempt((prev) => prev + 1)}
+        onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
         emptyTitle={
           activeTab === 'pending'
             ? 'Tidak ada permohonan Asprak menunggu ACC'

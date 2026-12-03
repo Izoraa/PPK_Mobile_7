@@ -56,8 +56,6 @@ export default function BulkClassesScreen() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError(null);
 
     const unsubLabs = subscribeLaboratories(
       (list) => {
@@ -111,11 +109,13 @@ export default function BulkClassesScreen() {
     ],
   );
 
-  useEffect(() => {
+  const [previousRefs, setPreviousRefs] = useState(refs);
+  if (previousRefs !== refs) {
+    setPreviousRefs(refs);
     setRows((prev) =>
       prev.length > 0 ? revalidateClassRows(prev, refs) : prev,
     );
-  }, [refs]);
+  }
 
   const activeLabs = useMemo(() => labs.filter((l) => l.isActive), [labs]);
 
@@ -170,7 +170,11 @@ export default function BulkClassesScreen() {
       subtitle="Buat beberapa kelas/grup praktikum sekaligus berdasarkan satu mata kuliah beserta ruang lab fisik, grace period, dan denda tetap."
       loading={loading}
       loadError={loadError}
-      onRetryLoad={() => setAttempt((prev) => prev + 1)}
+      onRetryLoad={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((prev) => prev + 1);
+        }}
       rows={rows}
       onLoadCsvText={(csvText) => {
         const imported = buildClassRowsFromCsv(csvText, refs);

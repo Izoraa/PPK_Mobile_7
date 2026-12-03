@@ -1,18 +1,9 @@
 import type { LeaveAiSentiment } from '../types';
 
-const { createSentimentClassifier } = require('./sentiment');
-const model = require('./model-edom.json');
+import { createSentimentClassifier } from './sentiment';
+import model from './model-edom.json';
 
-type RawLabel = 'positif' | 'netral' | 'negatif' | null;
-type RawStatus = 'predicted' | 'unknown_vocabulary' | 'empty_input';
-
-type RawPrediction = {
-  label: RawLabel;
-  status: RawStatus;
-  scores: number[] | null;
-};
-
-const classifyText: (text: string) => RawPrediction = createSentimentClassifier(model);
+const classifyText = createSentimentClassifier(model);
 
 export type LocalSentimentResult =
   | {
@@ -50,7 +41,8 @@ export function analyzeLocalSentiment(reason: string): LocalSentimentResult {
 
   try {
     const prediction = classifyText(trimmed);
-    if (prediction.label === null || prediction.status !== 'predicted') {
+    if (prediction.status !== 'predicted'
+      || (prediction.label !== 'positif' && prediction.label !== 'netral' && prediction.label !== 'negatif')) {
       return {
         status: 'unrecognized',
         sentiment: null,

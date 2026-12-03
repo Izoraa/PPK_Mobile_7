@@ -39,60 +39,42 @@ import { formatWibDateInput, formatWibTimeInput, parseWibDateTime } from "@/util
 import { Dropdown } from "@/components/common/Dropdown";
 
 export default function EditSessionScreen() {
+  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { currentUser } = useApp();
+  return <SessionEditor key={JSON.stringify([sessionId, currentUser?.id, currentUser?.role])} sessionId={sessionId} />;
+}
+
+function SessionEditor({ sessionId }: { sessionId: string }) {
   const styles = useStyles();
   const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
-  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const { currentUser } = useApp();
+  const accessError = !sessionId || typeof sessionId !== "string"
+    ? "Parameter sesi tidak valid."
+    : currentUser?.role !== "assistant" ? "Masuk sebagai Asprak untuk mengubah sesi." : null;
 
   const [session, setSession] = useState<SessionDoc | null>(null);
   const [title, setTitle] = useState("");
   const [labId, setLabId] = useState("");
   const [labOptions, setLabOptions] = useState<
-    Array<{ id: string; name: string }>
+    { id: string; name: string }[]
   >([]);
   const [dateStr, setDateStr] = useState("");
   const [startTimeStr, setStartTimeStr] = useState("");
   const [endTimeStr, setEndTimeStr] = useState("");
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!accessError);
   const [saving, setSaving] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(accessError);
   const [accessDenied, setAccessDenied] = useState(false);
   const [unconfirmedSessionId, setUnconfirmedSessionId] = useState<string | null>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
   const requiresRefresh = unconfirmedSessionId === sessionId;
 
   useEffect(() => {
+    if (accessError) return;
     let active = true;
-
-    setLoading(true);
-    setSession(null);
-    setTitle("");
-    setLabId("");
-    setDateStr("");
-    setStartTimeStr("");
-    setEndTimeStr("");
-    setErrorMsg(null);
-    setAccessDenied(false);
-    setUnconfirmedSessionId(null);
-
-    if (!sessionId || typeof sessionId !== "string") {
-      setErrorMsg("Parameter sesi tidak valid.");
-      setLoading(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    if (currentUser?.role !== "assistant") {
-      setErrorMsg("Masuk sebagai Asprak untuk mengubah sesi.");
-      setLoading(false);
-      return () => {
-        active = false;
-      };
-    }
 
     const fetchSession = async () => {
       try {
@@ -165,7 +147,7 @@ export default function EditSessionScreen() {
     return () => {
       active = false;
     };
-  }, [currentUser, sessionId]);
+  }, [accessError, sessionId]);
 
   const handleSave = async () => {
     if (

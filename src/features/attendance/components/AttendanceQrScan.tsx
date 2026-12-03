@@ -32,7 +32,6 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
   const successMessage = confirmedMessage ?? completedMessage;
   const canScan = !successMessage && !unavailableMessage;
   const [permission, requestPermission] = useCameraPermissions();
-  const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [result, setResult] = useState<'success' | 'failure' | null>(null);
   const [cameraFailed, setCameraFailed] = useState(false);
@@ -47,7 +46,6 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
     if (!permission?.granted) return requestCameraAccess();
     setResult(null);
     scanLocked.current = false;
-    setScanning(true);
   };
 
   const requestCameraAccess = useCallback(async () => {
@@ -57,33 +55,21 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
       if (next.granted) {
         setResult(null);
         scanLocked.current = false;
-        setScanning(true);
         return;
       }
-      setScanning(false);
       showSnackbar('error', next.canAskAgain
         ? 'Izin kamera belum diberikan. Izinkan akses kamera untuk memindai QR presensi.'
         : 'Izin kamera diblokir. Buka pengaturan perangkat dan aktifkan akses kamera untuk LabCheckIn.');
     } catch {
-      setScanning(false);
       showSnackbar('error', 'Izin kamera belum dapat diperiksa. Coba lagi.');
     }
   }, [requestPermission, showSnackbar]);
 
   useEffect(() => {
-    if (!focused || !canScan) {
-      setScanning(false);
-      return;
-    }
-    if (permission?.granted) {
-      if (!result && !processing && !cameraFailed) {
-        scanLocked.current = false;
-        setScanning(true);
-      }
-    } else if (permission?.canAskAgain && !permissionRequested.current) {
+    if (focused && canScan && !permission?.granted && permission?.canAskAgain && !permissionRequested.current) {
       void requestCameraAccess();
     }
-  }, [focused, permission?.granted, permission?.canAskAgain, result, processing, cameraFailed, requestCameraAccess, canScan]);
+  }, [focused, canScan, permission?.granted, permission?.canAskAgain, requestCameraAccess]);
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -95,7 +81,6 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
   const handleScan = async ({ type, data }: BarcodeScanningResult) => {
     if (type !== 'qr' || scanLocked.current || !canScan) return;
     scanLocked.current = true;
-    setScanning(false);
 
     let payload: unknown;
     try {
@@ -176,7 +161,7 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
         {sessionTitle ? <Text style={styles.sessionTitle}>{sessionTitle}</Text> : null}
       </View>
 
-      {permission?.granted && scanning && focused && canScan ? (
+      {permission?.granted && focused && canScan && !result && !processing && !cameraFailed ? (
         <View style={styles.cameraFrame}>
           <CameraView
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
@@ -184,7 +169,6 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
             onBarcodeScanned={handleScan}
             onMountError={() => {
               setCameraFailed(true);
-              setScanning(false);
               showSnackbar('error', 'Kamera tidak dapat dibuka. Periksa izin kamera lalu coba lagi.');
             }}
             style={styles.camera}

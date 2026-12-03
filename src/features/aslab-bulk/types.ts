@@ -87,12 +87,12 @@ export interface TransferStudentSummary {
   movedCount: number;
   skippedCount: number;
   failedCount: number;
-  details: Array<{
+  details: {
     studentId: string;
     studentName: string;
     status: 'moved' | 'skipped' | 'failed';
     message: string;
-  }>;
+  }[];
   error?: ServiceResultError;
 }
 

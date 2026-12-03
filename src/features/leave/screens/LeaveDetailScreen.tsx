@@ -61,19 +61,22 @@ function formatTimestamp(timestamp: LeaveRequestRecord['reviewedAt']): string | 
 }
 
 export default function LeaveDetailScreen() {
+  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
+  const id = typeof sessionId === 'string' ? sessionId : undefined;
+  return <LeaveDetail key={id} sessionId={id} />;
+}
+
+function LeaveDetail({ sessionId }: { sessionId?: string }) {
   const styles = useStyles();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold });
-  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
   const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<ViewState>(initialState);
+  const [state, setState] = useState<ViewState>(sessionId === undefined
+    ? { ...initialState, status: 'error', error: { code: 'NOT_FOUND', retryable: false } }
+    : initialState);
   const [sessionContext, setSessionContext] = useState<SessionContext>(emptyContext);
 
   useEffect(() => {
-    setState(initialState);
-    if (typeof sessionId !== 'string') {
-      setState({ ...initialState, status: 'error', error: { code: 'NOT_FOUND', retryable: false } });
-      return;
-    }
+    if (sessionId === undefined) return;
 
     return subscribeMyLeave(
       sessionId,
@@ -142,7 +145,10 @@ export default function LeaveDetailScreen() {
         error={state.error}
         fromCache={state.fromCache}
         hasPendingWrites={state.hasPendingWrites}
-        onRetry={() => setAttempt((value) => value + 1)}
+        onRetry={() => {
+          setState(initialState);
+          setAttempt((value) => value + 1);
+        }}
         emptyTitle="Pengajuan Izin Tidak Ditemukan"
         emptyMessage="Data izin ini tidak tersedia di akun Anda."
       >

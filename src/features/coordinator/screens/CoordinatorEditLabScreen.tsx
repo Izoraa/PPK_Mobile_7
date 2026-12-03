@@ -1,5 +1,5 @@
 import { useSnackbar } from '@/components/common/Snackbar';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -25,11 +25,15 @@ import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/the
 import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditLabScreen() {
+  const { labId } = useLocalSearchParams<{ labId: string }>();
+  return <Editor key={labId} labId={labId} />;
+}
+
+function Editor({ labId }: { labId: string }) {
   const styles = useStyles();
   const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
-  const { labId } = useLocalSearchParams<{ labId: string }>();
 
   const [name, setName] = useState('');
   const [geotagId, setGeotagId] = useState('');
@@ -40,56 +44,56 @@ export default function CoordinatorEditLabScreen() {
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
 
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
+  const [loading, setLoading] = useState(Boolean(labId));
+  const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(
+    labId ? null : { code: 'NOT_FOUND', retryable: false },
+  );
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const fetchLab = useCallback(async () => {
-    if (!labId) {
-      setLoadError({ code: 'NOT_FOUND', retryable: false });
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const db = getFirebaseFirestore();
-      const snap = await getDoc(doc(db, 'laboratories', labId));
-      if (snap.exists()) {
-        const data = snap.data();
-        setName(data.name || '');
-        setGeotagId(typeof data.geotagId === 'string' ? data.geotagId : '');
-        if (data.geoPoint instanceof GeoPoint) {
-          setLatitude(String(data.geoPoint.latitude));
-          setLongitude(String(data.geoPoint.longitude));
-        } else if (data.geoPoint && typeof data.geoPoint.latitude === 'number') {
-          setLatitude(String(data.geoPoint.latitude));
-          setLongitude(String(data.geoPoint.longitude));
-        }
-        setRadiusMeters(
-          typeof data.radiusMeters === 'number' && Number.isFinite(data.radiusMeters)
-            ? String(data.radiusMeters)
-            : '50',
-        );
-        setCapacity(data.capacity ? String(data.capacity) : '');
-        setDescription(data.description || '');
-        setIsActive(data.isActive ?? true);
-      } else {
-        setLoadError({ code: 'NOT_FOUND', retryable: false });
-      }
-    } catch {
-      setLoadError({ code: 'NETWORK_ERROR', retryable: true });
-    } finally {
-      setLoading(false);
-    }
-  }, [labId]);
-
   useEffect(() => {
-    void fetchLab();
-  }, [fetchLab]);
+    if (!labId) return;
+    let active = true;
+
+    const load = async () => {
+      try {
+        const db = getFirebaseFirestore();
+        const snap = await getDoc(doc(db, 'laboratories', labId));
+        if (!active) return;
+        if (snap.exists()) {
+          const data = snap.data();
+          setName(data.name || '');
+          setGeotagId(typeof data.geotagId === 'string' ? data.geotagId : '');
+          if (data.geoPoint instanceof GeoPoint) {
+            setLatitude(String(data.geoPoint.latitude));
+            setLongitude(String(data.geoPoint.longitude));
+          } else if (data.geoPoint && typeof data.geoPoint.latitude === 'number') {
+            setLatitude(String(data.geoPoint.latitude));
+            setLongitude(String(data.geoPoint.longitude));
+          }
+          setRadiusMeters(
+            typeof data.radiusMeters === 'number' && Number.isFinite(data.radiusMeters)
+              ? String(data.radiusMeters)
+              : '50',
+          );
+          setCapacity(data.capacity ? String(data.capacity) : '');
+          setDescription(data.description || '');
+          setIsActive(data.isActive ?? true);
+        } else {
+          setLoadError({ code: 'NOT_FOUND', retryable: false });
+        }
+      } catch {
+        if (active) setLoadError({ code: 'NETWORK_ERROR', retryable: true });
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void load();
+
+    return () => { active = false; };
+  }, [labId, attempt]);
 
   const handleUseCurrentLocation = async () => {
     setErrorMsg(null);
@@ -179,7 +183,11 @@ export default function CoordinatorEditLabScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={styles.container}>
-      <AsyncState status={asyncStatus} error={loadError} onRetry={() => void fetchLab()}>
+      <AsyncState status={asyncStatus} error={loadError} onRetry={() => {
+          setLoading(true);
+          setLoadError(null);
+          setAttempt((value) => value + 1);
+        }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardView}

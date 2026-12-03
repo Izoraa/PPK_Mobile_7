@@ -62,7 +62,14 @@ export function useAttendanceState(sessionId: string, enabled = true): Attendanc
     error: null,
   });
 
+  const [query, setQuery] = useState({ sessionId, enabled });
+  if (query.sessionId !== sessionId || query.enabled !== enabled) {
+    setQuery({ sessionId, enabled });
+    setState({ status: 'loading', session: null, participation: null, error: null });
+  }
+
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let sessionInitialSnapshotReceived = false;
     let participationInitialSnapshotReceived = false;
@@ -72,10 +79,6 @@ export function useAttendanceState(sessionId: string, enabled = true): Attendanc
     let unsubscribeSession = () => {};
     let unsubscribeParticipation = () => {};
 
-    if (!enabled) {
-      setState({ status: 'loading', session: null, participation: null, error: null });
-      return () => { active = false; };
-    }
 
     const publish = () => {
       if (!active || listenerFailed) return;

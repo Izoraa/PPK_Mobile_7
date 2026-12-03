@@ -1,7 +1,7 @@
 import { useSnackbar } from '@/components/common/Snackbar';
 import { Image } from "expo-image";
 import { Bytes } from "firebase/firestore";
-import encodeQR from "qr";
+import { encodeQR } from "qr";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
 

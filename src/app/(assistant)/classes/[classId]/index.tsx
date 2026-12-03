@@ -20,40 +20,40 @@ import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { AsyncState } from '@/components/common/AsyncState';
-import EmptyState from '@/components/common/EmptyState';
+import { EmptyState } from '@/components/common/EmptyState';
 import { useApp } from '@/state/AppContext';
-import type { AppErrorCode } from '@/types';
+import type { AppErrorCode, Role } from '@/types';
 import { mapFirestoreReadError } from '@/utils/errors';
 import { formatSessionDateTime } from '@/utils/format';
 import { APP_TIME_ZONE } from '@/utils/timeZone';
 
 export default function AssistantClassDetailScreen() {
-  const styles = useStyles();
-  const router = useRouter();
   const { classId } = useLocalSearchParams<{ classId: string }>();
   const { currentUser } = useApp();
+  const validClassId = typeof classId === 'string' ? classId : '';
+  const { id: assistantId, role } = currentUser ?? {};
+  return <ClassDetail key={JSON.stringify([validClassId, assistantId, role])} classId={validClassId} assistantId={assistantId} role={role} />;
+}
+
+function ClassDetail({ classId, assistantId, role }: { classId: string; assistantId?: string; role?: Role }) {
+  const styles = useStyles();
+  const router = useRouter();
 
   const [classData, setClassData] = useState<ClassDoc | null>(null);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
   const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(classId ? 'loading' : 'ready');
   const [error, setError] = useState<{ code: AppErrorCode; retryable: boolean } | null>(null);
   const [metadata, setMetadata] = useState({ fromCache: false, hasPendingWrites: false });
 
   useEffect(() => {
-    if (!classId || typeof classId !== 'string') {
-      setClassData(null);
-      setStatus('ready');
-      return;
-    }
+    if (!classId) return;
 
     let active = true;
     let failed = false;
     let classLoaded = false;
     let classOwned = false;
     let sessionsLoaded = false;
-    setStatus('loading');
-    setError(null);
     const db = getFirebaseFirestore();
     const fail = (loadError: Error) => {
       if (!active || failed) return;
@@ -67,7 +67,7 @@ export default function AssistantClassDetailScreen() {
         if (!active || failed) return;
         if (snap.exists()) {
           const d = snap.data();
-          if (!isAssistantOwner(currentUser?.role, currentUser?.id, d.assistantId)) {
+          if (!isAssistantOwner(role, assistantId, d.assistantId)) {
             failed = true;
             setClassData(null);
             setSessions([]);
@@ -132,7 +132,7 @@ export default function AssistantClassDetailScreen() {
     void guardedFetchClass();
 
     return () => { active = false; unsubscribe(); };
-  }, [classId, attempt, currentUser?.id, currentUser?.role]);
+  }, [classId, attempt, assistantId, role]);
 
   const sortedSessions = useMemo(() => {
     return [...sessions].sort((a, b) => {
@@ -167,7 +167,11 @@ export default function AssistantClassDetailScreen() {
           error={error}
           fromCache={metadata.fromCache}
           hasPendingWrites={metadata.hasPendingWrites}
-          onRetry={() => setAttempt((value) => value + 1)}
+          onRetry={() => {
+            setStatus('loading');
+            setError(null);
+            setAttempt((value) => value + 1);
+          }}
           emptyTitle="Kelas tidak ditemukan"
           emptyMessage="Kelas ini tidak tersedia di akun Anda."
         >

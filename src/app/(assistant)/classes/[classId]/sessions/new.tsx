@@ -48,11 +48,18 @@ export default function CreateSessionScreen() {
   const classState = classLoadState?.assistantId === assistantId ? classLoadState : null;
   const classList = classState?.status === 'ready' ? classState.list : [];
   const selectedClassId = classList.some((item) => item.id === classIdChoice) ? classIdChoice : '';
-  const [routeClassAccess, setRouteClassAccess] = useState<'loading' | 'allowed' | 'denied'>(isGlobalMode ? 'allowed' : 'loading');
+  const [routeAccess, setRouteAccess] = useState<{
+    classId: string;
+    assistantId: string;
+    access: 'allowed' | 'denied';
+  } | null>(null);
+  const routeClassAccess = isGlobalMode ? 'allowed' : !assistantId ? 'denied'
+    : routeAccess?.classId === routeClassId && routeAccess?.assistantId === assistantId
+      ? routeAccess.access : 'loading';
 
   const [title, setTitle] = useState('');
   const [labId, setLabId] = useState('');
-  const [labOptions, setLabOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [labOptions, setLabOptions] = useState<{ id: string; name: string }[]>([]);
   const [dateStr, setDateStr] = useState(() => formatWibDateInput(new Date()));
   const [startTimeStr, setStartTimeStr] = useState('08:00');
   const [endTimeStr, setEndTimeStr] = useState('10:00');
@@ -62,33 +69,22 @@ export default function CreateSessionScreen() {
   const submitDisabled = loading || (isGlobalMode && !selectedClassId);
 
   useEffect(() => {
-    if (isGlobalMode) {
-      setRouteClassAccess('allowed');
-      return;
-    }
-
-    if (!routeClassId || !currentUser || currentUser.role !== 'assistant') {
-      setRouteClassAccess('denied');
-      return;
-    }
+    if (isGlobalMode || !routeClassId || !assistantId) return;
 
     let active = true;
-    setRouteClassAccess('loading');
     void getDoc(doc(getFirebaseFirestore(), 'classes', routeClassId))
       .then((snapshot) => {
         if (!active) return;
-        setRouteClassAccess(
-          snapshot.exists() && isAssistantOwner(currentUser.role, currentUser.id, snapshot.data().assistantId)
-            ? 'allowed'
-            : 'denied',
-        );
+        const access = snapshot.exists() && isAssistantOwner('assistant', assistantId, snapshot.data().assistantId)
+          ? 'allowed' : 'denied';
+        setRouteAccess({ classId: routeClassId, assistantId, access });
       })
       .catch(() => {
-        if (active) setRouteClassAccess('denied');
+        if (active) setRouteAccess({ classId: routeClassId, assistantId, access: 'denied' });
       });
 
     return () => { active = false; };
-  }, [currentUser, isGlobalMode, routeClassId]);
+  }, [assistantId, isGlobalMode, routeClassId]);
 
   useEffect(() => {
     if (!isGlobalMode || !assistantId) return;
@@ -199,14 +195,6 @@ export default function CreateSessionScreen() {
       setErrorMsg('Waktu selesai harus sesudah waktu mulai.');
       return;
     }
-
-    const handleNavigateBack = () => {
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace(isGlobalMode ? '/' : `/(assistant)/classes/${routeClassId}` as any);
-      }
-    };
 
     setLoading(true);
     const result = await createSession({
