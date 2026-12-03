@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -30,6 +30,7 @@ export default function CoordinatorSessionRequestsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [decision, setDecision] = useState<Decision>(null);
   const [saving, setSaving] = useState(false);
+  const decisionInFlight = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -43,17 +44,23 @@ export default function CoordinatorSessionRequestsScreen() {
   }, [refreshAttempt]);
 
   const confirmDecision = async () => {
-    if (!decision || saving) return;
+    if (!decision || decisionInFlight.current) return;
+    decisionInFlight.current = true;
     setSaving(true);
-    const result = await decideScheduleChangeRequest(decision.request.id, decision.value);
-    setSaving(false);
-    if (result.ok) {
-      setRequests((current) => current.filter((item) => item.id !== decision.request.id));
+    try {
+      const result = await decideScheduleChangeRequest(decision.request.id, decision.value);
+      if (result.ok) {
+        setRequests((current) => current.filter((item) => item.id !== decision.request.id));
+        setError(null);
+      } else {
+        setError(result.error.message);
+      }
+    } catch {
+      setError('Keputusan belum dapat dipastikan. Muat ulang daftar permintaan.');
+    } finally {
       setDecision(null);
-      setError(null);
-    } else {
-      setDecision(null);
-      setError(result.error.message);
+      decisionInFlight.current = false;
+      setSaving(false);
     }
   };
 
@@ -71,7 +78,8 @@ export default function CoordinatorSessionRequestsScreen() {
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.title}>Persetujuan Perubahan Jadwal</Text>
             <Text style={styles.subtitle}>Tinjau permintaan Asprak untuk memindahkan waktu atau ruang sesi. Perubahan diterapkan setelah disetujui.</Text>
-            <Pressable accessibilityRole="button" style={styles.refreshButton} onPress={() => {
+            <Pressable accessibilityRole="button" style={styles.refreshButton} disabled={saving} onPress={() => {
+              if (decisionInFlight.current) return;
               setLoading(true);
               setError(null);
               setRefreshAttempt((value) => value + 1);
@@ -106,10 +114,10 @@ export default function CoordinatorSessionRequestsScreen() {
                 <Text style={styles.bodyText}>{formatDateTime(proposed?.startsAt)} – {formatDateTime(proposed?.endsAt)}</Text>
               </View>
               <View style={styles.actions}>
-                <Pressable accessibilityRole="button" style={styles.rejectButton} onPress={() => setDecision({ request: item, value: 'rejected' })}>
+                <Pressable accessibilityRole="button" style={styles.rejectButton} disabled={loading || saving} onPress={() => setDecision({ request: item, value: 'rejected' })}>
                   <Text style={styles.rejectText}>Tolak</Text>
                 </Pressable>
-                <Pressable accessibilityRole="button" style={styles.approveButton} onPress={() => setDecision({ request: item, value: 'approved' })}>
+                <Pressable accessibilityRole="button" style={styles.approveButton} disabled={loading || saving} onPress={() => setDecision({ request: item, value: 'approved' })}>
                   <Text style={styles.approveText}>Setujui</Text>
                 </Pressable>
               </View>
@@ -124,9 +132,10 @@ export default function CoordinatorSessionRequestsScreen() {
           ? 'Jadwal dan ruang sesi akan diperbarui jika sesi belum dibuka dan tidak bentrok dengan jadwal lain.'
           : 'Permintaan ini akan ditandai ditolak. Jadwal sesi tetap seperti semula.'}
         confirmLabel={saving ? 'Memproses…' : decision?.value === 'approved' ? 'Setujui' : 'Tolak'}
+        busy={saving}
         isDestructive={decision?.value === 'rejected'}
         onConfirm={() => void confirmDecision()}
-        onCancel={() => { if (!saving) setDecision(null); }}
+        onCancel={() => { if (!decisionInFlight.current) setDecision(null); }}
       />
     </SafeAreaView>
   );

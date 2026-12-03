@@ -95,7 +95,7 @@ API menggunakan UID dari Firebase Auth. Profil pengguna harus memiliki `role` da
 
 API mengambil UID mahasiswa dari Firebase Auth dan memeriksa QR, sesi, kelas, serta keanggotaan. Express memakai `sessions.labId` untuk membaca dokumen laboratorium aktif. API menghitung jarak ke `geoPoint` dan membandingkannya dengan `radiusMeters`. Tautan atau konfigurasi lab yang tidak valid menghasilkan `503 SERVICE_UNAVAILABLE`.
 
-Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express memeriksa usia dan selisih waktu ke depan untuk fix bertimestamp, serta akurasi untuk semua fix yang diterima. Nilai bawaan yang didokumentasikan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
+Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Unix. Express mewajibkan timestamp secara default dan memeriksa usia, selisih waktu ke depan, serta akurasi. Nilai bawaan adalah 60 detik, 10 detik, dan 50 meter. `422 LOCATION_UNAVAILABLE` meminta praktikan mengambil lokasi baru. Posisi valid di luar radius menghasilkan `403 OUTSIDE_GEOFENCE`.
 
 **Respons `200 OK`** dengan header `Cache-Control: no-store`. API mengembalikan `checkedInAt` dari catatan presensi yang tersimpan dalam format ISO 8601 UTC.
 
@@ -217,7 +217,7 @@ async function terbitkanQr(
 
 ## Status integrasi
 
-- Verifikasi bahwa sesi yang masih digunakan memiliki `labId` yang telah dikonfirmasi. Setelah semua klien yang didukung membuat sesi lewat API dan mengirim `capturedAt`, koordinasikan penutupan pembuatan sesi langsung di Firestore dan pengaktifan `CHECK_IN_REQUIRE_CAPTURED_AT`.
+- Verifikasi bahwa sesi yang masih digunakan memiliki `labId` yang telah dikonfirmasi. Rules di repositori menolak pembuatan sesi dari klien Firestore. Aslab membuat sesi lewat Express. Verifikasi kesesuaian Rules yang terpasang dan pastikan konfigurasi rilis tidak menetapkan `CHECK_IN_REQUIRE_CAPTURED_AT=false`.
 - CORS belum dikonfigurasi. Expo Web yang dihosting pada origin berbeda memerlukan konfigurasi CORS. [Dokumentasi CORS Express](https://expressjs.com/en/resources/middleware/cors/)
 
 ### Kebijakan partisipasi untuk check-in
