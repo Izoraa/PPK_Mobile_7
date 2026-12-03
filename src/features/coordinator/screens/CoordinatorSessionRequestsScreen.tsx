@@ -11,15 +11,13 @@ import {
 import { useApp } from '@/state/AppContext';
 import { dimensions, radius, spacing, typography } from '@/theme';
 import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
+import { formatSessionDateTime, timestampToDate } from '@/utils/format';
 
 type Decision = { request: ScheduleChangeRequest; value: 'approved' | 'rejected' } | null;
 
 function formatDateTime(value: string | null | undefined) {
-  if (!value) return 'Jadwal tidak tersedia';
-  const date = new Date(value);
-  return Number.isFinite(date.getTime())
-    ? date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-    : 'Jadwal tidak valid';
+  const date = timestampToDate(value);
+  return date ? `${formatSessionDateTime(date, true)} WIB` : 'Jadwal tidak tersedia';
 }
 
 export default function CoordinatorSessionRequestsScreen() {

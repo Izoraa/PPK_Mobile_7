@@ -29,13 +29,36 @@ export type ScheduleChangeRequest = {
   createdAt: string | null;
 };
 
+export type SessionScheduleRequestStatus = {
+  requestId: string;
+  status: 'pending' | 'approved' | 'rejected';
+  stale: boolean;
+};
+
 function readApiEnvelope(value: unknown): unknown {
-  if (!value || typeof value !== 'object' || !('ok' in value) || value.ok !== true || !('data' in value)) return null;
+  if (!value || typeof value !== 'object' || !('ok' in value) || value.ok !== true || !('data' in value)) return undefined;
   return value.data;
 }
 
 function failure(code: AppErrorCode, message: string): RequestResult<never> {
   return { ok: false, error: { code, message, retryable: code === 'NETWORK_ERROR' || code === 'SERVICE_UNAVAILABLE' } };
+}
+
+export async function getSessionScheduleRequestStatus(sessionId: string): Promise<RequestResult<SessionScheduleRequestStatus | null>> {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return failure('UNAUTHENTICATED', 'Sesi login tidak tersedia.');
+  const result = await requestLabCheckInApi(`/api/v1/sessions/${encodeURIComponent(sessionId)}/schedule`, {
+    method: 'GET', successStatus: 200, user,
+  });
+  if (!result.ok) return failure(result.error.code, 'Status permintaan jadwal belum dapat dimuat.');
+  const data = readApiEnvelope(result.data);
+  if (data === null) return { ok: true, data: null };
+  if (!data || typeof data !== 'object' || !('requestId' in data) || typeof data.requestId !== 'string'
+    || !('status' in data) || (data.status !== 'pending' && data.status !== 'approved' && data.status !== 'rejected')
+    || !('stale' in data) || typeof data.stale !== 'boolean') {
+    return failure('SERVICE_UNAVAILABLE', 'Status permintaan jadwal belum dapat dipastikan.');
+  }
+  return { ok: true, data: { requestId: data.requestId, status: data.status, stale: data.stale } };
 }
 
 export async function listPendingScheduleChangeRequests(): Promise<RequestResult<ScheduleChangeRequest[]>> {

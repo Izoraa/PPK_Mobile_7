@@ -51,11 +51,12 @@ Menerbitkan QR untuk Asprak yang saat ini ditugaskan pada kelas sesi. Sesi dan k
 {
   "sessionId": "session123",
   "qrPayload": "{\"v\":1,\"sessionId\":\"session123\",\"token\":\"<token-acak>\"}",
-  "expiresAt": "2026-11-20T10:15:00.000Z"
+  "expiresAt": "2026-11-20T10:15:00.000Z",
+  "validForMs": 900000
 }
 ```
 
-Ketiga properti respons bertipe `string`. Gunakan nilai `qrPayload` langsung sebagai teks QR. Isinya adalah versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR baru berlaku 15 menit berdasarkan waktu Firestore. Permintaan ulang pada sesi yang masih terbuka mengembalikan token aktif yang valid dengan waktu kedaluwarsa yang sama. Tampilan hitung mundur memakai header HTTP `Date` jika tersedia. Permintaan setelah kedaluwarsa menerbitkan token baru. Sesi yang ditutup menolak validasi meskipun waktu kedaluwarsa QR belum tercapai. API saat ini belum menyediakan operasi rotasi manual. Hindari mencatat `qrPayload` ke log.
+Gunakan `qrPayload` langsung sebagai teks QR. Isinya adalah versi payload `v`, ID sesi, dan token. `expiresAt` memakai format ISO 8601 dalam UTC. QR baru berlaku 15 menit berdasarkan waktu Firestore. Penerbitan ulang pada sesi yang masih terbuka memakai token aktif dan mengembalikan sisa waktu melalui `validForMs`, sama seperti pemulihan. Pemulihan tidak menerbitkan token baru dan mengembalikan `204` jika tidak ada token aktif. Untuk respons penerbitan lama tanpa `validForMs`, aplikasi memerlukan header HTTP `Date` yang valid. Sesi yang ditutup menolak validasi meskipun waktu kedaluwarsa QR belum tercapai. Hindari mencatat `qrPayload` ke log.
 
 ### POST /api/v1/attendance/qr/validate
 
@@ -117,6 +118,12 @@ Expo mengirim `capturedAt` dari pengambilan lokasi perangkat dalam milidetik Uni
 Coordinator membuat sesi melalui `POST /api/v1/sessions` dengan bearer Firebase dan JSON `{ classId, labId, title, timeZone, startsAt, endsAt, requestId }`. Waktu awal dan akhir memakai UTC ISO 8601 dengan milidetik. Express memeriksa kelas dan lab, menyalin kebijakan presensi, serta memeriksa bentrok dan menyimpan sesi dalam satu transaksi. Respons sukses adalah `200 { ok: true, data: { sessionId } }`. Saat hasil belum diketahui, ulangi dengan data dan ID permintaan yang sama. Expo menyimpan ID sebelum mengirim, dan Express mengembalikan ID sesi yang sama untuk pengulangan tersebut. Bentrok jadwal menghasilkan `409 CONFLICT`.
 
 Asprak yang ditugaskan membuka sesi melalui `POST /api/v1/sessions/:sessionId/open` dengan `{}`. Asprak mengusulkan perubahan waktu dan/atau ruang sesi yang belum dibuka melalui `PATCH /api/v1/sessions/:sessionId/schedule`, dengan field `labId`, `startsAt`, dan/atau `endsAt`; permintaan disimpan berstatus `pending`, belum mengubah sesi. Coordinator membaca permintaan melalui `GET /api/v1/sessions/schedule-requests` lalu menyetujui atau menolak lewat `POST /api/v1/sessions/schedule-requests/:requestId/decision` dengan `{ "decision": "approved" }` atau `{ "decision": "rejected" }`. Saat disetujui, Express memvalidasi ulang ruang dan bentrok jadwal secara transaksional lalu mengirim event notifikasi. Membuka sesi tetap kewenangan Asprak; penutupan sesi memakai alur Firestore yang sudah ada. [Kontrak notifikasi](push-notifications.md#events-routing-and-delivery)
+
+Asprak yang saat ini ditugaskan dapat memuat ulang status melalui `GET /api/v1/sessions/:sessionId/schedule`. Respons mengutamakan permintaan yang masih menunggu, lalu keputusan terakhir jika ada. `stale` menandai permintaan yang kehilangan prasyarat dan tetap menunggu keputusan Aslab.
+
+Aslab dapat menonaktifkan laboratorium yang tertaut ke sesi. Pembukaan sesi, operasi QR, dan check-in memerlukan lab aktif dengan geofence valid. Asprak menutup sesi secara manual. Waktu selesai terjadwal tidak menutup sesi, dan keterlambatan dihitung dari waktu mulai terjadwal dengan masa toleransi sesi.
+
+Saat Aslab menghapus lab yang memenuhi syarat, API juga menghapus permintaan jadwal yang masih menunggu dan mengusulkan lab itu. Permintaan yang sudah diputuskan tetap tersimpan. Penghapusan ditolak jika kelas, sesi, denda, atau transaksi pembayaran masih merujuk ke lab.
 
 ### Pembayaran denda
 
@@ -181,7 +188,7 @@ Panggil fungsi ini setelah asisten masuk dan membuka sesi. Tampilkan QR dari `qr
 ```ts
 import type { User } from "firebase/auth";
 
-type ResponsQr = { sessionId: string; qrPayload: string; expiresAt: string };
+type ResponsQr = { sessionId: string; qrPayload: string; expiresAt: string; validForMs: number };
 
 async function terbitkanQr(
   baseUrl: string,

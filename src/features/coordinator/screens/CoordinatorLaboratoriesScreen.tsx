@@ -218,7 +218,7 @@ export default function CoordinatorLaboratoriesScreen() {
         title="Hapus Laboratorium"
         message={
           confirmDeleteLab
-            ? `Apakah Anda yakin ingin menghapus "${confirmDeleteLab.name}"? Jika masih ada kelas/riwayat terkait, disarankan cukup menonaktifkan ruang lab melalui switch.`
+            ? `Hapus "${confirmDeleteLab.name}" secara permanen? Permintaan perubahan jadwal yang masih menunggu dan mengusulkan lab ini juga akan dihapus. Jika lab masih digunakan oleh kelas, sesi, atau riwayat pembayaran, nonaktifkan lab melalui sakelar.`
             : ''
         }
         confirmLabel={deleting ? 'Menghapus…' : 'Hapus'}

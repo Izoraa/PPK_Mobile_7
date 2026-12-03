@@ -86,7 +86,7 @@ function readErrorCode(body: unknown): unknown {
 
 function qrRequestError(status: number, body: unknown): Extract<Result<never>, { ok: false }> {
   const code = readErrorCode(body);
-  if (code === "SESSION_CLOSED" || code === "SESSION_ARCHIVED" || code === "CLASS_ARCHIVED") {
+  if (code === "SESSION_CLOSED" || code === "SESSION_ARCHIVED" || code === "CLASS_ARCHIVED" || code === "LAB_UNAVAILABLE") {
     return { ok: false, error: { code, retryable: false } };
   }
 
@@ -173,18 +173,16 @@ async function getSessionAttendanceQr(
     return { ok: false, error: { code: "SERVICE_UNAVAILABLE", retryable: true } };
   }
 
+  // Older issue responses can use a trusted HTTP Date header during rollout.
   const responseTimeMs = Date.parse(response.headers.get("Date") ?? "");
-  const serverWindow = "validForMs" in body ? body.validForMs : undefined;
-  if (path === "qr/active" && (typeof serverWindow !== "number" || !Number.isFinite(serverWindow))) {
+  const serverWindow = "validForMs" in body ? body.validForMs
+    : path === "qr/issue" ? Math.max(0, expiresAtMs - responseTimeMs - HTTP_DATE_PRECISION_MS)
+    : undefined;
+  if (typeof serverWindow !== "number" || !Number.isFinite(serverWindow) || serverWindow < 0) {
     return { ok: false, error: { code: "SERVICE_UNAVAILABLE", retryable: true } };
   }
-  const displayWindowMs = typeof serverWindow === "number" && Number.isFinite(serverWindow)
-    ? Math.min(QR_VALIDITY_MS, serverWindow)
-    : Number.isFinite(responseTimeMs)
-      ? Math.min(QR_VALIDITY_MS, expiresAtMs - responseTimeMs - HTTP_DATE_PRECISION_MS)
-      : QR_VALIDITY_MS;
   // Start at the request to account for transit and avoid using the device wall clock.
-  const displayUntil = requestedAt + displayWindowMs;
+  const displayUntil = requestedAt + Math.min(QR_VALIDITY_MS, serverWindow);
   return { ok: true, data: { sessionId, qrPayload, expiresAt, displayUntil } };
 }
 

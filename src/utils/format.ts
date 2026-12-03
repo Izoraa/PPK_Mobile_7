@@ -32,10 +32,11 @@ export const formatDate = (yyyyMmDd: string) =>
     year: 'numeric',
   }) ?? 'Tanggal tidak tersedia';
 
-export function formatSessionDateTime(value: unknown): string {
+export function formatSessionDateTime(value: unknown, includeYear = false): string {
   const date = timestampToDate(value);
   return date?.toLocaleString('id-ID', {
     timeZone: APP_TIME_ZONE,
+    year: includeYear ? 'numeric' : undefined,
     weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   }) ?? 'Jadwal belum tersedia';
 }

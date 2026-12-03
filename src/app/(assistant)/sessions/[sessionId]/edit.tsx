@@ -25,9 +25,11 @@ import { ConfirmModal } from "@/components/common/ConfirmModal";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import {
   archiveSession,
+  getSessionScheduleRequestStatus,
   toSessionDoc,
   updateSession,
   type SessionDoc,
+  type SessionScheduleRequestStatus,
 } from "@/features/practicum";
 import { SessionDateField } from "@/features/practicum/components/SessionDateField";
 import { SessionTimeField } from "@/features/practicum/components/SessionTimeField";
@@ -67,6 +69,9 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
   const [loading, setLoading] = useState(!accessError);
   const [saving, setSaving] = useState(false);
   const [requestSubmitted, setRequestSubmitted] = useState(false);
+  const [scheduleRequest, setScheduleRequest] = useState<SessionScheduleRequestStatus | null>(null);
+  const [requestStatusError, setRequestStatusError] = useState<string | null>(null);
+  const [refreshAttempt, setRefreshAttempt] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [unconfirmedSessionId, setUnconfirmedSessionId] = useState<string | null>(null);
@@ -85,9 +90,8 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
     setStartTimeStr("");
     setEndTimeStr("");
     setErrorMsg(null);
-    setRequestSubmitted(false);
+    setRequestStatusError(null);
     setAccessDenied(false);
-    setUnconfirmedSessionId(null);
 
     if (!sessionId || typeof sessionId !== "string") {
       setErrorMsg("Parameter sesi tidak valid.");
@@ -107,6 +111,8 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
 
     const fetchSession = async () => {
       try {
+        const statusResult = await getSessionScheduleRequestStatus(sessionId);
+        if (!active) return;
         const db = getFirebaseFirestore();
         const snap = await getDocFromServer(doc(db, "sessions", sessionId));
         if (!active) return;
@@ -114,6 +120,14 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
         if (!snap.exists()) {
           setErrorMsg("Sesi tidak ditemukan.");
           return;
+        }
+
+        if (statusResult.ok) {
+          setScheduleRequest(statusResult.data);
+          setRequestSubmitted(false);
+          setUnconfirmedSessionId(null);
+        } else {
+          setRequestStatusError(statusResult.error.message);
         }
 
         const sess = toSessionDoc(snap.id, snap.data());
@@ -176,7 +190,9 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
     return () => {
       active = false;
     };
-  }, [accessError, sessionId]);
+  }, [accessError, currentUser?.role, refreshAttempt, sessionId]);
+
+  const awaitingDecision = requestSubmitted || scheduleRequest?.status === "pending";
 
   const handleSave = async () => {
     if (
@@ -185,7 +201,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
       currentUser?.role !== "assistant" ||
       accessDenied ||
       session.id !== sessionId ||
-      requiresRefresh
+      requiresRefresh || awaitingDecision || saving
     ) {
       setErrorMsg("Aksi dihentikan karena kepemilikan sesi belum terverifikasi.");
       return;
@@ -269,6 +285,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
 
     if (res.ok) {
       setRequestSubmitted(true);
+      setScheduleRequest(null);
     } else {
       if (res.error.code === "SESSION_STATE_UNCONFIRMED") {
         setUnconfirmedSessionId(sessionId);
@@ -353,6 +370,12 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
   }
 
   const isLocked = session.isArchived || session.status !== "not_open";
+  const requestNotice = scheduleRequest?.stale
+    ? "Permintaan masih tercatat sebagai menunggu, tetapi jadwal atau penugasannya sudah berubah atau tidak lagi memenuhi syarat. Hubungi Aslab untuk meninjau permintaan ini."
+    : awaitingDecision ? "Permintaan perubahan jadwal menunggu keputusan Aslab."
+    : scheduleRequest?.status === "approved" ? "Permintaan perubahan jadwal terakhir disetujui."
+    : scheduleRequest?.status === "rejected" ? "Permintaan perubahan jadwal terakhir ditolak."
+    : null;
 
   return (
     <SafeAreaView
@@ -395,11 +418,19 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
             </View>
           ) : null}
 
-          {requestSubmitted ? (
-            <View style={styles.requestNotice}>
-              <Text style={styles.requestNoticeText}>Permintaan perubahan jadwal sudah dikirim. Jadwal dan ruang belum berubah sampai disetujui coordinator.</Text>
+          {requestNotice ? (
+            <View style={scheduleRequest?.stale ? styles.lockedBox : styles.requestNotice}>
+              <Text style={scheduleRequest?.stale ? styles.lockedText : styles.requestNoticeText}>{requestNotice}</Text>
             </View>
           ) : null}
+          {requestStatusError || requiresRefresh ? (
+            <Text style={styles.lockedText} accessibilityRole="alert">
+              {requestStatusError ?? "Pengiriman belum dapat dipastikan. Muat ulang status permintaan sebelum mengirim ulang."}
+            </Text>
+          ) : null}
+          <TouchableOpacity accessibilityRole="button" onPress={() => setRefreshAttempt((value) => value + 1)} disabled={saving}>
+            <Text style={styles.backText}>Muat ulang status permintaan</Text>
+          </TouchableOpacity>
 
           <View style={styles.formGroup}>
             <Text style={styles.label}>Judul / Pertemuan</Text>
@@ -418,7 +449,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
               label="Ruang laboratorium"
               selectedValue={labOptions.some((lab) => lab.id === labId) ? labId : ""}
               onValueChange={(value) => setLabId(String(value))}
-              enabled={!isLocked && !requestSubmitted}
+              enabled={!isLocked && !awaitingDecision && !saving}
             >
               <Dropdown.Item label="Pilih laboratorium" value="" />
               {labOptions.map((lab) => (
@@ -429,7 +460,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
 
           <View style={styles.formGroup}>
             <Text style={styles.label}>Tanggal (WIB)</Text>
-            <SessionDateField value={dateStr} onChange={setDateStr} disabled={isLocked || saving || requestSubmitted} />
+            <SessionDateField value={dateStr} onChange={setDateStr} disabled={isLocked || saving || awaitingDecision} />
           </View>
 
           <View style={styles.row}>
@@ -439,7 +470,7 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
                 label="Jam Mulai"
                 value={startTimeStr}
                 onChange={setStartTimeStr}
-                disabled={isLocked || requestSubmitted}
+                disabled={isLocked || awaitingDecision || saving}
               />
             </View>
 
@@ -449,12 +480,12 @@ function SessionEditor({ sessionId }: { sessionId: string }) {
                 label="Jam Selesai"
                 value={endTimeStr}
                 onChange={setEndTimeStr}
-                disabled={isLocked || requestSubmitted}
+                disabled={isLocked || awaitingDecision || saving}
               />
             </View>
           </View>
 
-          {!isLocked && !requestSubmitted ? (
+          {!isLocked && !awaitingDecision ? (
             <TouchableOpacity
               style={[styles.saveButton, (saving || requiresRefresh) && styles.disabledButton]}
               onPress={handleSave}

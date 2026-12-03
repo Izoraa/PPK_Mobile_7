@@ -479,7 +479,7 @@ async function requestSessionMutation(
       ok: false,
       error: {
         code: 'SESSION_STATE_UNCONFIRMED',
-        message: 'Permintaan perubahan belum dapat dipastikan. Periksa status permintaan kepada koordinator sebelum mengirim ulang.',
+        message: 'Pengiriman belum dapat dipastikan. Muat ulang status permintaan sebelum mengirim ulang.',
         retryable: false,
       },
     };
