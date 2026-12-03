@@ -2,7 +2,9 @@ import { ActivityIndicator, Text, View } from 'react-native';
 
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { HomeListHeading } from '@/features/home-lists/HomeListHeading';
+import { noSearchResults } from '@/features/home-lists/HomeListSearch';
 import { HOME_LIST_LIMIT } from '@/features/home-lists/priority';
+import { matchesSearch } from '@/features/home-lists/search';
 import { spacing, typography } from '@/theme';
 import { createThemedStyles, panelStyle, usePalette } from '@/theme/styles';
 import { timestampToDate } from '@/utils/format';
@@ -19,7 +21,10 @@ export interface FinanceSummaryCardProps {
   period?: string;
   fullList?: boolean;
   transactionFineId?: string;
+  searchTerms?: readonly string[];
 }
+
+const NO_SEARCH_TERMS: readonly string[] = [];
 
 const fineStatusLabels: Record<string, string> = {
   unpaid: 'Belum dibayar',
@@ -62,15 +67,24 @@ export function getVisibleFinanceFines(fines: DashboardFine[], visibleCount: num
   return fines.slice(0, Math.max(0, visibleCount));
 }
 
-function FineDetail({ fine, transactions, fullTransactions, period }: {
+function FineDetail({ fine, transactions, fullTransactions, period, searchTerms = NO_SEARCH_TERMS }: {
   fine: DashboardFine;
   transactions: DashboardPaymentTransaction[];
   fullTransactions?: boolean;
   period?: string;
+  searchTerms?: readonly string[];
 }) {
   const styles = useStyles();
   const linkedTransactions = getLinkedPaymentTransactions(fine, transactions);
-  const visibleTransactions = fullTransactions ? linkedTransactions : linkedTransactions.slice(0, HOME_LIST_LIMIT);
+  const visibleTransactions = fullTransactions
+    ? linkedTransactions.filter((transaction) => matchesSearch(
+      searchTerms,
+      transaction.orderId,
+      paymentStatusLabels[transaction.status] || transaction.status,
+      transaction.sessionTitle,
+      formatAmount(transaction.amount),
+    ))
+    : linkedTransactions.slice(0, HOME_LIST_LIMIT);
   return (
     <View style={styles.detailRow}>
       <View style={styles.detailText}>
@@ -80,10 +94,13 @@ function FineDetail({ fine, transactions, fullTransactions, period }: {
         {!fullTransactions && linkedTransactions.length > HOME_LIST_LIMIT ? (
           <HomeListHeading title="Transaksi Pembayaran" section="transactions" count={linkedTransactions.length} period={period} id={fine.id} compact />
         ) : null}
-        {linkedTransactions.length === 0 ? (
-          <Text style={styles.transactionText}>Transaksi belum tersedia atau tidak dapat dihubungkan.</Text>
+        {visibleTransactions.length === 0 ? (
+          <Text style={styles.transactionText}>
+            {searchTerms.length ? noSearchResults : 'Transaksi belum tersedia atau tidak dapat dihubungkan.'}
+          </Text>
         ) : visibleTransactions.map((transaction) => (
           <Text key={transaction.orderId} style={styles.transactionText}>
+            {fullTransactions ? `${transaction.orderId} · ` : ''}
             {paymentStatusLabels[transaction.status] || transaction.status} · {formatAmount(transaction.amount)}
           </Text>
         ))}
@@ -101,6 +118,7 @@ export function FinanceSummaryCard({
   period,
   fullList,
   transactionFineId,
+  searchTerms = NO_SEARCH_TERMS,
 }: FinanceSummaryCardProps) {
   const styles = useStyles();
   const colors = usePalette();
@@ -110,6 +128,11 @@ export function FinanceSummaryCard({
   const pendingFines = fines.filter((fine) => fine.status === 'pending');
   const failedFines = fines.filter((fine) => fine.status === 'failed');
   const paidTotal = paidFines.reduce((total, fine) => total + fine.amount, 0);
+  const visibleFines = fullList
+    ? fines.filter((fine) => matchesSearch(
+      searchTerms, fine.studentName, fine.sessionTitle, fine.labName, fineStatusLabels[fine.status] || fine.status,
+    ))
+    : getVisibleFinanceFines(fines, HOME_LIST_LIMIT);
 
   return (
     <View style={styles.container}>
@@ -128,7 +151,7 @@ export function FinanceSummaryCard({
         <Text style={styles.message}>Belum ada denda atau transaksi pada periode ini.</Text>
       ) : transactionFineId ? (
         transactionFine
-          ? <FineDetail fine={transactionFine} transactions={paymentTransactions} fullTransactions />
+          ? <FineDetail fine={transactionFine} transactions={paymentTransactions} fullTransactions searchTerms={searchTerms} />
           : <Text style={styles.message}>Data transaksi tidak tersedia pada periode ini.</Text>
       ) : (
         <>
@@ -151,7 +174,10 @@ export function FinanceSummaryCard({
               </View>
             ))}
           </View>
-          {(fullList ? fines : getVisibleFinanceFines(fines, HOME_LIST_LIMIT)).map((fine) => (
+          {fullList && searchTerms.length > 0 && visibleFines.length === 0
+            ? <Text style={styles.message}>{noSearchResults}</Text>
+            : null}
+          {visibleFines.map((fine) => (
             <FineDetail key={fine.id} fine={fine} transactions={paymentTransactions} period={period} />
           ))}
         </>

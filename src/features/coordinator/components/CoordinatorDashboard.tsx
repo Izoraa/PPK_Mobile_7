@@ -5,7 +5,9 @@ import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react
 import { TabBarDivider } from '@/components/TabBarDivider';
 import { ActionButton } from '@/components/common/ActionButton';
 import { HomeListHeading } from '@/features/home-lists/HomeListHeading';
+import { HomeListSearch, noSearchResults } from '@/features/home-lists/HomeListSearch';
 import { HOME_LIST_LIMIT, newestFirst } from '@/features/home-lists/priority';
+import { getSearchTerms, matchesSearch } from '@/features/home-lists/search';
 import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
 import { approveAssistant, subscribeAssistants } from '@/features/coordinator/coordinatorService';
 import type { AssistantUser } from '@/features/coordinator/types';
@@ -22,6 +24,7 @@ export default function CoordinatorDashboard({ fullApplicants = false }: { fullA
   const [loading, setLoading] = useState(true);
   const [listenerError, setListenerError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -58,6 +61,13 @@ export default function CoordinatorDashboard({ fullApplicants = false }: { fullA
   const pendingAssistants = useMemo(
     () => assistants.filter((assistant) => assistant.isPending).sort(newestFirst),
     [assistants],
+  );
+  const searchTerms = useMemo(() => getSearchTerms(search), [search]);
+  const matchingApplicants = useMemo(
+    () => fullApplicants && searchTerms.length
+      ? pendingAssistants.filter((item) => matchesSearch(searchTerms, item.name, item.email, item.studentNumber))
+      : pendingAssistants,
+    [fullApplicants, pendingAssistants, searchTerms],
   );
 
   const handleQuickApprove = async (id: string) => {
@@ -99,18 +109,22 @@ export default function CoordinatorDashboard({ fullApplicants = false }: { fullA
           }} />
           <Text accessibilityRole="header" style={[styles.title, styles.headerLeft]}>Permohonan Akun Asisten</Text>
         </View>
+        <HomeListSearch label="Cari nama, email, atau NIM Asprak" value={search} onChangeText={setSearch} />
         {loading ? (
           <View style={styles.centerContainer}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
         ) : (
           <FlatList
-            data={pendingAssistants}
+            data={matchingApplicants}
             keyExtractor={(item) => item.id}
             renderItem={({ item }) => renderApplicant(item)}
             contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
             ListHeaderComponent={retryNotice ?? undefined}
-            ListEmptyComponent={!listenerError ? <Text style={styles.loadingText}>Belum ada permohonan akun asisten.</Text> : undefined}
+            ListEmptyComponent={!listenerError ? (
+              <Text style={styles.loadingText}>{searchTerms.length ? noSearchResults : 'Belum ada permohonan akun asisten.'}</Text>
+            ) : undefined}
           />
         )}
       </View>

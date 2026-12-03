@@ -22,6 +22,7 @@ export interface DashboardClass {
   name: string;
   course: string;
   labId: string | null;
+  assistantId?: string;
   isArchived: boolean;
 }
 
@@ -29,6 +30,7 @@ export interface DashboardSession {
   id: string;
   classId: string;
   labId: string | null;
+  assistantId?: string;
   title: string;
   room: string;
   status: 'not_open' | 'open' | 'closed' | string;

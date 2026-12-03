@@ -1,26 +1,38 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/common/ActionButton';
-import DashboardOverview from '@/features/aslab-dashboard/DashboardOverview';
+import DashboardOverview, { type DashboardList } from '@/features/aslab-dashboard/DashboardOverview';
+import type { DashboardPeriod } from '@/features/aslab-dashboard/types';
 import CoordinatorDashboard from '@/features/coordinator/components/CoordinatorDashboard';
 import ScheduleScreen from '@/screens/ScheduleScreen';
 import { useApp } from '@/state/AppContext';
 import { spacing, typography } from '@/theme';
 import { brandHeaderStyle, contentColumn, createThemedStyles } from '@/theme/styles';
 import { homeListTitles } from './HomeListHeading';
+import { HomeListSearch } from './HomeListSearch';
+import { getSearchTerms } from './search';
+
+const searchLabels: Record<DashboardList, string> = {
+  laboratories: 'Cari lab, geotag, atau mata kuliah',
+  'lab-sessions': 'Cari sesi, kelas, mata kuliah, atau Asprak',
+  schedule: 'Cari sesi, kelas, mata kuliah, atau Asprak',
+  history: 'Cari sesi, kelas, mata kuliah, atau Asprak',
+  finance: 'Cari praktikan, sesi, lab, atau status denda',
+  transactions: 'Cari nomor pesanan atau status pembayaran',
+};
 
 export default function HomeListScreen() {
   const { section, period, id } = useLocalSearchParams();
   const { currentUser } = useApp();
   const styles = useStyles();
-  const router = useRouter();
 
   if (!currentUser) return null;
   if (currentUser.role !== 'coordinator') {
     return section === 'classes' || section === 'sessions'
-      ? <ScheduleScreen key={currentUser.id} list={section} />
+      ? <ScheduleScreen key={`${currentUser.id}:${section}`} list={section} />
       : <Redirect href="/" />;
   }
 
@@ -40,6 +52,26 @@ export default function HomeListScreen() {
   if ((section === 'lab-sessions' || section === 'transactions') && !targetId) return <Redirect href="/" />;
 
   return (
+    <CoordinatorListPage
+      key={JSON.stringify([currentUser.id, section, period, targetId])}
+      section={section}
+      period={period === 'week' || period === 'month' ? period : 'day'}
+      targetId={targetId}
+    />
+  );
+}
+
+function CoordinatorListPage({ section, period, targetId }: {
+  section: DashboardList;
+  period: DashboardPeriod;
+  targetId?: string;
+}) {
+  const styles = useStyles();
+  const router = useRouter();
+  const [search, setSearch] = useState('');
+  const searchTerms = useMemo(() => getSearchTerms(search), [search]);
+
+  return (
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
         <ActionButton label="Kembali" variant="secondary" onPress={() => {
@@ -48,13 +80,14 @@ export default function HomeListScreen() {
         }} />
         <Text accessibilityRole="header" style={styles.title}>{homeListTitles[section]}</Text>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <HomeListSearch value={search} onChangeText={setSearch} label={searchLabels[section]} />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <DashboardOverview
-          key={JSON.stringify([currentUser.id, section, period, targetId])}
           embedded
           list={section}
-          initialPeriod={period === 'week' || period === 'month' ? period : 'day'}
+          initialPeriod={period}
           targetId={targetId}
+          searchTerms={searchTerms}
         />
       </ScrollView>
     </SafeAreaView>

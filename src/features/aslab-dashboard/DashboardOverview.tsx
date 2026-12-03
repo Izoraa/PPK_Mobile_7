@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 import { HomeListHeading, type HomeListSection } from '@/features/home-lists/HomeListHeading';
+import { noSearchResults, searchEmptyMessage } from '@/features/home-lists/HomeListSearch';
 import { HOME_LIST_LIMIT, isUpcomingSession, orderBySessionActivity, orderSessions } from '@/features/home-lists/priority';
+import { matchesSearch } from '@/features/home-lists/search';
 import { EmptyState } from '@/components/common/EmptyState';
 import { useSessionParticipationSummaries } from '@/features/attendance/subscriptions';
 import { radius, spacing, typography, dimensions } from '@/theme';
 import { createThemedStyles, usePalette, panelStyle } from '@/theme/styles';
+import { useDashboardAssistantNames } from './assistantNames';
 import { useAslabDashboard, useAslabFinance } from './hooks';
 import {
   getNextHistoryVisibleCount,
@@ -29,6 +32,7 @@ const PERIODS: { value: DashboardPeriod; label: string }[] = [
   { value: 'week', label: 'Minggu Ini' },
   { value: 'month', label: 'Bulan Ini' },
 ];
+const NO_SEARCH_TERMS: readonly string[] = [];
 
 function formatSchedule(value: unknown) {
   const date = timestampToDate(value);
@@ -101,11 +105,13 @@ export default function DashboardOverview({
   list,
   initialPeriod = 'day',
   targetId,
+  searchTerms = NO_SEARCH_TERMS,
 }: {
   embedded?: boolean;
   list?: DashboardList;
   initialPeriod?: DashboardPeriod;
   targetId?: string;
+  searchTerms?: readonly string[];
 }) {
   const styles = useStyles();
   const colors = usePalette();
@@ -113,7 +119,8 @@ export default function DashboardOverview({
   const [now, setNow] = useState(() => new Date());
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const periodBounds = useMemo(() => getJakartaPeriodBounds(period, now), [period, now]);
-  const { snapshot, retry } = useAslabDashboard();
+  const isSessionList = list === 'schedule' || list === 'history' || list === 'lab-sessions';
+  const { snapshot, retry } = useAslabDashboard(isSessionList);
   const { snapshot: financeSnapshot, retry: retryFinance } = useAslabFinance(periodBounds, !list || list === 'finance' || list === 'transactions');
 
   useEffect(() => {
@@ -146,26 +153,10 @@ export default function DashboardOverview({
     [snapshot.laboratories, orderedSessions, classById, now],
   );
   const currentOpenSessions = countCurrentOpenSessions(snapshot.sessions);
-  const filteredSessions = getPeriodSessions(orderedSessions, periodBounds);
+  const periodSessions = useMemo(() => getPeriodSessions(orderedSessions, periodBounds), [orderedSessions, periodBounds]);
   const closedSessions = useMemo(
     () => orderedSessions.filter((session) => session.status === 'closed' && inPeriod(session.startsAt, periodBounds)),
     [orderedSessions, periodBounds],
-  );
-  const visibleClosedSessions = useMemo(
-    () => getVisibleHistoryItems(closedSessions, list === 'history' ? visibleHistoryCount : HOME_LIST_LIMIT),
-    [closedSessions, list, visibleHistoryCount],
-  );
-
-  const labsReady = snapshot.sourceStatus.laboratories === 'ready';
-  const membershipsReady = snapshot.sourceStatus.memberships === 'ready';
-  const sessionsReady = snapshot.sourceStatus.sessions === 'ready';
-  const closedSessionIds = useMemo(
-    () => visibleClosedSessions.map((session) => session.id),
-    [visibleClosedSessions],
-  );
-  const participationState = useSessionParticipationSummaries(
-    closedSessionIds,
-    (!list || list === 'history') && sessionsReady && closedSessionIds.length > 0,
   );
   const filteredFines = useMemo(() => filterFinanceRecordsByPeriod(financeSnapshot.fines, periodBounds), [financeSnapshot.fines, periodBounds]);
   const filteredPaymentTransactions = useMemo(() => filterFinanceRecordsByPeriod(financeSnapshot.paymentTransactions, periodBounds), [financeSnapshot.paymentTransactions, periodBounds]);
@@ -197,7 +188,8 @@ export default function DashboardOverview({
     const groups = new Map<string, DashboardSession[]>();
     for (const session of orderedSessions) {
       if (session.status !== 'open' && !isUpcomingSession(session, now.getTime())) continue;
-      const labId = session.labId || classById.get(session.classId)?.labId;
+      const item = classById.get(session.classId);
+      const labId = session.labId || (!item?.isArchived ? item?.labId : null);
       if (!labId) continue;
       const items = groups.get(labId) ?? [];
       items.push(session);
@@ -205,6 +197,60 @@ export default function DashboardOverview({
     }
     return groups;
   }, [classById, now, orderedSessions]);
+  const getAssistantId = useCallback((session: DashboardSession) => (
+    session.assistantId || classById.get(session.classId)?.assistantId || ''
+  ), [classById]);
+  const assistantIds = useMemo(() => {
+    if (list === 'schedule') return periodSessions.map(getAssistantId);
+    if (list === 'history') return closedSessions.map(getAssistantId);
+    if (list === 'lab-sessions' && targetId) return (scheduledByLab.get(targetId) ?? []).map(getAssistantId);
+    return [];
+  }, [closedSessions, getAssistantId, list, periodSessions, scheduledByLab, targetId]);
+  const assistantNames = useDashboardAssistantNames(assistantIds);
+  const isSearching = searchTerms.length > 0;
+  const sessionSearchPending = isSessionList && isSearching && (
+    assistantNames.loading || snapshot.sourceStatus.classes === 'loading'
+  );
+  const sessionFields = useCallback((session: DashboardSession) => {
+    const item = classById.get(session.classId);
+    return [item?.name, item?.course, assistantNames.names.get(getAssistantId(session))] as const;
+  }, [assistantNames.names, classById, getAssistantId]);
+  const matchesSession = useCallback((session: DashboardSession) => (
+    matchesSearch(searchTerms, session.title, session.room, ...sessionFields(session))
+  ), [searchTerms, sessionFields]);
+  const matchingSchedule = useMemo(
+    () => list === 'schedule' && isSearching ? periodSessions.filter(matchesSession) : periodSessions,
+    [isSearching, list, matchesSession, periodSessions],
+  );
+  const matchingHistory = useMemo(
+    () => list === 'history' && isSearching ? closedSessions.filter(matchesSession) : closedSessions,
+    [closedSessions, isSearching, list, matchesSession],
+  );
+  const visibleClosedSessions = useMemo(
+    () => getVisibleHistoryItems(matchingHistory, list === 'history' ? visibleHistoryCount : HOME_LIST_LIMIT),
+    [matchingHistory, list, visibleHistoryCount],
+  );
+  const matchingLabs = useMemo(
+    () => list === 'laboratories' && isSearching
+      ? activeLabs.filter((lab) => matchesSearch(searchTerms, lab.name, lab.description, lab.geotagId, coursesByLabId.get(lab.id)))
+      : activeLabs,
+    [activeLabs, coursesByLabId, isSearching, list, searchTerms],
+  );
+  const labsReady = snapshot.sourceStatus.laboratories === 'ready';
+  const membershipsReady = snapshot.sourceStatus.memberships === 'ready';
+  const sessionsReady = snapshot.sourceStatus.sessions === 'ready';
+  const closedSessionIds = useMemo(
+    () => visibleClosedSessions.map((session) => session.id),
+    [visibleClosedSessions],
+  );
+  const participationState = useSessionParticipationSummaries(
+    closedSessionIds,
+    (!list || list === 'history') && sessionsReady && closedSessionIds.length > 0,
+  );
+  const renderSessionContext = (session: DashboardSession) => {
+    const context = sessionFields(session).filter(Boolean).join(' · ');
+    return context ? <Text style={styles.courseText}>{context}</Text> : null;
+  };
   const activeStudents = countActiveStudents(snapshot.memberships);
   const sourceErrors = Object.entries(snapshot.sourceErrors);
   const loading = Object.values(snapshot.sourceStatus).some((status) => status === 'loading');
@@ -243,12 +289,27 @@ export default function DashboardOverview({
 
       {loading ? <View style={styles.loadingRow}><ActivityIndicator size="small" color={colors.primary} /><Text style={styles.muted}>Menyinkronkan data dashboard...</Text></View> : null}
       {sourceErrors.map(([source, message]) => <SourceNotice key={source} source={source} message={message ?? 'Data tidak dapat dimuat.'} onRetry={retry} />)}
+      {sessionSearchPending ? (
+        <View style={styles.loadingRow}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text accessibilityLiveRegion="polite" style={styles.muted}>Memuat nama kelas dan Asprak…</Text>
+        </View>
+      ) : null}
+      {assistantNames.error ? (
+        <View style={styles.notice}>
+          <Text style={styles.noticeTitle}>Nama Asprak belum dapat dimuat</Text>
+          <Text style={styles.noticeText}>{assistantNames.error}</Text>
+          <Pressable accessibilityRole="button" onPress={assistantNames.retry}>
+            <Text style={styles.retryText}>Coba lagi</Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {!list ? <View style={styles.kpiGrid}>
         <KpiCard value={labsReady ? activeLabs.length : '—'} label="Laboratorium aktif" hint={labsReady ? 'Data Firestore' : 'Belum tersedia'} />
         <KpiCard value={membershipsReady ? activeStudents : '—'} label="Praktikan aktif" hint={membershipsReady ? 'Keanggotaan aktif' : 'Menunggu akses data'} />
         <KpiCard value={sessionsReady ? currentOpenSessions : '—'} label="Sesi berlangsung" hint={sessionsReady ? 'Status open saat ini' : 'Menunggu akses data'} tone="success" />
-        <KpiCard value={sessionsReady ? filteredSessions.length : '—'} label="Jadwal periode" hint={sessionsReady ? `${PERIODS.find((item) => item.value === period)?.label}` : 'Menunggu akses data'} />
+        <KpiCard value={sessionsReady ? periodSessions.length : '—'} label="Jadwal periode" hint={sessionsReady ? `${PERIODS.find((item) => item.value === period)?.label}` : 'Menunggu akses data'} />
       </View> : null}
 
       {(!list || list === 'laboratories' || list === 'lab-sessions') ? (
@@ -256,15 +317,19 @@ export default function DashboardOverview({
           {!list && <HomeListHeading title="Status setiap laboratorium" section="laboratories" count={labsReady ? activeLabs.length : 0} />}
           {!labsReady ? null : activeLabs.length === 0 ? (
             <EmptyState title="Belum ada laboratorium aktif" message="Laboratorium aktif dari Firestore akan muncul di sini." />
+          ) : list === 'laboratories' && matchingLabs.length === 0 ? (
+            <EmptyState title={noSearchResults} message={searchEmptyMessage} />
           ) : list === 'lab-sessions' && !activeLabs.some((lab) => lab.id === targetId) ? (
             <EmptyState title="Laboratorium tidak tersedia" />
           ) : (list === 'lab-sessions'
             ? activeLabs.filter((lab) => lab.id === targetId)
-            : list ? activeLabs : activeLabs.slice(0, HOME_LIST_LIMIT)
+            : list ? matchingLabs : activeLabs.slice(0, HOME_LIST_LIMIT)
           ).map((lab) => {
             const monitorSessions = scheduledByLab.get(lab.id) ?? [];
             const laboratoryStatus = monitorSessions[0]?.status === 'open' ? 'live' : monitorSessions.length ? 'scheduled' : 'idle';
-            const visibleSessions = list === 'lab-sessions' ? monitorSessions : monitorSessions.slice(0, HOME_LIST_LIMIT);
+            const visibleSessions = list === 'lab-sessions'
+              ? monitorSessions.filter(matchesSession)
+              : monitorSessions.slice(0, HOME_LIST_LIMIT);
             return (
               <View key={lab.id} style={styles.labCard}>
                 <View style={styles.labHeader}>
@@ -281,9 +346,12 @@ export default function DashboardOverview({
                       <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
                       <Text style={styles.sessionStatus}>{statusText(session)}</Text>
                     </View>
+                    {list === 'lab-sessions' ? renderSessionContext(session) : null}
                     <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)}</Text>
                   </View>
-                )) : <Text style={styles.muted}>Belum ada sesi open atau jadwal mendatang.</Text>}
+                )) : list === 'lab-sessions' && isSearching ? (
+                  !sessionSearchPending && sessionsReady ? <Text style={styles.muted}>{noSearchResults}</Text> : null
+                ) : <Text style={styles.muted}>Belum ada sesi open atau jadwal mendatang.</Text>}
               </View>
             );
           })}
@@ -292,12 +360,27 @@ export default function DashboardOverview({
 
       {(!list || list === 'schedule') ? (
         <>
-          {!list && <HomeListHeading title="Jadwal berjalan dan mendatang" section="schedule" count={sessionsReady ? filteredSessions.length : 0} period={period} />}
-          {!sessionsReady ? null : filteredSessions.length === 0 ? (
-            <EmptyState title="Tidak ada jadwal pada periode ini" message="Pilih periode lain atau tunggu jadwal baru tersinkronisasi." />
-          ) : (list ? filteredSessions : filteredSessions.slice(0, HOME_LIST_LIMIT)).map((session) => (
+          {!list && <HomeListHeading title="Jadwal berjalan dan mendatang" section="schedule" count={sessionsReady ? periodSessions.length : 0} period={period} />}
+          {!sessionsReady ? null : matchingSchedule.length === 0 ? (
+            sessionSearchPending ? null : (
+              <EmptyState
+                title={isSearching ? noSearchResults : 'Tidak ada jadwal pada periode ini'}
+                message={isSearching ? searchEmptyMessage : 'Pilih periode lain atau tunggu jadwal baru tersinkronisasi.'}
+              />
+            )
+          ) : (list ? matchingSchedule : periodSessions.slice(0, HOME_LIST_LIMIT)).map((session) => (
             <View key={session.id} style={styles.scheduleCard}>
-              <View style={styles.sessionHeader}><View style={styles.flex}><Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text><Text style={styles.courseText}>{classById.get(session.classId)?.course || 'Mata kuliah belum tersedia'}</Text></View><View style={[styles.sessionPill, session.status === 'open' ? styles.openPill : styles.upcomingPill]}><Text style={styles.sessionPillText}>{sessionPillText(session.status)}</Text></View></View>
+              <View style={styles.sessionHeader}>
+                <View style={styles.flex}>
+                  <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
+                  {list === 'schedule'
+                    ? renderSessionContext(session)
+                    : <Text style={styles.courseText}>{classById.get(session.classId)?.course || 'Mata kuliah belum tersedia'}</Text>}
+                </View>
+                <View style={[styles.sessionPill, session.status === 'open' ? styles.openPill : styles.upcomingPill]}>
+                  <Text style={styles.sessionPillText}>{sessionPillText(session.status)}</Text>
+                </View>
+              </View>
               <Text style={styles.sessionMeta}>{session.room || 'Ruang belum tersedia'} · {formatSchedule(session.startsAt)} - {formatSchedule(session.endsAt)}</Text>
             </View>
           ))}
@@ -307,8 +390,13 @@ export default function DashboardOverview({
       {(!list || list === 'history') ? (
         <>
           {!list && <HomeListHeading title="Riwayat kegiatan laboratorium" section="history" count={sessionsReady ? closedSessions.length : 0} period={period} />}
-          {!sessionsReady ? null : closedSessions.length === 0 ? (
-            <EmptyState title="Belum ada riwayat kegiatan" message="Tidak ada sesi selesai pada periode yang dipilih." />
+          {!sessionsReady ? null : matchingHistory.length === 0 ? (
+            sessionSearchPending ? null : (
+              <EmptyState
+                title={isSearching ? noSearchResults : 'Belum ada riwayat kegiatan'}
+                message={isSearching ? searchEmptyMessage : 'Tidak ada sesi selesai pada periode yang dipilih.'}
+              />
+            )
           ) : visibleClosedSessions.map((session) => {
             const sessionClass = classById.get(session.classId);
             return (
@@ -316,7 +404,9 @@ export default function DashboardOverview({
                 <View style={styles.sessionHeader}>
                   <View style={styles.flex}>
                     <Text style={styles.sessionTitle}>{session.title || 'Sesi praktikum'}</Text>
-                    {sessionClass?.name ? <Text style={styles.courseText}>{sessionClass.name}</Text> : null}
+                    {list === 'history'
+                      ? renderSessionContext(session)
+                      : sessionClass?.name ? <Text style={styles.courseText}>{sessionClass.name}</Text> : null}
                   </View>
                   <View style={styles.closedPill}><Text style={styles.sessionPillText}>Selesai</Text></View>
                 </View>
@@ -338,9 +428,9 @@ export default function DashboardOverview({
               </View>
             );
           })}
-          {list === 'history' && sessionsReady && visibleClosedSessions.length < closedSessions.length ? (
+          {list === 'history' && sessionsReady && visibleClosedSessions.length < matchingHistory.length ? (
             <Pressable
-              onPress={() => setVisibleHistoryCount((current) => getNextHistoryVisibleCount(current, closedSessions.length))}
+              onPress={() => setVisibleHistoryCount((current) => getNextHistoryVisibleCount(current, matchingHistory.length))}
               style={styles.loadMoreButton}
               accessibilityRole="button"
             >
@@ -358,6 +448,7 @@ export default function DashboardOverview({
             period={period}
             fullList={list === 'finance'}
             transactionFineId={list === 'transactions' ? targetId : undefined}
+            searchTerms={list ? searchTerms : undefined}
             fines={filteredFinesWithLaboratoryNames}
             paymentTransactions={filteredPaymentTransactions}
             status={financeStatus}

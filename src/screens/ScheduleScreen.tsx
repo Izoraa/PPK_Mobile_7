@@ -12,7 +12,9 @@ import { AsyncState } from "@/components/common/AsyncState";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { ActionButton } from "@/components/common/ActionButton";
 import { HomeListHeading } from "@/features/home-lists/HomeListHeading";
+import { HomeListSearch, noSearchResults, searchEmptyMessage } from "@/features/home-lists/HomeListSearch";
 import { HOME_LIST_LIMIT, orderBySessionActivity, orderSessions } from "@/features/home-lists/priority";
+import { getSearchTerms, matchesSearch } from "@/features/home-lists/search";
 import { TabBarDivider } from "@/components/TabBarDivider";
 import CoordinatorDashboard from "@/features/coordinator/components/CoordinatorDashboard";
 import MapsScreen from "@/features/geotag/screens/MapsScreen";
@@ -58,6 +60,7 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
   const { currentUser } = useApp();
   const router = useRouter();
   const [now, setNow] = useState(Date.now);
+  const [search, setSearch] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [classes, setClasses] = useState<ClassDoc[]>([]);
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
@@ -152,6 +155,22 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
     () => orderBySessionActivity(classes, orderedSessions, (session) => session.classId, now),
     [classes, orderedSessions, now],
   );
+  const searchTerms = useMemo(() => getSearchTerms(search), [search]);
+  const matchingClasses = useMemo(
+    () => list === "classes" && searchTerms.length
+      ? orderedClasses.filter((item) => matchesSearch(searchTerms, item.name, item.course, item.code))
+      : orderedClasses,
+    [list, orderedClasses, searchTerms],
+  );
+  const matchingSessions = useMemo(
+    () => list === "sessions" && searchTerms.length
+      ? orderedSessions.filter((session) => {
+        const item = classMap.get(session.classId);
+        return matchesSearch(searchTerms, session.title, session.room, item?.name, item?.course, item?.code);
+      })
+      : orderedSessions,
+    [classMap, list, orderedSessions, searchTerms],
+  );
 
   if (!currentUser) return null;
 
@@ -170,7 +189,8 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
     ? status
     : list === "sessions" && !sessionsReady
       ? "loading"
-      : (list === "sessions" ? orderedSessions.length === 0 : classes.length === 0) ? "empty" : "ready";
+      : (list === "sessions" ? matchingSessions.length === 0 : matchingClasses.length === 0) ? "empty" : "ready";
+  const hasSearch = Boolean(list && searchTerms.length);
 
   const renderSummarySessionCard = (session: SessionDoc) => {
     const isOpen = session.status === "open";
@@ -221,6 +241,9 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
         <Text style={styles.sessionSummaryTitle} numberOfLines={1}>
           {session.title || "Sesi Praktikum"}
         </Text>
+        {list === "sessions" && cls?.name && cls.course && cls.course !== cls.name ? (
+          <Text style={styles.sessionSummaryTime}>{cls.course}</Text>
+        ) : null}
 
         <View style={styles.sessionSummaryMetaRow}>
           <Text style={styles.sessionSummaryRoom}>Ruang: {session.room}</Text>
@@ -266,6 +289,13 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
           </Text>}
         </View>
       </View>
+      {list ? (
+        <HomeListSearch
+          label={list === "sessions" ? "Cari sesi, kelas, atau ruang" : "Cari kelas, kode, atau mata kuliah"}
+          value={search}
+          onChangeText={setSearch}
+        />
+      ) : null}
 
       <AsyncState
         status={loadStatus}
@@ -273,21 +303,23 @@ export default function ScheduleScreen({ list }: { list?: "classes" | "sessions"
         fromCache={metadata.fromCache}
         hasPendingWrites={metadata.hasPendingWrites}
         onRetry={retry}
-        emptyTitle={list === "sessions" ? "Belum ada sesi praktikum" : emptyTitle}
-        emptyMessage={list === "sessions" ? "Jadwal praktikum Anda akan muncul di sini." : emptyMessage}
+        emptyTitle={hasSearch ? noSearchResults : list === "sessions" ? "Belum ada sesi praktikum" : emptyTitle}
+        emptyMessage={hasSearch ? searchEmptyMessage : list === "sessions" ? "Jadwal praktikum Anda akan muncul di sini." : emptyMessage}
       >
         {list === "sessions" ? (
           <FlatList
-            data={orderedSessions}
+            data={matchingSessions}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => renderSummarySessionCard(item)}
           />
         ) : (
           <FlatList
-            data={list ? orderedClasses : orderedClasses.slice(0, HOME_LIST_LIMIT)}
+            data={list ? matchingClasses : orderedClasses.slice(0, HOME_LIST_LIMIT)}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
             ItemSeparatorComponent={() => <View style={styles.separator} />}
             ListHeaderComponent={!list ? (
               <>

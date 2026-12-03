@@ -1,6 +1,7 @@
 import {
   Bytes,
   collection,
+  documentId,
   endBefore,
   onSnapshot,
   orderBy,
@@ -84,6 +85,7 @@ function mapClass(id: string, data: DocumentData): DashboardClass {
     name: typeof data.name === 'string' ? data.name : '',
     course: typeof data.course === 'string' ? data.course : '',
     labId: typeof data.labId === 'string' ? data.labId : null,
+    assistantId: typeof data.assistantId === 'string' ? data.assistantId : undefined,
     isArchived: data.isArchived === true,
   };
 }
@@ -93,6 +95,7 @@ function mapSession(id: string, data: DocumentData): DashboardSession {
     id,
     classId: typeof data.classId === 'string' ? data.classId : '',
     labId: typeof data.labId === 'string' ? data.labId : null,
+    assistantId: typeof data.assistantId === 'string' ? data.assistantId : undefined,
     title: typeof data.title === 'string' ? data.title : '',
     room: typeof data.room === 'string' ? data.room : '',
     status: typeof data.status === 'string' ? data.status : 'not_open',
@@ -192,6 +195,7 @@ function listen<T extends { id: string }>(
 export function subscribeAslabDashboard(
   onChange: (snapshot: DashboardSnapshot) => void,
   bounds?: JakartaPeriodBounds,
+  includeArchivedClasses = false,
 ): Unsubscribe {
   const db = getFirebaseFirestore();
   const state: DashboardSnapshot = {
@@ -228,6 +232,7 @@ export function subscribeAslabDashboard(
   };
 
   const sessions = query(collection(db, 'sessions'), where('isArchived', '==', false));
+  const classes = collection(db, 'classes');
   const scheduleQueries = bounds ? [
     ...dateQueries(query(sessions, where('status', '==', 'closed')), 'startsAt', bounds.start, bounds.end),
     ...dateQueries(query(sessions, where('status', '==', 'not_open')), 'startsAt', bounds.start),
@@ -241,7 +246,7 @@ export function subscribeAslabDashboard(
   }
   const targets: Array<[DashboardSource, Query<DocumentData>[], (id: string, data: DocumentData) => { id: string } | null]> = [
     ['laboratories', [query(collection(db, 'laboratories'), orderBy('name', 'asc'))], mapLaboratory],
-    ['classes', [query(collection(db, 'classes'), where('isArchived', '==', false))], mapClass],
+    ['classes', [includeArchivedClasses ? classes : query(classes, where('isArchived', '==', false))], mapClass],
     ['sessions', scheduleQueries, readSchedule],
     ['memberships', [query(collection(db, 'memberships'), where('isActive', '==', true))], mapMembership],
   ];
@@ -273,6 +278,27 @@ function financeSourceError(error: FirestoreError) {
     return { status: 'error' as const, message: 'Sesi autentikasi tidak tersedia.' };
   }
   return { status: 'error' as const, message: 'Rekap keuangan belum dapat dimuat. Periksa koneksi lalu coba lagi.' };
+}
+
+export function subscribeDashboardAssistantNames(
+  ids: readonly string[],
+  onChange: (names: ReadonlyMap<string, string>) => void,
+  onError: (message: string) => void,
+): Unsubscribe {
+  if (!ids.length) return () => {};
+
+  const users = collection(getFirebaseFirestore(), 'users');
+  const targets = [];
+  // Firestore permits up to 30 values in a single "in" filter.
+  for (let offset = 0; offset < ids.length; offset += 30) {
+    targets.push(query(users, where(documentId(), 'in', ids.slice(offset, offset + 30))));
+  }
+
+  return listen(targets, (id, data) => (
+    typeof data.name === 'string' && data.name.trim() ? { id, name: data.name } : null
+  ), (profiles) => {
+    onChange(new Map(profiles.map(({ id, name }) => [id, name])));
+  }, (error) => onError(sourceError(error).message));
 }
 
 export function subscribeAslabFinance(

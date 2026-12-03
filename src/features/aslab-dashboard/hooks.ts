@@ -24,23 +24,24 @@ const INITIAL_FINANCE: DashboardFinanceSnapshot = {
   sourceErrors: {},
 };
 
-export function useAslabDashboard() {
-  const [result, setResult] = useState<{ attempt: number; snapshot: DashboardSnapshot }>();
+export function useAslabDashboard(includeArchivedClasses = false) {
+  const [result, setResult] = useState<{ key: string; snapshot: DashboardSnapshot }>();
   const [attempt, setAttempt] = useState(0);
+  const key = `${attempt}:${includeArchivedClasses}`;
 
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeAslabDashboard((next) => {
-      if (active) setResult({ attempt, snapshot: next });
-    });
+      if (active) setResult({ key, snapshot: next });
+    }, undefined, includeArchivedClasses);
     return () => {
       active = false;
       unsubscribe();
     };
-  }, [attempt]);
+  }, [includeArchivedClasses, key]);
 
   return {
-    snapshot: result?.attempt === attempt ? result.snapshot : INITIAL,
+    snapshot: result?.key === key ? result.snapshot : INITIAL,
     retry: () => setAttempt((value) => value + 1),
   };
 }
