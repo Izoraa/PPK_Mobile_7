@@ -134,16 +134,24 @@ async function requireActiveFirebaseAccount(env: Env, token: string, uid: string
   try {
     response = await fetch(endpoint, {
       headers: { Authorization: `Bearer ${token}` },
-      redirect: 'error',
-      signal: AbortSignal.timeout(5_000),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+  } catch (err) {
+    console.warn('Account verification fetch error', {
+      name: err instanceof Error ? err.name : 'UnknownError',
+      detail: err instanceof Error ? err.message : String(err),
+    });
     throw new ApiError(503, 'Verifikasi akun sedang tidak tersedia.');
   }
   if (response.status === 401 || response.status === 403) throw new ApiError(401, 'Sesi login tidak valid.');
-  if (!response.ok) throw new ApiError(503, 'Verifikasi akun sedang tidak tersedia.');
+  if (!response.ok) {
+    console.warn('Account verification non-OK status', { status: response.status });
+    throw new ApiError(503, 'Verifikasi akun sedang tidak tersedia.');
+  }
   const body = asObject(await response.json().catch(() => null));
   if (body?.ok !== true || asObject(body.data)?.uid !== uid) {
+    console.warn('Account verification unexpected body', { ok: body?.ok });
     throw new ApiError(503, 'Verifikasi akun sedang tidak tersedia.');
   }
 }
@@ -283,7 +291,7 @@ function readAiProvider(env: Env) {
 async function classify({ endpoint, apiKey, model }: ReturnType<typeof readAiProvider>, reason: string): Promise<ClassificationResult> {
   const response = await fetch(endpoint, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
