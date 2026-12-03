@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,6 +23,7 @@ const QUICK_GEOTAGS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 export default function CoordinatorNewLabScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const [name, setName] = useState('');
@@ -42,7 +44,7 @@ export default function CoordinatorNewLabScreen() {
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (!perm.granted) {
-        setErrorMsg('Izin lokasi ditolak. Masukkan koordinat secara manual atau aktifkan izin lokasi.');
+        showSnackbar('error', 'Izin lokasi ditolak. Masukkan koordinat secara manual atau aktifkan izin lokasi.');
         return;
       }
       const pos = await Location.getCurrentPositionAsync({
@@ -50,8 +52,9 @@ export default function CoordinatorNewLabScreen() {
       });
       setLatitude(pos.coords.latitude.toFixed(7));
       setLongitude(pos.coords.longitude.toFixed(7));
+      showSnackbar('success', 'Koordinat GPS berhasil diisi.');
     } catch {
-      setErrorMsg('Gagal membaca lokasi GPS saat ini. Silakan isi koordinat secara manual.');
+      showSnackbar('error', 'Gagal membaca lokasi GPS saat ini. Silakan isi koordinat secara manual.');
     } finally {
       setLocating(false);
     }
@@ -110,9 +113,10 @@ export default function CoordinatorNewLabScreen() {
     setSubmitting(false);
 
     if (res.ok) {
+      showSnackbar('success', 'Laboratorium berhasil ditambahkan.');
       router.back();
     } else {
-      setErrorMsg(res.error.message ?? 'Gagal menambahkan laboratorium. Periksa kembali jaringan Anda.');
+      showSnackbar('error', res.error.message ?? 'Gagal menambahkan laboratorium. Periksa kembali jaringan Anda.');
     }
   };
 

@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -26,6 +27,7 @@ import { createThemedStyles, usePalette, contentColumn, fieldStyle } from '@/the
 
 export default function CoordinatorNewClassScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const [name, setName] = useState('');
@@ -99,9 +101,10 @@ export default function CoordinatorNewClassScreen() {
     setSubmitting(false);
 
     if (res.ok) {
+      showSnackbar('success', 'Kelas praktikum berhasil dibuat.');
       router.back();
     } else {
-      setErrorMsg(res.error.message ?? 'Gagal membuka kelas baru. Periksa kembali koneksi Anda.');
+      showSnackbar('error', res.error.message ?? 'Gagal membuka kelas baru. Periksa kembali koneksi Anda.');
     }
   };
 

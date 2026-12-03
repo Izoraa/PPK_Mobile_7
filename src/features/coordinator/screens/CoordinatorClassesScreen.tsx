@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -32,6 +33,7 @@ import { createThemedStyles, usePalette, contentColumn, panelStyle, fieldStyle }
 
 export default function CoordinatorClassesScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const [classes, setClasses] = useState<CoordinatorClassDoc[]>([]);
@@ -42,7 +44,6 @@ export default function CoordinatorClassesScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmArchiveItem, setConfirmArchiveItem] = useState<CoordinatorClassDoc | null>(null);
   const [archiving, setArchiving] = useState(false);
 
@@ -124,13 +125,14 @@ export default function CoordinatorClassesScreen() {
 
   const handleConfirmArchive = async () => {
     if (!confirmArchiveItem || archiving) return;
-    setActionError(null);
     setArchiving(true);
     const res = await archiveClassByCoordinator(confirmArchiveItem.id);
     setArchiving(false);
     setConfirmArchiveItem(null);
-    if (!res.ok) {
-      setActionError(res.error.message ?? 'Tidak dapat mengarsipkan kelas.');
+    if (res.ok) {
+      showSnackbar('success', 'Kelas berhasil diarsipkan.');
+    } else {
+      showSnackbar('error', res.error.message ?? 'Tidak dapat mengarsipkan kelas.');
     }
   };
 
@@ -205,12 +207,6 @@ export default function CoordinatorClassesScreen() {
           onChangeText={setSearchQuery}
         />
       </View>
-
-      {actionError ? (
-        <View style={styles.inlineErrorBanner}>
-          <Text style={styles.inlineErrorText}>{actionError}</Text>
-        </View>
-      ) : null}
 
       <AsyncState
         status={asyncStatus}
@@ -384,16 +380,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   quickActionGoldText: { color: colors.warningText },
   searchInput: fieldStyle(colors),
-  inlineErrorBanner: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
   card: panelStyle(colors),
   cardArchived: { opacity: 0.65 },

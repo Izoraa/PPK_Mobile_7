@@ -132,9 +132,11 @@ export default function BulkAssistantsScreen() {
       loadError={loadError}
       onRetryLoad={() => setAttempt((prev) => prev + 1)}
       rows={rows}
-      onLoadCsvText={(csvText) =>
-        setRows(buildAssistantRowsFromCsv(csvText, refs))
-      }
+      onLoadCsvText={(csvText) => {
+        const imported = buildAssistantRowsFromCsv(csvText, refs);
+        if (imported.length) setRows(imported);
+        return imported.length;
+      }}
       onAddManualRow={() =>
         setRows((prev) => [
           ...prev,

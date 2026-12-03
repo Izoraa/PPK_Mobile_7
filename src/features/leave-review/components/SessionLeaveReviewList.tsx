@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useState } from "react";
 import { Text, View } from "react-native";
 
@@ -19,11 +20,11 @@ type Props = {
 
 export function SessionLeaveReviewList({ sessionId }: Props) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const queue = useSessionPendingLeaveReviews(sessionId);
   const records = !queue.fromCache && queue.status === "ready" ? queue.records : [];
   const metadata = useLeaveReviewMetadata(records);
   const [selected, setSelected] = useState<LeaveReviewRecord | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const selectedRecord = selected && selected.sessionId === sessionId
     ? records.find((record) => record.studentId === selected.studentId) ?? null
     : null;
@@ -38,12 +39,6 @@ export function SessionLeaveReviewList({ sessionId }: Props) {
       <Text accessibilityRole="header" style={styles.title}>
         Pengajuan izin sesi
       </Text>
-
-      {notice ? (
-        <Text accessibilityRole="alert" style={styles.notice}>
-          {notice}
-        </Text>
-      ) : null}
 
       <AsyncState
         status={status}
@@ -64,7 +59,6 @@ export function SessionLeaveReviewList({ sessionId }: Props) {
                 record={record}
                 metadata={metadata[key]}
                 onPress={() => {
-                  setNotice(null);
                   setSelected(record);
                 }}
               />
@@ -82,12 +76,12 @@ export function SessionLeaveReviewList({ sessionId }: Props) {
         }
         onClose={() => setSelected(null)}
         onError={(message) => {
-          setNotice(message);
           setSelected(null);
+          showSnackbar('error', message);
         }}
         onSuccess={(message) => {
-          setNotice(message);
           setSelected(null);
+          showSnackbar('success', message);
         }}
       />
     </View>
@@ -99,10 +93,6 @@ const useStyles = createThemedStyles((colors) => ({
     gap: spacing.sm,
   },
   title: { ...typography.sectionTitle, color: colors.text },
-  notice: {
-    color: colors.successText,
-    fontSize: 14,
-  },
   list: {
     gap: spacing.md,
     paddingBottom: spacing.md,

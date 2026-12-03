@@ -18,7 +18,6 @@ type Props = {
   studentId: string;
   orderId: string | null;
   checkoutLink: PaymentCheckout | null;
-  checkoutError: string | null;
   creating: boolean;
   checkoutBusy: boolean;
   fromCache: boolean;
@@ -46,7 +45,7 @@ function formatFineDate(fine: StudentFine, session: FineSession | null): string 
 }
 
 export function StudentFineCard({
-  fine, studentId, orderId, checkoutLink, checkoutError, creating, checkoutBusy, fromCache,
+  fine, studentId, orderId, checkoutLink, creating, checkoutBusy, fromCache,
   check, readSession, onPay, onOpenCheckout, onCheckStatus,
 }: Props) {
   const styles = useStyles();
@@ -106,9 +105,6 @@ export function StudentFineCard({
               </Text>
             </Pressable>
           )}
-          {check?.error && status !== 'success' && (
-            <Text accessibilityRole="alert" style={styles.error}>{check.error}</Text>
-          )}
         </View>
       )}
 
@@ -136,7 +132,6 @@ export function StudentFineCard({
           </Text>
         </Pressable>
       )}
-      {checkoutError && canPay && <Text accessibilityRole="alert" style={styles.error}>{checkoutError}</Text>}
     </View>
   );
 }
@@ -167,5 +162,4 @@ const useStyles = createThemedStyles((colors) => ({
   statusButton: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: dimensions.touchTarget },
   statusButtonText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
   pressed: { opacity: 0.7 },
-  error: { color: colors.dangerText, fontSize: 14, lineHeight: 20 },
 }));

@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -24,6 +25,7 @@ import { createThemedStyles, contentColumn, panelStyle } from '@/theme/styles';
 
 export default function CoordinatorAssistantsScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const router = useRouter();
   const [assistants, setAssistants] = useState<AssistantUser[]>([]);
   const [activeTab, setActiveTab] = useState<'pending' | 'active'>('pending');
@@ -31,7 +33,6 @@ export default function CoordinatorAssistantsScreen() {
   const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [processingId, setProcessingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     type: 'approve' | 'reject';
     user: AssistantUser;
@@ -71,7 +72,6 @@ export default function CoordinatorAssistantsScreen() {
   const handleConfirmDecision = async () => {
     if (!confirmAction || processingId) return;
     const { type, user } = confirmAction;
-    setActionError(null);
     setConfirmAction(null);
     setProcessingId(user.id);
 
@@ -81,8 +81,11 @@ export default function CoordinatorAssistantsScreen() {
         : await rejectAssistant(user.id);
 
     setProcessingId(null);
-    if (!res.ok) {
-      setActionError(
+    if (res.ok) {
+      showSnackbar('success', type === 'approve' ? 'Pendaftaran Asprak disetujui.' : 'Pendaftaran Asprak ditolak.');
+    } else {
+      showSnackbar(
+        'error',
         res.error.message ??
           (type === 'approve'
             ? 'Terjadi kesalahan saat menyetujui Asprak.'
@@ -156,12 +159,6 @@ export default function CoordinatorAssistantsScreen() {
           </TouchableOpacity>
         </View>
       </View>
-
-      {actionError ? (
-        <View style={styles.inlineErrorBanner}>
-          <Text style={styles.inlineErrorText}>{actionError}</Text>
-        </View>
-      ) : null}
 
       <AsyncState
         status={asyncStatus}
@@ -330,16 +327,6 @@ const useStyles = createThemedStyles((colors) => ({
     borderRadius: 3,
     backgroundColor: colors.warning,
   },
-  inlineErrorBanner: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
   card: panelStyle(colors),
   cardInfo: {

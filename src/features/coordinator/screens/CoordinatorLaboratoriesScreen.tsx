@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useEffect, useState } from 'react';
 import {
   FlatList,
@@ -24,6 +25,7 @@ import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/the
 
 export default function CoordinatorLaboratoriesScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const [laboratories, setLaboratories] = useState<LaboratoryDoc[]>([]);
@@ -31,7 +33,6 @@ export default function CoordinatorLaboratoriesScreen() {
   const [loadError, setLoadError] = useState<ServiceResultError | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDeleteLab, setConfirmDeleteLab] = useState<LaboratoryDoc | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -61,24 +62,26 @@ export default function CoordinatorLaboratoriesScreen() {
   }, [attempt]);
 
   const handleToggleActive = async (lab: LaboratoryDoc) => {
-    setActionError(null);
     setTogglingId(lab.id);
     const res = await toggleLaboratoryActive(lab.id, lab.isActive);
     setTogglingId(null);
-    if (!res.ok) {
-      setActionError(res.error.message ?? 'Terjadi kesalahan saat mengubah status laboratorium.');
+    if (res.ok) {
+      showSnackbar('success', lab.isActive ? 'Laboratorium dinonaktifkan.' : 'Laboratorium diaktifkan.');
+    } else {
+      showSnackbar('error', res.error.message ?? 'Terjadi kesalahan saat mengubah status laboratorium.');
     }
   };
 
   const handleConfirmDelete = async () => {
     if (!confirmDeleteLab || deleting) return;
-    setActionError(null);
     setDeleting(true);
     const res = await deleteLaboratory(confirmDeleteLab.id);
     setDeleting(false);
     setConfirmDeleteLab(null);
-    if (!res.ok) {
-      setActionError(res.error.message ?? 'Terjadi kesalahan saat menghapus laboratorium.');
+    if (res.ok) {
+      showSnackbar('success', 'Laboratorium berhasil dihapus.');
+    } else {
+      showSnackbar('error', res.error.message ?? 'Terjadi kesalahan saat menghapus laboratorium.');
     }
   };
 
@@ -117,12 +120,6 @@ export default function CoordinatorLaboratoriesScreen() {
           </TouchableOpacity>
         </View>
       </View>
-
-      {actionError ? (
-        <View style={styles.inlineErrorBanner}>
-          <Text style={styles.inlineErrorText}>{actionError}</Text>
-        </View>
-      ) : null}
 
       <AsyncState
         status={asyncStatus}
@@ -274,16 +271,6 @@ const useStyles = createThemedStyles((colors) => ({
     minHeight: dimensions.touchTarget,
   },
   addButtonText: { color: colors.onPrimary, fontWeight: '700', fontSize: 13 },
-  inlineErrorBanner: {
-    marginHorizontal: spacing.md,
-    marginTop: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  inlineErrorText: { color: colors.dangerText, fontSize: 13 },
   listContent: { ...contentColumn, padding: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
   card: panelStyle(colors),
   cardInactive: {

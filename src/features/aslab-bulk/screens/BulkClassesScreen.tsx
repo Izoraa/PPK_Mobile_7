@@ -172,7 +172,11 @@ export default function BulkClassesScreen() {
       loadError={loadError}
       onRetryLoad={() => setAttempt((prev) => prev + 1)}
       rows={rows}
-      onLoadCsvText={(csvText) => setRows(buildClassRowsFromCsv(csvText, refs))}
+      onLoadCsvText={(csvText) => {
+        const imported = buildClassRowsFromCsv(csvText, refs);
+        if (imported.length) setRows(imported);
+        return imported.length;
+      }}
       onAddManualRow={() =>
         setRows((prev) => [
           ...prev,

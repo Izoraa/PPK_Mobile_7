@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { SnackbarProvider } from '@/components/common/Snackbar';
 import SessionRestoration from '@/features/auth/components/SessionRestoration';
 import { useNotifications } from '@/features/notifications';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -33,7 +34,9 @@ export default function RootLayout() {
   return (
     <AppProvider>
       <AuthProvider>
-        <RootNavigator />
+        <SnackbarProvider>
+          <RootNavigator />
+        </SnackbarProvider>
       </AuthProvider>
     </AppProvider>
   );

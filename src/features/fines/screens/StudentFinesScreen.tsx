@@ -7,6 +7,7 @@ import { AppState, FlatList, Platform, Pressable, Text, View } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AsyncState } from '@/components/common/AsyncState';
+import { useSnackbar } from '@/components/common/Snackbar';
 import { createPaymentCheckout, type PaymentCheckout } from '@/features/payments/paymentCheckoutService';
 import type { PaymentOrder } from '@/features/payments/paymentStatusService';
 import { usePaymentStatusChecks } from '@/features/payments/usePaymentStatusChecks';
@@ -24,8 +25,7 @@ const PAGE_SIZE = 20;
 
 type CheckoutState =
   | { kind: 'creating'; fineId: string }
-  | { kind: 'ready' | 'opened'; payment: PaymentCheckout }
-  | { kind: 'error'; fineId: string; message: string };
+  | { kind: 'ready' | 'opened'; payment: PaymentCheckout };
 
 export default function StudentFinesScreen() {
   const { currentUser } = useApp();
@@ -36,6 +36,7 @@ export default function StudentFinesScreen() {
 
 function StudentFinesList({ studentId }: { studentId: string }) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const [fontsLoaded] = useFonts({ Poppins_600SemiBold });
   const [attempt, setAttempt] = useState(0);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -47,14 +48,23 @@ function StudentFinesList({ studentId }: { studentId: string }) {
   const { checks, checkStatus } = usePaymentStatusChecks(studentId);
   const readSession = useMemo(() => createFineSessionReader(studentId), [studentId]);
 
+  const reportPaymentStatus = useCallback(async (order: PaymentOrder) => {
+    const outcome = await checkStatus(order);
+    if (!outcome) return;
+    if (outcome.error) showSnackbar('error', outcome.error);
+    else if (outcome.status === 'success') showSnackbar('success', 'Pembayaran denda terverifikasi.');
+    else if (outcome.status === 'failed') showSnackbar('error', 'Pembayaran gagal atau kedaluwarsa. Anda dapat mencoba lagi.');
+    else if (outcome.status === 'pending') showSnackbar('info', 'Pembayaran masih menunggu konfirmasi.');
+  }, [checkStatus, showSnackbar]);
+
   const reconcileReturnedOrder = useCallback(() => {
     const order = browserOrder.current;
     if (!order) return;
     browserOrder.current = null;
     setCheckout((previous) => previous?.kind === 'ready' && previous.payment.orderId === order.orderId
       ? { kind: 'opened', payment: previous.payment } : previous);
-    void checkStatus(order);
-  }, [checkStatus]);
+    void reportPaymentStatus(order);
+  }, [reportPaymentStatus]);
 
   useEffect(() => {
     let active = true;
@@ -86,20 +96,24 @@ function StudentFinesList({ studentId }: { studentId: string }) {
     if (activeCheckout.current !== null) return;
     activeCheckout.current = fineId;
     setCheckout({ kind: 'creating', fineId });
+    const checkoutFailed = (message: string) => {
+      setCheckout(null);
+      showSnackbar('error', message);
+    };
 
     let failureMessage = 'Pembayaran belum dapat disiapkan. Silakan coba lagi.';
     try {
       const auth = getFirebaseAuth();
       const user = auth.currentUser;
       if (!user || user.uid !== studentId) {
-        setCheckout({ kind: 'error', fineId, message: getErrorMessage('UNAUTHENTICATED') });
+        checkoutFailed(getErrorMessage('UNAUTHENTICATED'));
         return;
       }
 
       const response = await createPaymentCheckout(fineId, user);
       if (activeCheckout.current !== fineId) return;
       if (auth.currentUser !== user) {
-        setCheckout({ kind: 'error', fineId, message: getErrorMessage('UNAUTHENTICATED') });
+        checkoutFailed(getErrorMessage('UNAUTHENTICATED'));
         return;
       }
       if (!response.ok) {
@@ -108,13 +122,14 @@ function StudentFinesList({ studentId }: { studentId: string }) {
         const message = code === 'NOT_FOUND' ? 'Tagihan denda tidak ditemukan.'
           : code === 'CONFLICT' ? 'Pembayaran sedang diproses atau tagihan telah berubah.'
           : getErrorMessage(code);
-        setCheckout({ kind: 'error', fineId, message });
+        checkoutFailed(message);
         return;
       }
 
       const payment = response.data;
       if (Platform.OS === 'web') {
         setCheckout({ kind: 'ready', payment });
+        showSnackbar('success', 'Halaman pembayaran siap dibuka.');
         return;
       }
 
@@ -124,9 +139,12 @@ function StudentFinesList({ studentId }: { studentId: string }) {
       if (browser.type === WebBrowserResultType.LOCKED) throw new Error(failureMessage);
 
       if (activeCheckout.current === fineId) {
-        setCheckout(auth.currentUser === user
-          ? { kind: 'opened', payment }
-          : { kind: 'error', fineId, message: getErrorMessage('UNAUTHENTICATED') });
+        if (auth.currentUser !== user) {
+          browserOrder.current = null;
+          checkoutFailed(getErrorMessage('UNAUTHENTICATED'));
+          return;
+        }
+        setCheckout({ kind: 'opened', payment });
         // On Android the promise resolves at launch. AppState handles the return.
         if (browser.type === WebBrowserResultType.CANCEL || browser.type === WebBrowserResultType.DISMISS) {
           reconcileReturnedOrder();
@@ -135,7 +153,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
     } catch {
       if (browserOrder.current?.fineId === fineId) browserOrder.current = null;
       if (activeCheckout.current === fineId) {
-        setCheckout({ kind: 'error', fineId, message: failureMessage });
+        checkoutFailed(failureMessage);
       }
     } finally {
       if (activeCheckout.current === fineId) activeCheckout.current = null;
@@ -198,7 +216,6 @@ function StudentFinesList({ studentId }: { studentId: string }) {
               && checkout.payment.fineId === item.id ? checkout.payment : null;
             const orderId = item.orderId ?? payment?.orderId ?? null;
             const checkoutBusy = checkout?.kind === 'creating';
-            const checkoutError = checkout?.kind === 'error' && checkout.fineId === item.id ? checkout.message : null;
 
             return (
               <StudentFineCard
@@ -207,7 +224,6 @@ function StudentFinesList({ studentId }: { studentId: string }) {
                 studentId={studentId}
                 orderId={orderId}
                 checkoutLink={checkout?.kind === 'ready' && payment?.orderId === orderId ? payment : null}
-                checkoutError={checkoutError}
                 creating={checkoutBusy && checkout.fineId === item.id}
                 checkoutBusy={checkoutBusy}
                 fromCache={fromCache}
@@ -217,7 +233,7 @@ function StudentFinesList({ studentId }: { studentId: string }) {
                 onOpenCheckout={(opening) => {
                   browserOrder.current = { fineId: opening.fineId, orderId: opening.orderId };
                 }}
-                onCheckStatus={() => { if (orderId) void checkStatus({ fineId: item.id, orderId }); }}
+                onCheckStatus={() => { if (orderId) void reportPaymentStatus({ fineId: item.id, orderId }); }}
               />
             );
           }}

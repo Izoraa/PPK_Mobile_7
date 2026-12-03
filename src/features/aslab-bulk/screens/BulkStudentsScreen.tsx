@@ -126,7 +126,11 @@ export default function BulkStudentsScreen() {
       loadError={loadError}
       onRetryLoad={() => setAttempt((prev) => prev + 1)}
       rows={rows}
-      onLoadCsvText={(csvText) => setRows(buildStudentRowsFromCsv(csvText, refs))}
+      onLoadCsvText={(csvText) => {
+        const imported = buildStudentRowsFromCsv(csvText, refs);
+        if (imported.length) setRows(imported);
+        return imported.length;
+      }}
       onAddManualRow={() =>
         setRows((prev) => [...prev, createEmptyStudentStageRow(prev.length + 1, refs)])
       }

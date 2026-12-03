@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   collection,
@@ -39,6 +40,7 @@ import { Dropdown } from "@/components/common/Dropdown";
 
 export default function EditSessionScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
@@ -257,12 +259,13 @@ export default function EditSessionScreen() {
     setSaving(false);
 
     if (res.ok) {
+      showSnackbar("success", "Perubahan sesi berhasil disimpan.");
       router.back();
     } else {
       if (res.error.code === "SESSION_STATE_UNCONFIRMED") {
         setUnconfirmedSessionId(sessionId);
       }
-      setErrorMsg(res.error.message || "Gagal memperbarui sesi.");
+      showSnackbar("error", res.error.message || "Gagal memperbarui sesi.");
     }
   };
 
@@ -283,9 +286,10 @@ export default function EditSessionScreen() {
     setSaving(false);
 
     if (res.ok) {
+      showSnackbar("success", "Sesi berhasil diarsipkan.");
       router.replace("/" as any);
     } else {
-      setErrorMsg(res.error.message || "Gagal mengarsipkan sesi.");
+      showSnackbar("error", res.error.message || "Gagal mengarsipkan sesi.");
     }
   };
 

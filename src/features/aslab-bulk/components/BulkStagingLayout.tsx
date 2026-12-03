@@ -15,6 +15,7 @@ import { usePreventRemove, useRouter } from 'expo-router';
 
 import { AsyncState } from '@/components/common/AsyncState';
 import { ActionButton } from '@/components/common/ActionButton';
+import { SnackbarHost, useSnackbar } from '@/components/common/Snackbar';
 import { CoordinatorIconLabel } from '@/features/coordinator/components/CoordinatorIconLabel';
 import { useApp } from '@/state/AppContext';
 import { radius, shadows, spacing, typography, dimensions } from '@/theme';
@@ -40,7 +41,7 @@ interface Props<TData> {
   loadError: { code: AppErrorCode; retryable: boolean } | null;
   onRetryLoad: () => void;
   rows: BulkStagedRow<TData>[];
-  onLoadCsvText: (csvText: string, sourceName: string) => void;
+  onLoadCsvText: (csvText: string) => number;
   onAddManualRow: () => void;
   onToggleDecision: (rowKey: string, decision: RowDecision) => void;
   onAcceptAllValid: () => void;
@@ -74,6 +75,7 @@ export function BulkStagingLayout<TData>({
   rowLabel,
 }: Props<TData>) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { currentUser } = useApp();
@@ -83,12 +85,11 @@ export function BulkStagingLayout<TData>({
   const [pickingFile, setPickingFile] = useState(false);
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteText, setPasteText] = useState('');
-  const [fileBanner, setFileBanner] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
+  const [pasteError, setPasteError] = useState(false);
   const [step, setStep] = useState<'input' | 'review'>('input');
   const [committing, setCommitting] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [summary, setSummary] = useState<BulkCommitSummary | null>(null);
-  const [commitError, setCommitError] = useState<string | null>(null);
   const submissionInProgress = useRef(false);
 
   usePreventRemove(committing);
@@ -105,56 +106,47 @@ export function BulkStagingLayout<TData>({
   ).length;
 
   const handleDownloadTemplate = async () => {
-    setFileBanner(null);
     setDownloadingTemplate(true);
     const res = await downloadCsvTemplate(kind);
     setDownloadingTemplate(false);
 
     if (res.ok) {
-      setFileBanner({
-        type: 'info',
-        text: `Template "${template.filename}" siap (${res.method === 'web' ? 'diunduh' : 'dibagikan/disimpan'}).`,
-      });
+      showSnackbar('success', `Template "${template.filename}" siap.`);
     } else {
-      setFileBanner({ type: 'error', text: res.message });
+      showSnackbar('error', res.message);
     }
   };
 
+  const importCsv = (text: string) => {
+    if (onLoadCsvText(text) === 0) {
+      showSnackbar('error', 'CSV tidak berisi baris yang dapat ditinjau.');
+      return false;
+    }
+    setSummary(null);
+    showSnackbar('success', 'Data CSV berhasil dimuat.');
+    return true;
+  };
+
   const handlePickCsv = async () => {
-    setFileBanner(null);
     setPickingFile(true);
     const res = await pickAndReadCsvFile();
     setPickingFile(false);
 
     if (!res.ok) {
-      setFileBanner({ type: 'error', text: res.message });
+      showSnackbar('error', res.message);
       return;
     }
     if (res.canceled) return;
 
-    onLoadCsvText(res.content, res.fileName);
-    setSummary(null);
-    setCommitError(null);
-    setFileBanner({
-      type: 'info',
-      text: `File "${res.fileName}" telah dimuat.`,
-    });
+    importCsv(res.content);
   };
 
   const handleImportPasted = () => {
-    setFileBanner(null);
     if (!pasteText.trim()) {
-      setFileBanner({ type: 'error', text: 'Tempel teks CSV terlebih dahulu.' });
+      setPasteError(true);
       return;
     }
-    onLoadCsvText(pasteText, 'Teks CSV');
-    setSummary(null);
-    setCommitError(null);
-    setShowPasteBox(false);
-    setFileBanner({
-      type: 'info',
-      text: 'Data dari teks CSV telah dimuat.',
-    });
+    if (importCsv(pasteText)) setShowPasteBox(false);
   };
 
   const handleConfirmCommit = async () => {
@@ -162,16 +154,23 @@ export function BulkStagingLayout<TData>({
     submissionInProgress.current = true;
     setCommitting(true);
     setConfirmVisible(false);
-    setCommitError(null);
     try {
       const result = await onCommit();
       if (!result) {
-        setCommitError('Batch belum dapat disimpan. Coba lagi.');
+        showSnackbar('error', 'Batch belum dapat disimpan. Coba lagi.');
         return;
       }
       setSummary(result);
+      const newlySaved = result.savedCount - rows.filter((row) => row.commitStatus === 'saved').length;
+      if (result.failedCount > 0) {
+        showSnackbar('error', `${newlySaved} baris tersimpan, ${result.failedCount} gagal. Periksa ringkasan batch.`);
+      } else if (newlySaved > 0) {
+        showSnackbar('success', `${newlySaved} baris berhasil disimpan.`);
+      } else {
+        showSnackbar('info', 'Tidak ada baris baru yang disimpan. Periksa ringkasan batch.');
+      }
     } catch {
-      setCommitError('Batch belum dapat disimpan. Periksa koneksi lalu coba lagi.');
+      showSnackbar('error', 'Batch belum dapat disimpan. Periksa koneksi lalu coba lagi.');
     } finally {
       submissionInProgress.current = false;
       setCommitting(false);
@@ -208,6 +207,7 @@ export function BulkStagingLayout<TData>({
     <Modal visible transparent animationType="slide" onRequestClose={goBack}>
       <SafeAreaView style={styles.modalBackdrop}>
         <View accessibilityViewIsModal style={styles.modalPanel}>
+          <SnackbarHost inModal />
           <View style={styles.header}>
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{step === 'input' ? '1 dari 2 · Masukkan data' : '2 dari 2 · Tinjau dan konfirmasi'}</Text>
@@ -308,30 +308,18 @@ export function BulkStagingLayout<TData>({
                               placeholder={template.csvContent}
                               placeholderTextColor={colors.textMuted}
                               value={pasteText}
-                              onChangeText={setPasteText}
+                              onChangeText={(value) => {
+                                setPasteText(value);
+                                setPasteError(false);
+                              }}
                             />
+                            {pasteError ? <Text style={styles.pasteError}>Tempel teks CSV terlebih dahulu.</Text> : null}
                             <TouchableOpacity accessibilityRole="button" style={styles.primaryBtn} onPress={handleImportPasted}>
                               <Text style={styles.primaryBtnText}>Proses Teks CSV</Text>
                             </TouchableOpacity>
                           </View>
                         ) : null}
 
-                        {fileBanner ? (
-                          <View
-                            style={[
-                              styles.bannerBox,
-                              fileBanner.type === 'error' ? styles.bannerError : styles.bannerInfo,
-                            ]}
-                          >
-                            <Text
-                              style={
-                                fileBanner.type === 'error' ? styles.bannerErrorText : styles.bannerInfoText
-                              }
-                            >
-                              {fileBanner.text}
-                            </Text>
-                          </View>
-                        ) : null}
                       </View>
 
                       {/* Screen-specific defaults */}
@@ -364,8 +352,6 @@ export function BulkStagingLayout<TData>({
                             <TouchableOpacity accessibilityRole="button" onPress={() => {
                               onClearRows();
                               setSummary(null);
-                              setCommitError(null);
-                              setFileBanner(null);
                               setStep('input');
                             }}>
                               <Text style={styles.clearLink}>Bersihkan</Text>
@@ -587,9 +573,6 @@ export function BulkStagingLayout<TData>({
                 )}
               </ScrollView>
               <View style={styles.footer}>
-                {commitError && step === 'review' && !confirmVisible && !committing ? (
-                  <Text accessibilityRole="alert" style={styles.bannerErrorText}>{commitError}</Text>
-                ) : null}
                 {!committing ? (
                   <View style={styles.footerActions}>
                     {confirmVisible ? (
@@ -676,11 +659,7 @@ const useStyles = createThemedStyles((colors) => ({
   pillBtnText: { fontSize: 12, fontWeight: '600', color: colors.text },
   pasteBox: { gap: spacing.sm, marginTop: spacing.xs },
   pasteInput: { ...fieldStyle(colors), minHeight: 120, textAlignVertical: 'top' },
-  bannerBox: { padding: spacing.sm, borderRadius: radius.md, borderWidth: 1 },
-  bannerInfo: { backgroundColor: colors.primaryLight, borderColor: colors.infoBorder },
-  bannerError: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-  bannerInfoText: { fontSize: 12, color: colors.primary, fontWeight: '600' },
-  bannerErrorText: { fontSize: 12, color: colors.dangerText, fontWeight: '600' },
+  pasteError: { ...typography.caption, color: colors.dangerText },
   stagingHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   clearLink: { fontSize: 13, color: colors.dangerText, fontWeight: '700' },
   statsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },

@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSnackbar } from '@/components/common/Snackbar';
 
 import { login, restoreIdentity } from '@/features/auth/authService';
 import { validateCredentials } from '@/features/auth/validation';
@@ -39,6 +40,7 @@ const profileNotices = {
 
 export default function LoginScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const { currentUser, setAuthenticatedUser } = useApp();
   const { state: restoration } = useAuthRestoration();
@@ -77,12 +79,13 @@ export default function LoginScreen() {
     if (result.ok) {
       setPassword('');
       if (result.data.status === 'ready') {
+        showSnackbar('success', 'Berhasil masuk ke LabCheckIn.');
         setAuthenticatedUser(result.data.user);
         return;
       }
       setProfileNotice(result.data.status);
     } else {
-      setErrorMessage(loginErrorMessages[result.error.code] ?? 'Login gagal. Coba lagi nanti.');
+      showSnackbar('error', loginErrorMessages[result.error.code] ?? 'Login gagal. Coba lagi nanti.');
     }
 
     setIsSubmitting(false);
@@ -100,17 +103,18 @@ export default function LoginScreen() {
     if (result.ok) {
       if (result.data.status === 'ready') {
         setPassword('');
+        showSnackbar('success', 'Akun aktif. Anda sudah masuk.');
         setAuthenticatedUser(result.data.user);
         return;
       }
       if (result.data.status === 'signedOut') {
         setProfileNotice(null);
-        setErrorMessage('Sesi sudah berakhir. Masuk kembali untuk memeriksa aktivasi.');
+        showSnackbar('error', 'Sesi sudah berakhir. Masuk kembali untuk memeriksa aktivasi.');
       } else {
         setProfileNotice(result.data.status);
       }
     } else {
-      setErrorMessage(loginErrorMessages[result.error.code] ?? 'Status aktivasi belum dapat diperiksa. Coba lagi.');
+      showSnackbar('error', loginErrorMessages[result.error.code] ?? 'Status aktivasi belum dapat diperiksa. Coba lagi.');
     }
 
     setIsSubmitting(false);

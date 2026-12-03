@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 
@@ -34,6 +35,7 @@ export function SessionControl({
   onRetry,
 }: SessionControlProps) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const [pendingAction, setPendingAction] = useState<ModalAction>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -107,13 +109,17 @@ export function SessionControl({
         return;
       }
       const res = await openSessionService(sessionId);
-      if (!res.ok) {
-        setErrorMsg(res.error.message || 'Gagal membuka sesi.');
+      if (res.ok) {
+        showSnackbar('success', 'Sesi berhasil dibuka.');
+      } else {
+        showSnackbar('error', res.error.message || 'Gagal membuka sesi.');
       }
     } else if (action === 'close') {
       const res = await closeSessionService(sessionId);
-      if (!res.ok) {
-        setErrorMsg(res.error.message || 'Gagal menutup sesi.');
+      if (res.ok) {
+        showSnackbar('success', 'Sesi berhasil ditutup.');
+      } else {
+        showSnackbar('error', res.error.message || 'Gagal menutup sesi.');
       }
     }
     setSubmitting(false);

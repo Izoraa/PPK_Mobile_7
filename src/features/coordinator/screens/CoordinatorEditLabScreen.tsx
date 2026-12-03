@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -25,6 +26,7 @@ import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditLabScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { labId } = useLocalSearchParams<{ labId: string }>();
@@ -95,7 +97,7 @@ export default function CoordinatorEditLabScreen() {
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (!perm.granted) {
-        setErrorMsg('Izin lokasi ditolak. Masukkan koordinat secara manual.');
+        showSnackbar('error', 'Izin lokasi ditolak. Masukkan koordinat secara manual.');
         return;
       }
       const pos = await Location.getCurrentPositionAsync({
@@ -103,8 +105,9 @@ export default function CoordinatorEditLabScreen() {
       });
       setLatitude(pos.coords.latitude.toFixed(7));
       setLongitude(pos.coords.longitude.toFixed(7));
+      showSnackbar('success', 'Koordinat GPS berhasil diisi.');
     } catch {
-      setErrorMsg('Gagal membaca lokasi GPS perangkat.');
+      showSnackbar('error', 'Gagal membaca lokasi GPS perangkat.');
     } finally {
       setLocating(false);
     }
@@ -165,9 +168,10 @@ export default function CoordinatorEditLabScreen() {
     setSubmitting(false);
 
     if (res.ok) {
+      showSnackbar('success', 'Perubahan laboratorium berhasil disimpan.');
       router.back();
     } else {
-      setErrorMsg(res.error.message ?? 'Gagal menyimpan perubahan.');
+      showSnackbar('error', res.error.message ?? 'Gagal menyimpan perubahan.');
     }
   };
 

@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Text, TouchableOpacity, View } from 'react-native';
@@ -17,6 +18,7 @@ import { brandHeaderStyle, createThemedStyles, usePalette, contentColumn } from 
 
 export default function CoordinatorDashboard({ fullApplicants = false }: { fullApplicants?: boolean } = {}) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { currentUser } = useApp();
@@ -71,7 +73,9 @@ export default function CoordinatorDashboard({ fullApplicants = false }: { fullA
   );
 
   const handleQuickApprove = async (id: string) => {
-    await approveAssistant(id);
+    const result = await approveAssistant(id);
+    if (result.ok) showSnackbar('success', 'Pendaftaran Asprak disetujui.');
+    else showSnackbar('error', result.error.message ?? 'Pendaftaran Asprak belum dapat disetujui.');
   };
 
   const renderApplicant = (item: AssistantUser) => (

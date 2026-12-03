@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
@@ -33,6 +34,7 @@ type ClassLoadState =
 
 export default function CreateSessionScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { classId: routeClassId } = useLocalSearchParams<{ classId?: string }>();
@@ -217,6 +219,7 @@ export default function CreateSessionScreen() {
     setLoading(false);
 
     if (result.ok) {
+      showSnackbar('success', 'Sesi praktikum berhasil dibuat.');
       if (isGlobalMode) {
         // Reset form input setelah berhasil menambah sesi via tab navbar
         setTitle('');
@@ -227,7 +230,7 @@ export default function CreateSessionScreen() {
         router.back();
       }
     } else {
-      setErrorMsg(result.error.message || 'Gagal membuat sesi.');
+      showSnackbar('error', result.error.message || 'Gagal membuat sesi.');
     }
   };
 

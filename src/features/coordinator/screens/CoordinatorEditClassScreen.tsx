@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -31,6 +32,7 @@ import type { AppErrorCode } from '@/types';
 
 export default function CoordinatorEditClassScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { classId } = useLocalSearchParams<{ classId: string }>();
@@ -157,9 +159,10 @@ export default function CoordinatorEditClassScreen() {
     setSubmitting(false);
 
     if (res.ok) {
+      showSnackbar('success', 'Perubahan kelas berhasil disimpan.');
       router.back();
     } else {
-      setErrorMsg(res.error.message ?? 'Gagal menyimpan perubahan kelas. Periksa koneksi Anda.');
+      showSnackbar('error', res.error.message ?? 'Gagal menyimpan perubahan kelas. Periksa koneksi Anda.');
     }
   };
 

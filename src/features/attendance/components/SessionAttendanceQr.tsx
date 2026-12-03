@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { Image } from "expo-image";
 import { Bytes } from "firebase/firestore";
 import encodeQR from "qr";
@@ -17,7 +18,7 @@ type DisplayState =
   | { status: "loading" }
   | { status: "ready"; imageUri: string; expiresAt: string; displayUntil: number }
   | { status: "expired" }
-  | { status: "error"; message: string; retryable: boolean };
+  | { status: "error" };
 
 const qrErrorMessages: Partial<Record<AppErrorCode, string>> = {
   CLASS_ARCHIVED: "Kelas sudah diarsipkan.",
@@ -27,6 +28,7 @@ const qrErrorMessages: Partial<Record<AppErrorCode, string>> = {
 
 export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const [display, setDisplay] = useState<DisplayState>({ status: "idle" });
   const request = useRef<AbortController | null>(null);
 
@@ -61,11 +63,8 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
   }, [displayUntil]);
 
   const showImageError = () => {
-    setDisplay({
-      status: "error",
-      message: "Kode QR presensi gagal ditampilkan.",
-      retryable: true,
-    });
+    setDisplay({ status: "error" });
+    showSnackbar("error", "Kode QR presensi gagal ditampilkan.");
   };
 
   const showQr = async () => {
@@ -80,18 +79,16 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
       if (controller.signal.aborted) return;
 
       if (!result.ok) {
-        const { code, retryable } = result.error;
-        setDisplay({
-          status: "error",
-          message: qrErrorMessages[code] ?? getErrorMessage(code),
-          retryable,
-        });
+        const { code } = result.error;
+        setDisplay({ status: "error" });
+        showSnackbar("error", qrErrorMessages[code] ?? getErrorMessage(code));
         return;
       }
 
       const { qrPayload, expiresAt, displayUntil } = result.data;
       if (displayUntil <= performance.now()) {
         setDisplay({ status: "expired" });
+        showSnackbar("error", "Masa berlaku QR sudah berakhir. Tampilkan kembali kode aktif.");
         return;
       }
 
@@ -103,13 +100,11 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
         expiresAt,
         displayUntil,
       });
+      showSnackbar("success", "Kode QR presensi siap ditampilkan.");
     } catch {
       if (controller.signal.aborted) return;
-      setDisplay({
-        status: "error",
-        message: "Pengambilan kode QR bermasalah.",
-        retryable: true,
-      });
+      setDisplay({ status: "error" });
+      showSnackbar("error", "Pengambilan kode QR bermasalah.");
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -149,14 +144,6 @@ export function SessionAttendanceQr({ sessionId }: { sessionId: string }) {
       {display.status === "expired" && (
         <View style={styles.expiredBox}>
           <Text style={styles.expiredText}>Tampilan kode QR telah berakhir. Tampilkan kembali untuk memeriksa kode yang aktif.</Text>
-        </View>
-      )}
-
-      {display.status === "error" && (
-        <View style={styles.errorBox}>
-          <Text accessibilityRole="alert" style={styles.errorText}>
-            ⚠️ {display.message}
-          </Text>
         </View>
       )}
 
@@ -239,18 +226,6 @@ const useStyles = createThemedStyles((colors) => ({
     color: colors.warningText,
     fontSize: 13,
     fontWeight: "600",
-  },
-  errorBox: {
-    padding: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.dangerBg,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-  },
-  errorText: {
-    color: colors.dangerText,
-    fontSize: 13,
-    fontWeight: "500",
   },
   button: {
     minHeight: dimensions.touchTarget,

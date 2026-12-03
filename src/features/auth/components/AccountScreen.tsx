@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { Inter_400Regular, Inter_500Medium } from "@expo-google-fonts/inter";
 import { Poppins_600SemiBold } from "@expo-google-fonts/poppins";
 import { useFonts } from "expo-font";
@@ -28,6 +29,7 @@ import { createThemedStyles, panelStyle, usePalette } from "@/theme/styles";
 
 export default function AccountScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const [fontsLoaded] = useFonts({
     Poppins_600SemiBold,
@@ -37,7 +39,6 @@ export default function AccountScreen() {
   const { currentUser, clearAuthenticatedUser } = useApp();
   const [showLogoutConfirmation, setShowLogoutConfirmation] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
-  const [logoutFailed, setLogoutFailed] = useState(false);
   const [notificationsDisabled, setNotificationsDisabled] = useState(false);
   const logoutLocked = useRef(false);
   usePreventRemove(isSigningOut && currentUser !== null);
@@ -69,16 +70,16 @@ export default function AccountScreen() {
     logoutLocked.current = true;
     setShowLogoutConfirmation(false);
     setIsSigningOut(true);
-    setLogoutFailed(false);
 
     const result = await logout();
     if (result.ok) {
       setIsSigningOut(false);
+      showSnackbar("success", "Anda sudah keluar dari akun.");
       clearAuthenticatedUser();
       return;
     }
 
-    setLogoutFailed(true);
+    showSnackbar("error", "Gagal keluar dari akun. Coba lagi.");
     setIsSigningOut(false);
     logoutLocked.current = false;
   }
@@ -195,7 +196,7 @@ export default function AccountScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                void Linking.openSettings().catch(() => undefined);
+                void Linking.openSettings().catch(() => showSnackbar("error", "Pengaturan perangkat belum dapat dibuka."));
               }}
               style={styles.settingsAction}
             >
@@ -205,15 +206,6 @@ export default function AccountScreen() {
             </Pressable>
           </View>
         ) : null}
-
-        {logoutFailed && (
-          <Text
-            accessibilityRole="alert"
-            style={[styles.error, fontsLoaded && styles.inter]}
-          >
-            Gagal keluar dari akun. Coba lagi.
-          </Text>
-        )}
         <Pressable
           accessibilityLabel="Keluar dari akun"
           accessibilityRole="button"
@@ -339,13 +331,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   detailLabel: { ...typography.body, color: colors.textMuted },
   detailValue: { ...typography.control, color: colors.text },
-  error: {
-    ...typography.body,
-    color: colors.dangerText,
-    backgroundColor: colors.dangerBg,
-    borderRadius: radius.md,
-    padding: spacing.md,
-  },
   logoutButton: {
     minHeight: dimensions.touchTarget,
     padding: spacing.sm,

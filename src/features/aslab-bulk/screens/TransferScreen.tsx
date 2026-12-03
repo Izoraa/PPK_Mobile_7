@@ -1,3 +1,4 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -42,6 +43,7 @@ import type { TransferStudentSummary } from '../types';
 
 export default function TransferScreen() {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const router = useRouter();
   const { tab } = useLocalSearchParams<{ tab?: string }>();
@@ -78,9 +80,6 @@ export default function TransferScreen() {
   const [selectedStaffId, setSelectedStaffId] = useState('');
   const [staffSubmitting, setStaffSubmitting] = useState(false);
   const [confirmStaffModal, setConfirmStaffModal] = useState(false);
-  const [staffFeedback, setStaffFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null,
-  );
 
   useEffect(() => {
     if (tab === 'staff') setActiveTab('staff');
@@ -184,7 +183,19 @@ export default function TransferScreen() {
       members: chosenMembers,
     });
     setStudentSubmitting(false);
+    if (summary.error) {
+      showSnackbar('error', summary.error.message ?? 'Pemindahan praktikan belum dapat diselesaikan.');
+      setStudentSummary(null);
+      return;
+    }
     setStudentSummary(summary);
+    if (summary.failedCount > 0) {
+      showSnackbar('error', `${summary.movedCount} praktikan dipindahkan, ${summary.failedCount} gagal. Periksa ringkasan.`);
+    } else if (summary.movedCount > 0) {
+      showSnackbar('success', `${summary.movedCount} praktikan berhasil dipindahkan.`);
+    } else {
+      showSnackbar('info', 'Tidak ada praktikan yang dipindahkan. Periksa ringkasan.');
+    }
     if (summary.movedCount > 0) {
       await loadMembersForSource(fromStudentClass.id);
       setStudentSummary(summary);
@@ -203,7 +214,6 @@ export default function TransferScreen() {
   const handleConfirmStaffTransfer = async () => {
     setConfirmStaffModal(false);
     if (!staffTargetClass || staffSubmitting) return;
-    setStaffFeedback(null);
 
     const chosenStaffName =
       roleScope === 'assistant'
@@ -222,9 +232,9 @@ export default function TransferScreen() {
     setStaffSubmitting(false);
 
     if (res.ok) {
-      setStaffFeedback({ type: 'success', text: res.data.message });
+      showSnackbar('success', res.data.message);
     } else {
-      setStaffFeedback({ type: 'error', text: res.message });
+      showSnackbar('error', res.message);
     }
   };
 
@@ -421,23 +431,17 @@ export default function TransferScreen() {
                 {studentSummary ? (
                   <View style={styles.summaryCard}>
                     <Text accessibilityRole="header" style={styles.cardTitle}>Ringkasan Pemindahan Praktikan</Text>
-                    {studentSummary.error ? (
-                      <Text style={styles.errorText}>{studentSummary.error.message}</Text>
-                    ) : (
-                      <>
-                        <Text style={styles.mutedText}>
-                          Dipindahkan: {studentSummary.movedCount} · Dilewati: {studentSummary.skippedCount} · Gagal: {studentSummary.failedCount}
+                    <Text style={styles.mutedText}>
+                      Dipindahkan: {studentSummary.movedCount} · Dilewati: {studentSummary.skippedCount} · Gagal: {studentSummary.failedCount}
+                    </Text>
+                    {studentSummary.details.map((d) => (
+                      <View key={d.studentId} style={styles.summaryRow}>
+                        <Text style={styles.summaryName}>{d.studentName}</Text>
+                        <Text style={styles.summaryMsg}>
+                          [{d.status.toUpperCase()}] {d.message}
                         </Text>
-                        {studentSummary.details.map((d) => (
-                          <View key={d.studentId} style={styles.summaryRow}>
-                            <Text style={styles.summaryName}>{d.studentName}</Text>
-                            <Text style={styles.summaryMsg}>
-                              [{d.status.toUpperCase()}] {d.message}
-                            </Text>
-                          </View>
-                        ))}
-                      </>
-                    )}
+                      </View>
+                    ))}
                   </View>
                 ) : null}
               </View>
@@ -452,7 +456,6 @@ export default function TransferScreen() {
                       onPress={() => {
                         setRoleScope('assistant');
                         setSelectedStaffId('');
-                        setStaffFeedback(null);
                       }}
                     >
                       <Text
@@ -469,7 +472,6 @@ export default function TransferScreen() {
                       onPress={() => {
                         setRoleScope('aslab');
                         setSelectedStaffId('');
-                        setStaffFeedback(null);
                       }}
                     >
                       <Text
@@ -488,7 +490,6 @@ export default function TransferScreen() {
                       style={[styles.choicePill, staffMode === 'reassign' && styles.choicePillActive]}
                       onPress={() => {
                         setStaffMode('reassign');
-                        setStaffFeedback(null);
                       }}
                     >
                       <Text
@@ -504,7 +505,6 @@ export default function TransferScreen() {
                       style={[styles.choicePill, staffMode === 'swap' && styles.choicePillActive]}
                       onPress={() => {
                         setStaffMode('swap');
-                        setStaffFeedback(null);
                       }}
                     >
                       <Text
@@ -606,23 +606,6 @@ export default function TransferScreen() {
                     </View>
                   ) : null}
                 </View>
-
-                {staffFeedback ? (
-                  <View
-                    style={[
-                      styles.feedbackBox,
-                      staffFeedback.type === 'success' ? styles.feedbackSuccess : styles.errorBox,
-                    ]}
-                  >
-                    <Text
-                      style={
-                        staffFeedback.type === 'success' ? styles.feedbackSuccessText : styles.errorText
-                      }
-                    >
-                      {staffFeedback.text}
-                    </Text>
-                  </View>
-                ) : null}
 
                 <TouchableOpacity
                   style={[styles.submitBtn, !canSubmitStaff && styles.disabledBtn]}
@@ -798,13 +781,6 @@ const useStyles = createThemedStyles((colors) => ({
   },
   summaryName: { fontSize: 12, fontWeight: '700', color: colors.text },
   summaryMsg: { fontSize: 11, color: colors.textMuted, marginTop: 2 },
-  feedbackBox: {
-    padding: spacing.sm + 2,
-    borderRadius: radius.md,
-    borderWidth: 1,
-  },
-  feedbackSuccess: { backgroundColor: colors.successBg, borderColor: colors.successBorder },
-  feedbackSuccessText: { fontSize: 13, color: colors.successText, fontWeight: '600' },
   errorBox: {
     padding: spacing.sm,
     borderRadius: radius.md,

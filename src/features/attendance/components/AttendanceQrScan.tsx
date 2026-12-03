@@ -1,7 +1,8 @@
+import { useSnackbar } from '@/components/common/Snackbar';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { readAttendanceLocation } from '@/features/attendance/location';
@@ -11,12 +12,10 @@ import {
   requestSessionAttendanceCheckIn,
   verifySessionAttendanceQr,
 } from '@/features/attendance/qrService';
-import { radius, spacing, typography, dimensions } from '@/theme';
+import { radius, spacing, typography } from '@/theme';
 import { createThemedStyles, usePalette, contentColumn, panelStyle } from '@/theme/styles';
 import { ActionButton } from '@/components/common/ActionButton';
 import { APP_TIME_ZONE } from '@/utils/timeZone';
-
-type ScanResult = { kind: 'success'; message: string } | { kind: 'failure'; message: string };
 
 type Props = {
   sessionId?: string;
@@ -27,6 +26,7 @@ type Props = {
 
 export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, confirmedMessage, unavailableMessage }: Props) {
   const styles = useStyles();
+  const showSnackbar = useSnackbar();
   const colors = usePalette();
   const [completedMessage, setCompletedMessage] = useState<string | null>(null);
   const successMessage = confirmedMessage ?? completedMessage;
@@ -34,24 +34,16 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
-  const [result, setResult] = useState<ScanResult | null>(null);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [permissionDenied, setPermissionDenied] = useState(false);
+  const [result, setResult] = useState<'success' | 'failure' | null>(null);
+  const [cameraFailed, setCameraFailed] = useState(false);
   const focused = useIsFocused();
   const scanLocked = useRef(false);
   const request = useRef<AbortController | null>(null);
   const permissionRequested = useRef(false);
 
-  const closeResult = () => {
-    setResult(null);
-    scanLocked.current = false;
-    if (permissionDenied || !canScan) return;
-    setScanning(Boolean(focused && permission?.granted));
-  };
-
   const beginScan = async () => {
     if (!canScan) return;
-    setCameraError(null);
+    setCameraFailed(false);
     if (!permission?.granted) return requestCameraAccess();
     setResult(null);
     scanLocked.current = false;
@@ -60,23 +52,23 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
 
   const requestCameraAccess = useCallback(async () => {
     permissionRequested.current = true;
-    const next = await requestPermission();
-    if (next.granted) {
-      setPermissionDenied(false);
-      setResult(null);
-      scanLocked.current = false;
-      setScanning(true);
-      return;
-    }
-    setScanning(false);
-    setPermissionDenied(true);
-    setResult({
-      kind: 'failure',
-      message: next.canAskAgain
+    try {
+      const next = await requestPermission();
+      if (next.granted) {
+        setResult(null);
+        scanLocked.current = false;
+        setScanning(true);
+        return;
+      }
+      setScanning(false);
+      showSnackbar('error', next.canAskAgain
         ? 'Izin kamera belum diberikan. Izinkan akses kamera untuk memindai QR presensi.'
-        : 'Izin kamera diblokir. Buka pengaturan perangkat dan aktifkan akses kamera untuk LabCheckIn.',
-    });
-  }, [requestPermission]);
+        : 'Izin kamera diblokir. Buka pengaturan perangkat dan aktifkan akses kamera untuk LabCheckIn.');
+    } catch {
+      setScanning(false);
+      showSnackbar('error', 'Izin kamera belum dapat diperiksa. Coba lagi.');
+    }
+  }, [requestPermission, showSnackbar]);
 
   useEffect(() => {
     if (!focused || !canScan) {
@@ -84,17 +76,21 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
       return;
     }
     if (permission?.granted) {
-      setPermissionDenied(false);
-      if (!result && !processing && !cameraError) {
+      if (!result && !processing && !cameraFailed) {
         scanLocked.current = false;
         setScanning(true);
       }
     } else if (permission?.canAskAgain && !permissionRequested.current) {
       void requestCameraAccess();
     }
-  }, [focused, permission?.granted, permission?.canAskAgain, result, processing, cameraError, requestCameraAccess, canScan]);
+  }, [focused, permission?.granted, permission?.canAskAgain, result, processing, cameraFailed, requestCameraAccess, canScan]);
 
   useEffect(() => () => request.current?.abort(), []);
+
+  const showScanFailure = (message: string) => {
+    setResult('failure');
+    showSnackbar('error', message);
+  };
 
   const handleScan = async ({ type, data }: BarcodeScanningResult) => {
     if (type !== 'qr' || scanLocked.current || !canScan) return;
@@ -105,23 +101,23 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
     try {
       payload = JSON.parse(data);
     } catch {
-      setResult({ kind: 'failure', message: 'Format kode QR presensi tidak valid.' });
+      showScanFailure('Format kode QR presensi tidak valid.');
       return;
     }
     if (typeof payload !== 'object' || payload === null || !('sessionId' in payload)
       || typeof payload.sessionId !== 'string' || !payload.sessionId) {
-      setResult({ kind: 'failure', message: 'QR tidak memuat sesi presensi yang valid.' });
+      showScanFailure('QR tidak memuat sesi presensi yang valid.');
       return;
     }
 
     const sessionId = payload.sessionId;
     if (expectedSessionId && expectedSessionId !== sessionId) {
-      setResult({ kind: 'failure', message: 'Kode QR ini berasal dari sesi lain. Pindai QR untuk sesi yang Anda buka.' });
+      showScanFailure('Kode QR ini berasal dari sesi lain. Pindai QR untuk sesi yang Anda buka.');
       return;
     }
     const payloadCheck = checkSessionQrPayload(data, sessionId);
     if (payloadCheck !== 'matching') {
-      setResult({ kind: 'failure', message: getAttendanceApiErrorMessage('QR_INVALID') });
+      showScanFailure(getAttendanceApiErrorMessage('QR_INVALID'));
       return;
     }
 
@@ -132,19 +128,19 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
       const verified = await verifySessionAttendanceQr(sessionId, data, controller.signal);
       if (controller.signal.aborted) return;
       if (!verified.ok) {
-        setResult({ kind: 'failure', message: getAttendanceApiErrorMessage(verified.error.code) });
+        showScanFailure(getAttendanceApiErrorMessage(verified.error.code));
         return;
       }
 
       const location = await readAttendanceLocation(controller.signal);
       if (controller.signal.aborted) return;
       if (!location.ok) {
-        setResult({ kind: 'failure', message: location.message });
+        showScanFailure(location.message);
         return;
       }
 
       if (AppState.currentState && AppState.currentState !== 'active') {
-        setResult({ kind: 'failure', message: 'Buka kembali aplikasi untuk melanjutkan presensi.' });
+        showScanFailure('Buka kembali aplikasi untuk melanjutkan presensi.');
         return;
       }
 
@@ -156,14 +152,15 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
       if (checkIn.ok) {
         const time = new Date(checkIn.data.checkedInAt).toLocaleTimeString('id-ID', { timeZone: APP_TIME_ZONE, hour: '2-digit', minute: '2-digit' });
         const message = 'Presensi berhasil tercatat pada ' + time + '.';
-        if (expectedSessionId) setCompletedMessage(message);
-        setResult({ kind: 'success', message });
+        if (expectedSessionId) setCompletedMessage('Presensi tercatat.');
+        setResult('success');
+        showSnackbar('success', message);
       } else {
-        setResult({ kind: 'failure', message: checkIn.error.message });
+        showScanFailure(checkIn.error.message);
       }
     } catch {
       if (!controller.signal.aborted) {
-        setResult({ kind: 'failure', message: 'Presensi belum dapat diproses. Periksa koneksi lalu coba lagi.' });
+        showScanFailure('Presensi belum dapat diproses. Periksa koneksi lalu coba lagi.');
       }
     } finally {
       if (request.current === controller) request.current = null;
@@ -185,7 +182,11 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             facing="back"
             onBarcodeScanned={handleScan}
-            onMountError={() => setCameraError('Kamera tidak dapat dibuka. Periksa izin kamera lalu coba lagi.')}
+            onMountError={() => {
+              setCameraFailed(true);
+              setScanning(false);
+              showSnackbar('error', 'Kamera tidak dapat dibuka. Periksa izin kamera lalu coba lagi.');
+            }}
             style={styles.camera}
           />
           <View pointerEvents="none" style={styles.scanOverlay}>
@@ -203,7 +204,7 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
           <View aria-hidden style={[styles.resultIcon, styles.successIcon]}>
             <Text style={styles.successIconText}>✓</Text>
           </View>
-          <Text accessibilityLiveRegion="polite" style={styles.confirmationMessage}>{successMessage}</Text>
+          <Text style={styles.confirmationMessage}>{successMessage}</Text>
         </View>
       ) : unavailableMessage ? (
         <View style={styles.permissionCard}>
@@ -219,60 +220,21 @@ export function AttendanceQrScan({ sessionId: expectedSessionId, sessionTitle, c
               {permission?.canAskAgain !== false ? (
                 <ActionButton label="Izinkan Kamera" onPress={() => { void requestCameraAccess(); }} />
               ) : (
-                <ActionButton label="Buka Pengaturan" onPress={() => { void Linking.openSettings(); }} />
+                <ActionButton label="Buka Pengaturan" onPress={() => { void Linking.openSettings().catch(() => showSnackbar('error', 'Pengaturan kamera belum dapat dibuka.')); }} />
               )}
             </>
           ) : (
             <>
               <Text style={styles.bodyText}>Kamera siap digunakan untuk memindai QR presensi.</Text>
-              <ActionButton label="Mulai Pindai QR" onPress={() => { void beginScan(); }} />
+              <ActionButton
+                label={cameraFailed ? 'Coba Buka Kamera' : result === 'failure' ? 'Coba Pindai Lagi' : result === 'success' ? 'Pindai QR Lain' : 'Mulai Pindai QR'}
+                onPress={() => { void beginScan(); }}
+              />
             </>
           )}
         </View>
       )}
 
-      <Modal transparent animationType="fade" visible={focused && result !== null} onRequestClose={closeResult}>
-        <SafeAreaView style={styles.modalBackdrop}>
-          <View accessibilityViewIsModal style={styles.resultCard}>
-            <View aria-hidden style={[styles.resultIcon, result?.kind === 'success' ? styles.successIcon : styles.failureIcon]}>
-              <Text style={result?.kind === 'success' ? styles.successIconText : styles.resultIconText}>
-                {result?.kind === 'success' ? '✓' : '!'}
-              </Text>
-            </View>
-            <Text accessibilityRole="header" style={styles.resultTitle}>
-              {result?.kind === 'success' ? 'Presensi Berhasil' : 'Presensi Gagal'}
-            </Text>
-            <Text style={styles.resultMessage}>{result?.message}</Text>
-            {permissionDenied && !permission?.granted ? (
-              <>
-                {permission?.canAskAgain !== false ? (
-                  <ActionButton label="Coba Izinkan Lagi" onPress={() => { setResult(null); void requestCameraAccess(); }} />
-                ) : (
-                  <ActionButton label="Buka Pengaturan" onPress={() => { void Linking.openSettings(); }} />
-                )}
-                <Pressable accessibilityRole="button" onPress={() => setResult(null)} style={styles.dismissButton}>
-                  <Text style={styles.dismissLabel}>Tutup</Text>
-                </Pressable>
-              </>
-            ) : (
-              <ActionButton label={result?.kind === 'success' ? 'Selesai' : 'Coba Pindai Lagi'} onPress={closeResult} />
-            )}
-          </View>
-        </SafeAreaView>
-      </Modal>
-
-      <Modal transparent animationType="fade" visible={focused && Boolean(cameraError)} onRequestClose={() => setCameraError(null)}>
-        <SafeAreaView style={styles.modalBackdrop}>
-          <View accessibilityViewIsModal style={styles.resultCard}>
-            <View aria-hidden style={[styles.resultIcon, styles.failureIcon]}>
-              <Text style={styles.resultIconText}>!</Text>
-            </View>
-            <Text accessibilityRole="header" style={styles.resultTitle}>Kamera Tidak Tersedia</Text>
-            <Text style={styles.resultMessage}>{cameraError}</Text>
-            <ActionButton label="Coba Lagi" onPress={() => { setCameraError(null); void beginScan(); }} />
-          </View>
-        </SafeAreaView>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -291,17 +253,9 @@ const useStyles = createThemedStyles((colors) => ({
   scanFrame: { width: '76%', maxWidth: 250, maxHeight: '72%', aspectRatio: 1, borderWidth: 3, borderColor: colors.accent, borderRadius: radius.xl, backgroundColor: 'transparent' },
   scanHint: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', textShadowColor: '#000000', textShadowRadius: 6 },
   processingBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
-  dismissButton: { minHeight: dimensions.touchTarget, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
-  dismissLabel: { color: colors.textMuted, fontSize: 14, fontWeight: '600' },
-  modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, backgroundColor: colors.scrim },
-  resultCard: { ...panelStyle(colors), width: '100%', maxWidth: dimensions.panelWidth, alignItems: 'center', gap: spacing.md, padding: spacing.lg },
   resultIcon: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   confirmationCard: { alignItems: 'center', borderColor: colors.successBorder },
   confirmationMessage: { ...typography.control, color: colors.successText, textAlign: 'center' },
   successIcon: { width: 72, height: 72, borderRadius: radius.full, backgroundColor: colors.successBg },
   successIconText: { color: colors.successText, fontSize: 42, fontWeight: '800' },
-  failureIcon: { backgroundColor: colors.dangerBg },
-  resultIconText: { color: colors.text, fontSize: 30, fontWeight: '800' },
-  resultTitle: { ...typography.sectionTitle, color: colors.text, textAlign: 'center' },
-  resultMessage: { color: colors.textMuted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginBottom: spacing.xs },
 }));
